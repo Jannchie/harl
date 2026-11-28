@@ -10,6 +10,10 @@ export default defineConfig({
     },
   },
   theme: {
+    // 等宽字体栈只在 style.css 的 --font-code 定义；font-mono 工具类和用到它的 shortcut（payload-block）都读那一份
+    font: {
+      mono: 'var(--font-code)',
+    },
     // 跟着 style.css 的 token 走，深浅色在那边一处定（文字色都按 AAA 对比度挑过）
     colors: {
       ground: 'var(--bg)',

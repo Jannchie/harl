@@ -25,7 +25,7 @@ const RUST = [
       stats: ['event', 'composition', 'programs'],
       resume: ['hash', 'normalize', 'stats', 'store'],
       // 整个模块都是测试
-      golden: ['normalize', 'stats'],
+      golden: ['hash', 'normalize', 'stats'],
     },
     forbid: {},
   },
@@ -116,12 +116,22 @@ for (const { dir, allow, forbid } of RUST) {
         const what = name in allow ? `不该依赖 ${name}` : `用了 crate 根上的 ${name}（只能经模块访问）`
         problems.push(`${rel(file)}:${lineOf(code, index)}: ${mod} ${what}`)
       }
-      for (const m of code.matchAll(/\bcrate::([a-z_][a-z0-9_]*)/g)) seen(m[1], m.index)
-      // use crate::{a, b::c};
-      for (const m of code.matchAll(/\bcrate::\{([^}]*)\}/g)) {
-        for (const item of m[1].split(',')) {
-          const name = item.trim().split('::')[0].split(/\s/)[0]
-          if (name && name !== 'self') seen(name, m.index)
+      // 指向 crate 根的前缀：`crate::`；顶层模块里的 `super::`、子目录文件里的 `super::super::` 是同一个意思
+      const rootPrefix = segs.length > 1 ? '(?:crate|super::super)' : '(?:crate|super)'
+      for (const m of code.matchAll(new RegExp(`\\b${rootPrefix}::([a-z_][a-z0-9_]*)`, 'g'))) seen(m[1], m.index)
+      // use crate::{a, b::{c, d}, e}：按括号深度切出最外层的每一项
+      for (const m of code.matchAll(new RegExp(`\\b${rootPrefix}::\\{`, 'g'))) {
+        let depth = 1
+        let item = ''
+        for (let i = m.index + m[0].length; i < code.length && depth > 0; i++) {
+          const ch = code[i]
+          if (ch === '{') depth++
+          else if (ch === '}') depth--
+          if (depth === 0 || (depth === 1 && ch === ',')) {
+            const name = item.trim().split('::')[0].split(/[\s{]/)[0]
+            if (name && name !== 'self') seen(name, m.index)
+            item = ''
+          } else item += ch
         }
       }
     }
@@ -144,6 +154,10 @@ function webLayer(file) {
 for (const file of walk(path.join(root, WEB_DIR), ['.ts', '.vue'])) {
   checked++
   const layer = webLayer(file)
+  if (!layer) {
+    problems.push(`${rel(file)}: web/src 下的这个目录不在 scripts/check-arch.mjs 的分层表（WEB_FORBID）里`)
+    continue
+  }
   // 数据推导放 lib/，components/ 下只有组件
   if (layer === 'components' && file.endsWith('.ts')) {
     problems.push(`${rel(file)}: components/ 下只放 .vue，纯 TS 模块放 lib/`)
@@ -175,7 +189,12 @@ const WORKER_BANNED = ['vue', 'vue-i18n', 'vue-router', 'echarts']
     if (seen.has(file)) continue
     seen.add(file)
     const text = readFileSync(file, 'utf8')
-    for (const m of text.matchAll(/^import\s+(?!type\b)(?:[^'"]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)) {
+    const imports = [
+      ...text.matchAll(/^import\s+(?!type\b)(?:[^'"]*?\sfrom\s+)?['"]([^'"]+)['"]/gm),
+      ...text.matchAll(/^export\s+(?!type\b)[^'"]*?\sfrom\s+['"]([^'"]+)['"]/gm),
+      ...text.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g),
+    ]
+    for (const m of imports) {
       const spec = m[1]
       if (!spec.startsWith('.')) {
         const pkg = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]
