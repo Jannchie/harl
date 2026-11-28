@@ -34,7 +34,8 @@ import {
   type CtxNode,
   type Parts,
 } from '../../lib/context'
-import { catColor, catLabel, usePref } from '../../lib/ctxView'
+import { catColor, catLabel } from '../../lib/ctxView'
+import { usePref } from '../../lib/prefs'
 import { fmtBig, fmtInt, fmtSigned } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
 import Segmented from '../Segmented.vue'

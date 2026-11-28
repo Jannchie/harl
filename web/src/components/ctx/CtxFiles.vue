@@ -4,7 +4,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { aggregateOps, type FileOp, type FileRow } from '../../lib/fileOps'
-import { usePref } from '../../lib/ctxView'
+import { usePref } from '../../lib/prefs'
 import { fmtInt, shortenPath } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
 import Segmented from '../Segmented.vue'

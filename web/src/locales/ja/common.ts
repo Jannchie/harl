@@ -27,6 +27,15 @@ export default {
     statusText: '{files} ファイル · {size}',
     statusTitle: '{dir}\nマシン {name}（{id}）\nスナップショット {records} 件、pack {packs} 個、計 {size}',
     reload: 'セッション一覧を再読み込み',
+    groupBy: 'グループ分け',
+    byProject: 'プロジェクト別',
+    byTime: '時間別',
+    recency: {
+      today: '今日',
+      yesterday: '昨日',
+      week: '1 週間以内',
+      earlier: 'それ以前',
+    },
   },
   scheme: {
     label: 'テーマ：{mode}',

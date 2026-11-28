@@ -11,6 +11,8 @@ export interface SegOption<V extends string = string> {
   icon?: string
   /** 窄屏只留图标（label 仍给读屏） */
   compact?: boolean
+  /** 任何宽度都只留图标（地方窄，比如侧栏）；label 给读屏和悬停提示 */
+  iconOnly?: boolean
 }
 
 const props = defineProps<{
@@ -71,14 +73,14 @@ function onKey(e: KeyboardEvent, i: number) {
       class="segment border-0"
       :class="model === o.value ? 'segment-selected' : 'bg-transparent ink-muted hover:text-ink'"
       :aria-checked="model === o.value"
-      :aria-label="o.compact ? o.label : undefined"
-      :title="o.compact ? o.label : undefined"
+      :aria-label="o.compact || o.iconOnly ? o.label : undefined"
+      :title="o.compact || o.iconOnly ? o.label : undefined"
       :tabindex="i === tabStop ? 0 : -1"
       @click="pick(i)"
       @keydown="onKey($event, i)"
     >
       <i v-if="o.icon" class="h-3.5 w-3.5" :class="o.icon" aria-hidden="true" />
-      <span :class="o.compact ? 'max-sm:hidden' : undefined">{{ o.label }}</span>
+      <span v-if="!o.iconOnly" :class="o.compact ? 'max-sm:hidden' : undefined">{{ o.label }}</span>
     </button>
   </div>
 </template>

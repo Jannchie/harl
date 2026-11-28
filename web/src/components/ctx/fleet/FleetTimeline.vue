@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { useChartTheme } from '../../../lib/chartTheme'
 import { lineageColor, touches, type FleetModel, type FleetRecord, type TaskMark } from '../../../lib/fleet'
 import { fmtDateTime, fmtInt } from '../../../lib/format'
-import { usePref } from '../../../lib/ctxView'
+import { usePref } from '../../../lib/prefs'
 
 const props = defineProps<{
   model: FleetModel

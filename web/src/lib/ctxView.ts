@@ -1,7 +1,7 @@
 // Portions derived from dsh-context (Apache-2.0, © 2025 bowenliang123), modified for harl. See THIRD_PARTY_NOTICES.md.
-// 上下文视图各卡片共用的界面层：类别配色与名字、偏好（localStorage）、卡片之间的跳转意图、卡片数字的缓存。
-// 会话级汇总（token / 费用 / 时间）是纯计算，在 ctxSummary.ts
-import { reactive, ref, watch, type Ref } from 'vue'
+// 上下文视图各卡片共用的界面层：类别配色与名字、卡片之间的跳转意图、卡片数字的缓存。
+// 会话级汇总（token / 费用 / 时间）是纯计算，在 ctxSummary.ts；偏好（localStorage）在 prefs.ts
+import { reactive } from 'vue'
 import { t } from '../i18n'
 import type { ChartTheme } from './chartTheme'
 import type { Cat, CtxEventKind, SpanKind } from './context'
@@ -31,27 +31,6 @@ export function catColor(c: Cat, theme: ChartTheme): string {
 
 export function catLabel(c: Cat): string {
   return t(`ctx.cat.${c}`)
-}
-
-/** 偏好记在 localStorage：读写都可能抛（隐私模式），抛了就只在内存里 */
-export function usePref<T extends string | boolean>(key: string, initial: T): Ref<T> {
-  const full = `harl:ctx:${key}`
-  let v = initial
-  try {
-    const raw = localStorage.getItem(full)
-    if (raw != null) v = JSON.parse(raw) as T
-  } catch {
-    // 用默认值
-  }
-  const r = ref(v) as Ref<T>
-  watch(r, (x) => {
-    try {
-      localStorage.setItem(full, JSON.stringify(x))
-    } catch {
-      // 存不了就算了
-    }
-  })
-  return r
 }
 
 /**

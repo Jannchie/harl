@@ -25,6 +25,15 @@ export default {
     statusText: '{files} 个文件 · {size}',
     statusTitle: '{dir}\n机器 {name}（{id}）\n{records} 条快照，{packs} 个 pack 共 {size}',
     reload: '重新加载会话列表',
+    groupBy: '分组方式',
+    byProject: '按项目分组',
+    byTime: '按时间分组',
+    recency: {
+      today: '今天',
+      yesterday: '昨天',
+      week: '一周内',
+      earlier: '更早',
+    },
   },
   scheme: {
     label: '配色：{mode}',

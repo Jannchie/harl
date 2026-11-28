@@ -10,6 +10,8 @@ import { providerDot, providerName } from '../lib/providers'
 /** 侧栏里的一个会话。选中是整行；子 agent 的展开按钮是行上面的另一个按钮（按钮不能嵌套） */
 const props = defineProps<{
   session: SessionInfo
+  /** 所在项目的路径：侧栏按时间分组时行上看不出项目，放进悬停说明 */
+  project?: string
   selected: boolean
   /** 根会话下面所有子 agent 的个数（父链拉平） */
   childCount?: number
@@ -28,7 +30,8 @@ const name = computed(() => sessionTitle(props.session))
 const tip = computed(() => {
   const s = props.session
   const head = s.label && s.title ? `${s.label}\n${s.title}` : (name.value ?? s.session)
-  return `${head}\n${providerName(s.provider)} · ${fmtDateTime(s.mtime)}`
+  const where = props.project ? `\n${props.project}` : ''
+  return `${head}${where}\n${providerName(s.provider)} · ${fmtDateTime(s.mtime)}`
 })
 const badgeLabel = computed(() => {
   const n = tn('session.sessionRow.agents', props.childCount ?? 0)

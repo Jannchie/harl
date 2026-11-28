@@ -17,7 +17,7 @@ import {
   type CmdStatus,
   type CommandLog,
 } from '../../lib/commands'
-import { usePref } from '../../lib/ctxView'
+import { usePref } from '../../lib/prefs'
 import { fmtInt, fmtMs, shortenPath } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
 import Segmented from '../Segmented.vue'
