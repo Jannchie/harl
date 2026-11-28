@@ -21,14 +21,13 @@
 //! 压缩的源文件（dsh 的 `.jsonl.zstd`）按解压后的内容存：tree / blob / size 都是解压后的，
 //! `cat` / `check` 还原的也是解压后的 JSONL。磁盘上的文件大小另记在 `file_size`，只给 stat 快速跳过用。
 
-use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::io::Write;
 use std::ops::ControlFlow::{self, Break, Continue};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Utc};
@@ -38,7 +37,14 @@ use serde::{Deserialize, Serialize};
 use crate::hash::{Hash, hash, hex, unhex};
 use crate::pack::{self, Finished, Loc};
 
-const MANIFEST_VERSION: u32 = 3;
+mod derived;
+mod manifest;
+
+pub use derived::DerivedGc;
+use derived::DERIVED_SCHEMA;
+pub use manifest::{Latest, Record};
+use manifest::{MANIFEST_VERSION, Manifests, append_records, latest_of, manifest_path, migrate_legacy_manifest, parse_line, read_manifest};
+
 /// 数据目录下的布局（见模块注释）
 const PACKS_DIR: &str = "raw/packs";
 const INDEX_DB: &str = "index.db";
@@ -47,27 +53,6 @@ const MACHINE_ID: &str = "machine-id";
 /// 每次 capture 固定重存最后一块（平均半块 16 KiB）加顶层列表（每 1024 行 32 B），
 /// 与一次增量的新行本身（通常几十 KiB）同量级；再小块数就多了，index.db 每块一行、顶层列表也随之变长。
 const BLOCK_LINES: usize = 1024;
-
-/// manifest 的一行
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct Record {
-    /// 记录格式版本，同时决定 tree 的编码（见模块注释）
-    pub v: u32,
-    pub provider: String,
-    pub machine: String,
-    pub source: String,
-    /// tree 对象的 hash：v3 是块 hash 列表（每块是 ≤ BLOCK_LINES 个行 hash），v≤2 是平铺的行 hash 列表
-    pub tree: String,
-    /// 整个文件的 blake3，check 时的比对目标
-    pub blob: String,
-    pub size: u64,
-    /// 源文件在磁盘上的大小，和 `size` 不同时才有（压缩文件）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub file_size: Option<u64>,
-    pub lines: u32,
-    pub mtime: DateTime<Utc>,
-    pub captured_at: DateTime<Utc>,
-}
 
 /// `raw/machines/<id>.json`：machine-id 是随机串，这里记下它对应哪台机器。
 /// 放在 raw/ 下，和 manifest、packs 一起同步，汇总处拿 id 就能查到主机名
@@ -79,52 +64,6 @@ pub struct MachineInfo {
     pub os: String,
     /// 最后一次写这个文件的时间：主机名或系统变了才重写
     pub updated_at: DateTime<Utc>,
-}
-
-impl Record {
-    /// tree 是旧的平铺编码（v≤2：一个 chunk 装全部行 hash），而不是块 hash 列表
-    pub(crate) fn flat_tree(&self) -> bool {
-        self.v <= 2
-    }
-}
-
-/// 每个 (machine, source) 的最新记录
-pub type Latest = BTreeMap<(String, String), Record>;
-
-/// 早期（v2）在 Windows 上记的 source 是 `C:\…` 写法，现在的 source_key 统一成 `/`。
-/// 读的时候折成一样，否则同一个文件新旧两种写法会被当成两个源、会话重复计算。
-/// 只动带盘符的路径：Linux 的文件名里 `\` 是合法字符
-fn legacy_source(s: String) -> String {
-    let b = s.as_bytes();
-    if b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
-        s.replace('\\', "/")
-    } else {
-        s
-    }
-}
-
-/// "最新"的规则，只此一处：按 captured_at 取最新，而不是按行序——manifest 是集合，拼接、合并别的机器的记录都不改变结果；
-/// 时间相同的后到的赢
-fn supersedes(new: &Record, old: &Record) -> bool {
-    old.captured_at <= new.captured_at
-}
-
-/// 每个 (machine, source) 的最新记录。只克隆胜出的那些：几十万条记录里每个源只留一条
-fn latest_of<'a>(records: impl Iterator<Item = &'a Record>) -> Latest {
-    let mut m: HashMap<(&str, &str), &Record> = HashMap::new();
-    for r in records {
-        match m.entry((&r.machine, &r.source)) {
-            Entry::Occupied(mut e) => {
-                if supersedes(r, e.get()) {
-                    e.insert(r);
-                }
-            }
-            Entry::Vacant(e) => {
-                e.insert(r);
-            }
-        }
-    }
-    m.into_iter().map(|((machine, source), r)| ((machine.to_string(), source.to_string()), r.clone())).collect()
 }
 
 /// manifest 的一个读时视图：`generation` 在内容变化时 +1，调用方拿它当派生结果的缓存键
@@ -191,48 +130,6 @@ impl Store {
             eprintln!("warning: could not migrate the derived cache table in index.db: {e:#}");
         }
         Ok(store)
-    }
-
-    /// 旧库的 derived 主键是 (kind, tree)，不含 v：口径版本不同的两个进程（还开着的旧版 serve 和新版）
-    /// 用 INSERT OR REPLACE 互相覆盖对方的行，谁读都是没缓存、重算、再覆盖，没完没了。
-    ///
-    /// 迁移：旧表改名 `derived_legacy`，按新主键建 `derived`，只把各源最新快照的行拷过去
-    /// ——旧主键下每个 (kind, tree) 只有一行，拷的量就是会话数 × kind 数；其余留在旧表里等 `gc_derived` 分批删掉。
-    /// 改名是瞬间的，几个 GB 的旧表不在打开时删（DROP 要把整张表的页走一遍，会长时间拿着写锁）。
-    ///
-    /// 旧版二进制打开迁移后的库照常工作：它的 `CREATE TABLE IF NOT EXISTS derived` 看到表已在就什么也不做，
-    /// 读按 (kind, tree, v) 查、写 `INSERT OR REPLACE INTO derived(kind, tree, v, json)` 都不依赖主键的形状，
-    /// 在新主键下只会替换同一版本的那一行。它开着的连接里预编译的语句碰到改名会按新 schema 自动重编译。
-    /// 它不认识 `derived_legacy`，不会碰。
-    fn migrate_derived(&self) -> Result<()> {
-        if derived_key_columns(&self.db)? == 3 {
-            return Ok(());
-        }
-        let live: HashSet<String> = self.manifest()?.latest.values().map(|r| r.tree.clone()).collect();
-        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-        // 拿到写锁后再看一次：两个新版进程同时打开时，后到的那个看到的已经是迁好的
-        if derived_key_columns(&tx)? != 3 {
-            tx.execute_batch(
-                "DROP TABLE IF EXISTS derived_legacy;
-                 ALTER TABLE derived RENAME TO derived_legacy;",
-            )?;
-            tx.execute_batch(DERIVED_SCHEMA)?;
-            tx.execute_batch("CREATE TEMP TABLE IF NOT EXISTS live_trees(tree TEXT PRIMARY KEY); DELETE FROM temp.live_trees;")?;
-            {
-                let mut ins = tx.prepare("INSERT OR IGNORE INTO temp.live_trees(tree) VALUES(?1)")?;
-                for t in &live {
-                    ins.execute(params![t])?;
-                }
-            }
-            tx.execute(
-                "INSERT OR IGNORE INTO derived(kind, tree, v, json)
-                 SELECT kind, tree, v, json FROM derived_legacy WHERE tree IN (SELECT tree FROM temp.live_trees)",
-                [],
-            )?;
-            tx.execute_batch("DROP TABLE temp.live_trees;")?;
-        }
-        tx.commit()?;
-        Ok(())
     }
 
     /// 同一个存储的另一个句柄：自己一条 SQLite 连接，进程内缓存共用。
@@ -497,90 +394,6 @@ impl Store {
             chunks: chunks as u64,
             index_bytes,
         })
-    }
-
-    // ---- 派生数据缓存：按 tree 存，快照不可变所以永不失效；v 变了就当没有 ----
-
-    /// 缓存过的派生数据（会话统计、会话头……），按 (kind, tree, v) 存；v 由调用方管，口径变了 +1 旧的就当没有。
-    /// 不同版本的进程各读各写自己 v 的那一行，不互相覆盖；用不上的行由 `gc_derived` 清
-    pub fn cached<T: serde::de::DeserializeOwned>(&self, kind: &str, v: u32, tree: &str) -> Result<Option<T>> {
-        let json: Option<String> = self
-            .db
-            .prepare_cached("SELECT json FROM derived WHERE kind=?1 AND tree=?2 AND v=?3")?
-            .query_row(params![kind, tree, v], |r| r.get(0))
-            .optional()?;
-        Ok(json.map(|j| serde_json::from_str(&j)).transpose()?)
-    }
-
-    pub fn put_cached<T: Serialize>(&self, kind: &str, v: u32, tree: &str, value: &T) -> Result<()> {
-        self.db
-            .prepare_cached("INSERT OR REPLACE INTO derived(kind, tree, v, json) VALUES(?1,?2,?3,?4)")?
-            .execute(params![kind, tree, v, serde_json::to_string(value)?])?;
-        Ok(())
-    }
-
-    /// 清掉用不上的派生缓存，返回删了多少。留下的只有：kind 在 `keep` 里、v 是那里给的当前版本、
-    /// 而且 tree 在 `live` 给出的集合里的行。`live` 由调用方定：从各源的最新记录里挑出还用得上的快照的 tree
-    /// （哪些源被取代了是 provider 的事，raw 层不知道）。其余的——旧口径版本、被新快照取代的 tree、
-    /// 不认识的 kind——都删。迁移留下的 `derived_legacy` 整张删掉。
-    ///
-    /// 分批做，每批 GC_BATCH 行一个写事务，不长时间挡住 capture 和别的进程写缓存。
-    /// 每批先在写锁里读出这批行，再对一遍 manifest 算最新快照：派生行总是在它的快照写进 manifest 之后才算出来的，
-    /// 所以 GC 进行中新 capture 的快照的行不会被误删。
-    ///
-    /// 删掉的只是缓存：别的版本的进程（比如还开着的旧版 serve）下次要用时发现没有，重算再写一行，不会出错；
-    /// 两个版本长期同时跑时，对方的行每次 GC 都会被删一遍、各自重算一次。
-    /// 释放的页留在文件里给以后的写入复用，不还给文件系统；要缩小文件用 `vacuum`
-    pub fn gc_derived(&self, keep: &[(&str, u32)], live: impl Fn(&Latest) -> HashSet<String>) -> Result<DerivedGc> {
-        let mut out = DerivedGc::default();
-        // 迁移留下的旧表：活着的行迁移时已经拷进新表，这里全删
-        while table_exists(&self.db, "derived_legacy")? {
-            let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-            if !table_exists(&tx, "derived_legacy")? {
-                break;
-            }
-            // 旧表可能是 WITHOUT ROWID 的，按旧主键删
-            let n = tx.execute(
-                "DELETE FROM derived_legacy WHERE (kind, tree) IN (SELECT kind, tree FROM derived_legacy LIMIT ?1)",
-                params![GC_BATCH as i64],
-            )?;
-            if n == 0 {
-                tx.execute_batch("DROP TABLE derived_legacy;")?;
-            }
-            tx.commit()?;
-            out.legacy += n;
-        }
-        let mut trees: Option<(u64, HashSet<String>)> = None;
-        let mut after = 0i64;
-        loop {
-            let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-            let rows: Vec<(i64, String, i64, String)> = tx
-                .prepare_cached("SELECT rowid, kind, v, tree FROM derived WHERE rowid > ?1 ORDER BY rowid LIMIT ?2")?
-                .query_map(params![after, GC_BATCH as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            let Some(&(last, ..)) = rows.last() else { break };
-            // 先读行再看 manifest（见上）；manifest 没变就不重算
-            let m = self.manifest()?;
-            if trees.as_ref().is_none_or(|(g, _)| *g != m.generation) {
-                trees = Some((m.generation, live(&m.latest)));
-            }
-            let trees = &trees.as_ref().unwrap().1;
-            {
-                let mut del = tx.prepare_cached("DELETE FROM derived WHERE rowid=?1")?;
-                for (rowid, kind, v, tree) in &rows {
-                    let current = keep.iter().any(|(k, kv)| k == kind && i64::from(*kv) == *v);
-                    if !(current && trees.contains(tree)) {
-                        del.execute(params![rowid])?;
-                        out.deleted += 1;
-                    }
-                }
-            }
-            tx.commit()?;
-            out.scanned += rows.len();
-            after = last;
-        }
-        out.kept = out.scanned - out.deleted;
-        Ok(out)
     }
 
     /// index.db 的 (文件里的页总字节, 其中空闲页的字节)。空闲页是删掉的数据留下的，以后写入会复用；`vacuum` 才还给文件系统
@@ -1023,41 +836,6 @@ fn connect(root: &Path) -> Result<Connection> {
     Ok(db)
 }
 
-/// 派生缓存表。主键带 v（见 `Store::migrate_derived`）；json 常有几十 KB，所以是普通的 rowid 表
-const DERIVED_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS derived(
-   kind TEXT NOT NULL, tree TEXT NOT NULL, v INTEGER NOT NULL, json TEXT NOT NULL,
-   PRIMARY KEY(kind, tree, v)
- );";
-
-/// `gc_derived` 每个写事务处理的行数
-const GC_BATCH: usize = 512;
-
-/// `Store::gc_derived` 的结果
-#[derive(Default, Debug, Clone, Copy)]
-pub struct DerivedGc {
-    /// 迁移留下的旧表里删掉的行
-    pub legacy: usize,
-    /// derived 表里看过的、删掉的、留下的行
-    pub scanned: usize,
-    pub deleted: usize,
-    pub kept: usize,
-}
-
-/// derived 表主键有几列：迁移前是 2（kind, tree），之后是 3（kind, tree, v）
-fn derived_key_columns(db: &Connection) -> Result<usize> {
-    let mut stmt = db.prepare("PRAGMA table_info(derived)")?;
-    let pks = stmt.query_map([], |r| r.get::<_, i64>("pk"))?.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(pks.into_iter().filter(|&pk| pk > 0).count())
-}
-
-fn table_exists(db: &Connection, name: &str) -> Result<bool> {
-    Ok(db
-        .prepare_cached("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1")?
-        .query_row(params![name], |_| Ok(()))
-        .optional()?
-        .is_some())
-}
-
 fn pack_totals(db: &Connection) -> Result<(i64, i64)> {
     Ok(db.query_row("SELECT COUNT(*), COALESCE(SUM(bytes),0) FROM packs", [], |r| Ok((r.get(0)?, r.get(1)?)))?)
 }
@@ -1105,283 +883,6 @@ pub fn source_key(path: &Path) -> String {
         }
     }
     out.to_string_lossy().replace('\\', "/")
-}
-
-// ---- manifest 文件 ----
-
-const MANIFEST_DIR: &str = "raw/manifest";
-/// 按机器分文件之前的单个 manifest；打开存储时拆进 MANIFEST_DIR
-const LEGACY_MANIFEST: &str = "raw/manifest.jsonl";
-
-fn manifest_path(root: &Path, machine: &str) -> PathBuf {
-    root.join(MANIFEST_DIR).join(format!("{machine}.jsonl"))
-}
-
-/// MANIFEST_DIR 下每台机器的 manifest，按文件名排序
-fn manifest_files(root: &Path) -> Result<Vec<PathBuf>> {
-    let Ok(dir) = fs::read_dir(root.join(MANIFEST_DIR)) else { return Ok(Vec::new()) };
-    let mut out: Vec<PathBuf> = dir
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.file_stem().and_then(|s| s.to_str()).is_some_and(is_machine_id) && p.extension().is_some_and(|x| x == "jsonl"))
-        .collect();
-    out.sort();
-    Ok(out)
-}
-
-/// 逐行解析一份 manifest，追加到 out。文件不存在就是空。
-/// 坏行（半行、非 JSON）和版本比本程序新的行都 warning 跳过，不让一行毁掉整个 manifest
-fn read_manifest(path: &Path, out: &mut Vec<Record>) -> Result<()> {
-    let Ok(file) = fs::File::open(path) else { return Ok(()) };
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    for (i, line) in BufReader::new(file).split(b'\n').enumerate() {
-        let line = line.with_context(|| format!("read {name}"))?;
-        out.extend(parse_line(&name, i + 1, &line, true));
-    }
-    Ok(())
-}
-
-/// manifest 的一行（不含 `\n`）。空白行是 None；坏行和版本太新的行也是 None，warn 为真时 warning
-fn parse_line(name: &str, line_no: usize, line: &[u8], warn: bool) -> Option<Record> {
-    if line.iter().all(u8::is_ascii_whitespace) {
-        return None;
-    }
-    match serde_json::from_slice::<Record>(line) {
-        Ok(rec) if rec.v > MANIFEST_VERSION => {
-            if warn {
-                eprintln!(
-                    "warning: {name} line {line_no} is v{}, but this build only reads up to v{MANIFEST_VERSION}; skipped",
-                    rec.v
-                );
-            }
-            None
-        }
-        Ok(mut rec) => {
-            rec.source = legacy_source(rec.source);
-            Some(rec)
-        }
-        Err(_) => {
-            if warn {
-                eprintln!("warning: {name} line {line_no} is corrupt; skipped");
-            }
-            None
-        }
-    }
-}
-
-/// 进程内解析好的全部 manifest。manifest 只追加，所以每份文件记住解析到了哪个字节，
-/// 下次只读新增的部分（几十 MiB 的 manifest 每次全量解析要一秒左右）。
-/// 文件大小、修改时间都没变就不打开；变短了或者偏移前的字节对不上（被整份重写过）就从头读
-#[derive(Default)]
-struct Manifests {
-    /// 和 `manifest_files` 同序
-    files: Vec<ManifestFile>,
-    /// 所有文件按序拼起来的 `latest_of`
-    latest: Arc<Latest>,
-    /// tree → 按序第一条引用它的记录（文件下标, 记录下标）
-    by_tree: HashMap<Hash, (usize, usize)>,
-    /// 内容每变一次 +1
-    generation: u64,
-}
-
-/// 偏移前留这么多字节做比对，认出文件被重写
-const SIG_LEN: usize = 64;
-
-struct ManifestFile {
-    path: PathBuf,
-    /// 上次实际读到的字节数，和读之前的修改时间
-    len: u64,
-    mtime: Option<SystemTime>,
-    /// 已经解析到的位置，总在某个 `\n` 之后
-    off: u64,
-    /// off 之前有多少行（warning 里的行号）
-    lines: usize,
-    /// off 之前的最后至多 SIG_LEN 个字节
-    sig: Vec<u8>,
-    records: Vec<Record>,
-    /// records 的前这么多条来自完整的行；之后至多一条是末尾还没写换行的那段解析出来的，下次重读
-    complete: usize,
-}
-
-impl ManifestFile {
-    fn new(path: PathBuf) -> Self {
-        Self { path, len: 0, mtime: None, off: 0, lines: 0, sig: Vec::new(), records: Vec::new(), complete: 0 }
-    }
-
-    /// 读新增的字节。返回 true 表示已有的记录变了（被重写、末尾那段要重读），而不只是在后面追加
-    fn update(&mut self, mtime: Option<SystemTime>) -> Result<bool> {
-        let mut reset = self.records.len() > self.complete;
-        self.records.truncate(self.complete);
-        let Ok(mut file) = fs::File::open(&self.path) else {
-            // 列完目录之后被删了：当空的
-            reset |= !self.records.is_empty();
-            *self = Self { mtime, ..Self::new(std::mem::take(&mut self.path)) };
-            return Ok(reset);
-        };
-        let len = file.metadata()?.len();
-        if self.off > 0 {
-            let mut sig = vec![0u8; self.sig.len()];
-            let same = len >= self.off
-                && file.seek(SeekFrom::Start(self.off - sig.len() as u64)).is_ok()
-                && file.read_exact(&mut sig).is_ok()
-                && sig == self.sig;
-            if !same {
-                reset = true;
-                *self = Self::new(std::mem::take(&mut self.path));
-            }
-        }
-        let name = self.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        file.seek(SeekFrom::Start(self.off))?;
-        let mut buf = Vec::new();
-        file.read_to_end(&mut buf).with_context(|| format!("read {name}"))?;
-        let end = buf.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
-        for line in buf[..end].split_inclusive(|&b| b == b'\n') {
-            self.lines += 1;
-            self.records.extend(parse_line(&name, self.lines, &line[..line.len() - 1], true));
-        }
-        self.complete = self.records.len();
-        if end > 0 {
-            let keep = SIG_LEN.saturating_sub(end).min(self.sig.len());
-            let mut sig = self.sig[self.sig.len() - keep..].to_vec();
-            sig.extend_from_slice(&buf[end.saturating_sub(SIG_LEN)..end]);
-            self.sig = sig;
-        }
-        self.off += end as u64;
-        // 末尾没有换行的那段可能正写到一半：先不报坏行，等它写完整了再说
-        self.records.extend(parse_line(&name, self.lines + 1, &buf[end..], false));
-        self.len = self.off + (buf.len() - end) as u64;
-        self.mtime = mtime;
-        Ok(reset)
-    }
-}
-
-impl Manifests {
-    fn refresh(&mut self, root: &Path) -> Result<()> {
-        let paths = manifest_files(root)?;
-        let mut rebuild = paths.len() != self.files.len() || paths.iter().zip(&self.files).any(|(p, f)| *p != f.path);
-        if rebuild {
-            // 文件集合变了（同步来了新机器……）：还在的文件接着用已经解析的
-            let mut old: HashMap<PathBuf, ManifestFile> = self.files.drain(..).map(|f| (f.path.clone(), f)).collect();
-            self.files = paths.into_iter().map(|p| old.remove(&p).unwrap_or_else(|| ManifestFile::new(p))).collect();
-        }
-        let mut changed = rebuild;
-        // 只有最后一份文件在末尾追加了记录时，latest / by_tree 增量更新：顺序和从头算一样
-        let mut appended = None;
-        let last = self.files.len().saturating_sub(1);
-        for (i, f) in self.files.iter_mut().enumerate() {
-            let meta = fs::metadata(&f.path).ok();
-            let (len, mtime) = meta.map_or((0, None), |m| (m.len(), m.modified().ok()));
-            if len == f.len && mtime == f.mtime {
-                continue;
-            }
-            let before = f.records.len();
-            let reset = f.update(mtime)?;
-            if !reset && f.records.len() == before {
-                continue;
-            }
-            changed = true;
-            if reset || i != last {
-                rebuild = true;
-            } else {
-                appended = Some(before);
-            }
-        }
-        if !changed {
-            return Ok(());
-        }
-        self.generation += 1;
-        if rebuild {
-            self.latest = Arc::new(latest_of(self.files.iter().flat_map(|f| &f.records)));
-            self.by_tree.clear();
-            for (i, f) in self.files.iter().enumerate() {
-                for (j, r) in f.records.iter().enumerate() {
-                    if let Ok(h) = unhex(&r.tree) {
-                        self.by_tree.entry(h).or_insert((i, j));
-                    }
-                }
-            }
-        } else if let Some(from) = appended {
-            let latest = Arc::make_mut(&mut self.latest);
-            for (j, r) in self.files[last].records.iter().enumerate().skip(from) {
-                let k = (r.machine.clone(), r.source.clone());
-                if latest.get(&k).is_none_or(|p| supersedes(r, p)) {
-                    latest.insert(k, r.clone());
-                }
-                if let Ok(h) = unhex(&r.tree) {
-                    self.by_tree.entry(h).or_insert((last, j));
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/// 追加到一份 manifest
-fn append_records(path: &Path, recs: &[Record]) -> Result<()> {
-    if recs.is_empty() {
-        return Ok(());
-    }
-    fs::create_dir_all(path.parent().context("manifest path has no parent directory")?)?;
-    let mut file = OpenOptions::new().create(true).append(true).read(true).open(path)?;
-    // 上次崩溃可能留下没写完的半行；先补个换行隔开，别让新记录接在它后面一起坏掉
-    let len = file.metadata()?.len();
-    if len > 0 {
-        let mut last = [0u8; 1];
-        file.seek(SeekFrom::Start(len - 1))?;
-        file.read_exact(&mut last)?;
-        if last != [b'\n'] {
-            file.write_all(b"\n")?;
-        }
-    }
-    // 整批一次 write：进程被杀不会留半行（掉电仍可能，靠上面的补换行和 read_manifest 的容错兜底）
-    let mut buf = Vec::new();
-    for rec in recs {
-        serde_json::to_writer(&mut buf, rec)?;
-        buf.push(b'\n');
-    }
-    file.write_all(&buf)?;
-    file.sync_all()?;
-    Ok(())
-}
-
-/// 旧的单文件 manifest 按机器拆进 MANIFEST_DIR，然后改名留底。
-/// 每台机器的目标文件 = 已有内容 + 旧文件里属于它的行（按行去重），整份重写：中途崩溃再跑一遍结果一样
-fn migrate_legacy_manifest(root: &Path) -> Result<()> {
-    let legacy = root.join(LEGACY_MANIFEST);
-    if !legacy.is_file() {
-        return Ok(());
-    }
-    let mut old = Vec::new();
-    read_manifest(&legacy, &mut old)?;
-    let mut by_machine: BTreeMap<String, Vec<Record>> = BTreeMap::new();
-    for rec in old {
-        by_machine.entry(rec.machine.clone()).or_default().push(rec);
-    }
-    for (machine, recs) in by_machine {
-        if !is_machine_id(&machine) {
-            eprintln!(
-                "warning: invalid machine id {machine:?} in manifest; {} records not migrated (old file kept)",
-                recs.len()
-            );
-            continue;
-        }
-        let path = manifest_path(root, &machine);
-        let mut merged = Vec::new();
-        read_manifest(&path, &mut merged)?;
-        merged.extend(recs);
-        let mut seen = HashSet::new();
-        let mut buf = Vec::new();
-        for rec in &merged {
-            let line = serde_json::to_vec(rec)?;
-            if seen.insert(line.clone()) {
-                buf.extend_from_slice(&line);
-                buf.push(b'\n');
-            }
-        }
-        write_atomic(&path, &buf)?;
-    }
-    fs::rename(&legacy, root.join(format!("{LEGACY_MANIFEST}.migrated"))).context("rename old manifest")?;
-    Ok(())
 }
 
 /// 先写临时文件再改名：并发的读者看不到半个文件
@@ -1467,6 +968,8 @@ fn new_machine_id() -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::derived::{GC_BATCH, derived_key_columns, table_exists};
+    use super::manifest::{LEGACY_MANIFEST, legacy_source, manifest_files};
     use super::*;
     use crate::pack::tests::TempDir;
 
