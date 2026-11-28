@@ -35,6 +35,7 @@ use harl_core::store::{self, Store};
 use rust_i18n::t;
 
 use crate::config::RemoteConfig;
+use crate::term::{human_bytes, warn};
 
 /// 本机 manifest 在远端的段数到这么多就合并成 base
 const SEG_LIMIT: usize = if cfg!(test) { 4 } else { 64 };
@@ -314,7 +315,7 @@ impl Remote {
                 (Some((off, m)), _) => (m, pos - off, m.size),
                 (None, Some(b)) if b.size > pos => (b, pos, b.size),
                 _ => {
-                    crate::warn(t!("sync.manifest_gap", pos = pos));
+                    warn(t!("sync.manifest_gap", pos = pos));
                     break;
                 }
             };
@@ -398,7 +399,7 @@ impl Remote {
             if off + m.size > len {
                 left += 1;
             } else if let Err(e) = self.os.delete(&m.location).await {
-                crate::warn(t!("sync.delete_segment_failed", error = e));
+                warn(t!("sync.delete_segment_failed", error = e));
                 left += 1;
             }
         }
@@ -428,7 +429,7 @@ impl Remote {
             match got {
                 Ok(bytes) if !bytes.is_empty() => fresh.push((id, at, bytes)),
                 Ok(_) => {}
-                Err(e) => crate::warn(t!("sync.pull_manifest_failed", id = id, error = e : {:#})),
+                Err(e) => warn(t!("sync.pull_manifest_failed", id = id, error = e : {:#})),
             }
         }
 
@@ -476,7 +477,7 @@ impl Remote {
             if std::fs::metadata(&path).ok().map(|l| l.len()) != Some(m.size) {
                 let bytes = self.os.get(&m.location).await?.bytes().await?;
                 if let Err(e) = with(store, |s| s.install_machine(id, &bytes)) {
-                    crate::warn(t!("sync.skip_machine", name = name, error = e : {:#}));
+                    warn(t!("sync.skip_machine", name = name, error = e : {:#}));
                 }
             }
         }
@@ -528,7 +529,7 @@ impl Synced {
 impl fmt::Display for Synced {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let p = &self.pushed;
-        let hb = crate::human_bytes;
+        let hb = human_bytes;
         write!(f, "push  {} packs ({})  manifest +{}", p.packs, hb(p.bytes), hb(p.manifest_bytes))?;
         if let Some(p) = &self.pulled {
             write!(f, "  |  pull  {} packs ({})  {} manifests (+{})", p.packs, hb(p.bytes), p.manifests, hb(p.manifest_bytes))?;
@@ -541,7 +542,7 @@ impl fmt::Display for Synced {
 pub fn run_loop(remote: Remote, store: std::sync::Arc<Mutex<Store>>, kick: mpsc::Receiver<()>) {
     let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
         Ok(rt) => rt,
-        Err(e) => return crate::warn(t!("sync.thread_failed", error = e)),
+        Err(e) => return warn(t!("sync.thread_failed", error = e)),
     };
     let secs = remote.interval.as_secs();
     let mode = if remote.pull { t!("sync.loop_push_pull", secs = secs) } else { t!("sync.loop_push_only", secs = secs) };
@@ -550,7 +551,7 @@ pub fn run_loop(remote: Remote, store: std::sync::Arc<Mutex<Store>>, kick: mpsc:
         match rt.block_on(remote.sync(&store, remote.pull)) {
             Ok(s) if !s.is_noop() => println!("sync  {s}"),
             Ok(_) => {}
-            Err(e) => crate::warn(t!("sync.failed", error = e : {:#})),
+            Err(e) => warn(t!("sync.failed", error = e : {:#})),
         }
         match kick.recv_timeout(remote.interval) {
             // 一次 capture 可能连着几次；攒一下再推

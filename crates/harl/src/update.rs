@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::common::{self, EXIT_RESTART, RESTARTED_ENV, SUPERVISED_ENV};
+use crate::term::warn;
 
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const TARGET: &str = env!("HARL_TARGET");
@@ -337,7 +338,7 @@ impl Updater {
             Ok(None) => (Check::NoRelease, RETRY),
             Err(e) => {
                 let error = format!("{e:#}");
-                crate::warn(t!("update.check_failed", error = error));
+                warn(t!("update.check_failed", error = error));
                 match cache.as_ref().map(|c| &c.check) {
                     Some(found @ Check::Found(_)) => (found.clone(), RETRY),
                     _ => (Check::Failed(error), RETRY),
@@ -436,7 +437,7 @@ pub async fn auto(up: &Updater) -> String {
             // 刚查过，用缓存，不再请求一次 GitHub
             match up.update(false).await {
                 Ok(v) => return v,
-                Err(e) => crate::warn(t!("update.auto_failed", error = e : {:#})),
+                Err(e) => warn(t!("update.auto_failed", error = e : {:#})),
             }
         }
         tokio::time::sleep(FRESH).await;

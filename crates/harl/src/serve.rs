@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use axum::body::Bytes;
@@ -19,20 +19,21 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use chrono::{DateTime, NaiveDate, Utc};
-use notify::{EventKind, RecursiveMode, Watcher};
 use rust_embed::RustEmbed;
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use harl_core::event::Event;
-use harl_core::normalize::{self, AgentKind, Run, homes};
+use harl_core::normalize::{self, AgentKind, Run};
 use harl_core::store::{self, Record, Store};
 
+use crate::capture::{self, Changes};
 use crate::config::UpdateConfig;
 use crate::head;
 use crate::summary;
 use crate::sync::{self, Remote};
+use crate::term::warn;
 use crate::update::{self, Updater, VersionInfo};
 
 #[derive(RustEmbed)]
@@ -676,18 +677,11 @@ fn router(app: App, updater: Arc<Updater>) -> Router {
         .with_state(app)
 }
 
-/// 变化后安静这么久才 capture：会话文件是一行行追加的，一轮对话会连续写很多次
-const QUIET: Duration = Duration::from_secs(2);
-/// 一直在写（长任务）时最多攒这么久也 capture 一次
-const MAX_DELAY: Duration = Duration::from_secs(15);
-/// 收不到变化通知的根目录（WSL 的 9P 共享、WSL 里挂的 Windows 盘）隔这么久轮询一次
-const POLL: Duration = Duration::from_secs(30);
-
 fn capture_now(state: &Shared, roots: &[PathBuf], after: &AfterCapture) {
-    let files = crate::discover(roots);
+    let files = capture::discover(roots);
     let res = {
         let mut store = state.lock().unwrap_or_else(|p| p.into_inner());
-        crate::capture(&mut store, &files)
+        capture::capture(&mut store, &files)
     };
     match res {
         Ok(c) if c.wrote() => {
@@ -700,7 +694,7 @@ fn capture_now(state: &Shared, roots: &[PathBuf], after: &AfterCapture) {
             }
         }
         Ok(_) => {}
-        Err(e) => crate::warn(t!("serve.capture_failed", error = e : {:#})),
+        Err(e) => warn(t!("serve.capture_failed", error = e : {:#})),
     }
 }
 
@@ -713,7 +707,7 @@ fn live_records(pool: &Pool) -> Vec<Record> {
     }) {
         Ok(m) => normalize::live(m.latest.values().cloned()),
         Err(e) => {
-            crate::warn(t!("serve.warm_failed", error = e : {:#}));
+            warn(t!("serve.warm_failed", error = e : {:#}));
             Vec::new()
         }
     }
@@ -726,44 +720,26 @@ fn warm(pool: &Pool, recs: Vec<Record>) {
     let store = match pool.get() {
         Ok(s) => s,
         Err(e) => {
-            crate::warn(t!("serve.warm_failed", error = e : {:#}));
+            warn(t!("serve.warm_failed", error = e : {:#}));
             return;
         }
     };
     match summary::prime_all(&store, &recs) {
         Ok(failed) => {
             for (source, e) in failed {
-                crate::warn(t!("serve.stats_failed", source = source, error = e : {:#}));
+                warn(t!("serve.stats_failed", source = source, error = e : {:#}));
             }
         }
-        Err(e) => crate::warn(t!("serve.warm_failed", error = e : {:#})),
+        Err(e) => warn(t!("serve.warm_failed", error = e : {:#})),
     }
     match summary::gc_if_due(&store, &recs) {
         Ok(Some(gc)) if gc.deleted + gc.legacy > 0 => {
             println!("gc  {}", t!("serve.gc_done", removed = gc.deleted + gc.legacy, kept = gc.kept))
         }
         Ok(_) => {}
-        Err(e) => crate::warn(t!("serve.gc_failed", error = e : {:#})),
+        Err(e) => warn(t!("serve.gc_failed", error = e : {:#})),
     }
     pool.put(store);
-}
-
-/// 后台线程：启动时 capture 一次，然后监听 roots，会话文件有变化就（防抖后）增量 capture
-/// 会话文件有变化就往 tx 发一个信号
-fn on_change(tx: mpsc::Sender<()>) -> impl notify::EventHandler {
-    move |res: notify::Result<notify::Event>| {
-        let Ok(ev) = res else { return };
-        if matches!(ev.kind, EventKind::Access(_)) {
-            return;
-        }
-        let relevant = ev
-            .paths
-            .iter()
-            .any(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(store::is_session_file));
-        if relevant {
-            let _ = tx.send(());
-        }
-    }
 }
 
 /// capture 写了新快照之后做什么
@@ -774,35 +750,16 @@ struct AfterCapture {
     warm: Option<Arc<Pool>>,
 }
 
+/// 后台线程：启动时 capture 一次，然后监听 roots，会话文件有变化就（防抖后）增量 capture。
 /// 监听器建不起来时先照常 capture 一次，再返回错误：agent 据此非零退出交给守护者退避重启，serve 只警告
 fn watch(state: Shared, roots: Vec<PathBuf>, after: AfterCapture) -> Result<()> {
-    let (tx, rx) = mpsc::channel();
-    // 跨 WSL / Windows 的根收不到系统通知，改用轮询；两种监听发到同一个 channel
-    let native = notify::recommended_watcher(on_change(tx.clone()));
-    let poller = notify::PollWatcher::new(on_change(tx), notify::Config::default().with_poll_interval(POLL));
-    let mut watchers = match (native, poller) {
-        (Ok(n), Ok(p)) => Ok((n, p)),
-        (Err(e), _) | (_, Err(e)) => Err(e),
-    };
-    if let Ok((native, poller)) = &mut watchers {
-        for r in roots.iter().filter(|r| r.is_dir()) {
-            let w: &mut dyn Watcher = if homes::is_foreign(r) { poller } else { native };
-            if let Err(e) = w.watch(r, RecursiveMode::Recursive) {
-                crate::warn(t!("serve.watch_failed", path = r.display(), error = e));
-            }
-        }
-    }
-
+    let changes = Changes::watch(&roots);
     capture_now(&state, &roots, &after);
     if let Some(pool) = &after.warm {
         warm(pool, live_records(pool));
     }
-    // 监听器得活到下面的循环结束：丢掉它们 channel 就断了
-    let _watchers = watchers.map_err(|e| anyhow::anyhow!("{}", t!("serve.watcher_failed", error = e)))?;
-    // 阻塞等第一个变化，然后等到安静 QUIET 或者累计 MAX_DELAY 再 capture
-    while rx.recv().is_ok() {
-        let start = Instant::now();
-        while start.elapsed() < MAX_DELAY && rx.recv_timeout(QUIET).is_ok() {}
+    let changes = changes?;
+    while changes.wait() {
         capture_now(&state, &roots, &after);
     }
     Ok(())
@@ -849,7 +806,7 @@ pub fn run(store: Store, opts: Options) -> Result<()> {
                 let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
                 match rt {
                     Ok(rt) => rt.block_on(auto_update(up, state)),
-                    Err(e) => crate::warn(t!("update.auto_failed", error = e)),
+                    Err(e) => warn(t!("update.auto_failed", error = e)),
                 }
             });
         }
@@ -867,7 +824,7 @@ pub fn run(store: Store, opts: Options) -> Result<()> {
         // 有 UI 时监听不了不退出：页面还能用，启动时已经 capture 过一次
         std::thread::spawn(move || {
             if let Err(e) = watch(state, roots, after) {
-                crate::warn(format!("{e:#}"));
+                warn(format!("{e:#}"));
             }
         });
     }

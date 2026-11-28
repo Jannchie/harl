@@ -1,5 +1,6 @@
 //! harl CLI：capture / 查看 / 校验，以及 `serve` 起本地 web。
 
+mod capture;
 mod common;
 mod config;
 mod head;
@@ -8,19 +9,20 @@ mod serve;
 mod service;
 mod summary;
 mod sync;
+mod term;
 mod update;
 
 use std::io::{BufWriter, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
-use chrono::{DateTime, Utc};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use rust_i18n::t;
-use walkdir::WalkDir;
 
 use harl_core::normalize;
-use harl_core::store::{self, Outcome, Record, Store, Verified};
+use harl_core::store::{self, Record, Store, Verified};
+
+use term::{human_bytes, warn};
 
 rust_i18n::i18n!("locales", fallback = "en");
 
@@ -171,153 +173,6 @@ fn command() -> clap::Command {
     let mut cmd = Cli::command();
     cmd.build();
     localize(cmd, "cli")
-}
-
-/// 非致命的问题统一这样打到 stderr：前缀固定英文，正文按当前语言
-fn warn(msg: impl std::fmt::Display) {
-    eprintln!("warning: {msg}");
-}
-
-fn home() -> Result<PathBuf> {
-    dirs::home_dir().context(t!("main.no_home"))
-}
-
-/// 扫到的一个会话文件：source key 和目录遍历时顺手拿到的 size/mtime（Windows 上不用再 stat 一次）
-struct Found {
-    source: String,
-    size: u64,
-    mtime: DateTime<Utc>,
-}
-
-/// 递归找出所有会话文件（.jsonl 和 .jsonl.zstd，包含子 agent 目录），按 source 去重：同一个文件不管从哪个 root、用什么写法找到都只算一个
-fn discover(roots: &[PathBuf]) -> Vec<Found> {
-    let mut files: Vec<Found> = roots
-        .iter()
-        .flat_map(|root| WalkDir::new(root).into_iter().filter_map(Result::ok))
-        .filter(|e| {
-            e.file_type().is_file() && e.file_name().to_str().is_some_and(store::is_session_file)
-        })
-        .filter_map(|e| {
-            let source = store::source_key(e.path());
-            match e.metadata() {
-                Ok(m) => {
-                    let mtime = m
-                        .modified()
-                        .map(DateTime::<Utc>::from)
-                        .unwrap_or_else(|_| Utc::now());
-                    Some(Found {
-                        source,
-                        size: m.len(),
-                        mtime,
-                    })
-                }
-                Err(err) => {
-                    warn(t!("main.skip", source = source, error = err));
-                    None
-                }
-            }
-        })
-        .collect();
-    files.sort_by(|a, b| a.source.cmp(&b.source));
-    files.dedup_by(|a, b| a.source == b.source);
-    files
-}
-
-/// 一次 capture 的结果
-struct Captured {
-    discovered: usize,
-    new: usize,
-    changed: usize,
-    unchanged: usize,
-    unknown: usize,
-    failed: usize,
-    done: store::Committed,
-}
-
-impl Captured {
-    /// 这次有没有存进新快照
-    fn wrote(&self) -> bool {
-        self.new + self.changed > 0
-    }
-}
-
-impl std::fmt::Display for Captured {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "discovered {}  new {}  changed {}  unchanged {}  unknown {}  failed {}  |  {} new chunks, {} raw → pack {}",
-            self.discovered,
-            self.new,
-            self.changed,
-            self.unchanged,
-            self.unknown,
-            self.failed,
-            self.done.new_chunks,
-            human_bytes(self.done.stored_bytes),
-            self.done
-                .pack
-                .as_ref()
-                .map(|(name, bytes)| format!(
-                    "{name} ({} of {} logical)",
-                    human_bytes(*bytes),
-                    human_bytes(self.done.logical)
-                ))
-                .unwrap_or_else(|| "-".into())
-        )
-    }
-}
-
-/// roots 为空时用各 provider 的标准位置
-fn capture_roots(roots: &[PathBuf]) -> Result<Vec<PathBuf>> {
-    Ok(if roots.is_empty() {
-        normalize::default_roots(&home()?)
-    } else {
-        roots.to_vec()
-    })
-}
-
-/// 把 discover 出来的文件存进 store。目录遍历放在外面做，`serve` 定时 capture 时不用拿着 Store 的锁扫盘
-fn capture(store: &mut Store, files: &[Found]) -> Result<Captured> {
-    let (mut new, mut changed, mut unchanged, mut unknown, mut failed) =
-        (0usize, 0usize, 0usize, 0usize, 0usize);
-    let mut batch = store.batch()?;
-
-    for f in files {
-        let Some(provider) = normalize::provider_of(&f.source) else {
-            unknown += 1;
-            continue;
-        };
-        // size/mtime 没变就不读
-        if batch.unchanged_by_stat(&f.source, f.size, f.mtime) {
-            unchanged += 1;
-            continue;
-        }
-        // 单个文件读不了（权限、正被独占写、已删除……）只跳过它，不让整批白做
-        let bytes = match store::read_source(&f.source) {
-            Ok(b) => b,
-            Err(e) => {
-                warn(t!("main.skip", source = f.source, error = e));
-                failed += 1;
-                continue;
-            }
-        };
-        match batch.put_snapshot(provider.name, &f.source, f.mtime, f.size, &bytes)? {
-            Outcome::New => new += 1,
-            Outcome::Changed => changed += 1,
-            Outcome::Unchanged => unchanged += 1,
-        }
-    }
-
-    let done = batch.commit()?;
-    Ok(Captured {
-        discovered: files.len(),
-        new,
-        changed,
-        unchanged,
-        unknown,
-        failed,
-        done,
-    })
 }
 
 fn ls(store: &Store) -> Result<()> {
@@ -494,21 +349,6 @@ fn gc(store: &Store, vacuum: bool) -> Result<()> {
     Ok(())
 }
 
-fn human_bytes(n: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
-    let mut v = n as f64;
-    let mut i = 0;
-    while v >= 1024.0 && i < UNITS.len() - 1 {
-        v /= 1024.0;
-        i += 1;
-    }
-    if i == 0 {
-        format!("{n} B")
-    } else {
-        format!("{v:.1} {}", UNITS[i])
-    }
-}
-
 fn main() -> Result<()> {
     i18n::init();
     let cli = Cli::from_arg_matches(&command().get_matches()).unwrap_or_else(|e| e.exit());
@@ -518,7 +358,7 @@ fn main() -> Result<()> {
     }
     let data_dir = match &cli.data_dir {
         Some(d) => d.clone(),
-        None => home()?.join(".harl"),
+        None => dirs::home_dir().context(t!("main.no_home"))?.join(".harl"),
     };
     if let Cmd::Service { action } = &cli.cmd {
         return match action {
@@ -544,11 +384,11 @@ fn main() -> Result<()> {
     let mut store = Store::open(data_dir.clone())?;
     match &cli.cmd {
         Cmd::Capture { roots } => {
-            let roots = capture_roots(roots)?;
-            for r in roots.iter().filter(|r| !Path::new(r).is_dir()) {
+            let roots = capture::roots_or_default(roots)?;
+            for r in roots.iter().filter(|r| !r.is_dir()) {
                 warn(t!("main.root_missing", path = r.display()));
             }
-            println!("{}", capture(&mut store, &discover(&roots))?);
+            println!("{}", capture::capture(&mut store, &capture::discover(&roots))?);
             Ok(())
         }
         Cmd::Ls => ls(&store),
@@ -566,7 +406,7 @@ fn main() -> Result<()> {
             let roots = if *no_watch {
                 None
             } else {
-                Some(capture_roots(roots)?)
+                Some(capture::roots_or_default(roots)?)
             };
             let remote = config.remote.as_ref().map(sync::Remote::new).transpose()?;
             let http = Some(serve::Http {
@@ -597,7 +437,7 @@ fn main() -> Result<()> {
                 store,
                 serve::Options {
                     http: None,
-                    watch_roots: Some(capture_roots(roots)?),
+                    watch_roots: Some(capture::roots_or_default(roots)?),
                     remote,
                     update: config.update.clone(),
                 },
