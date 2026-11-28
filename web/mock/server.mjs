@@ -4,6 +4,15 @@
 //   pnpm dev       # 另一个终端起前端
 
 import http from 'node:http'
+import { readFileSync } from 'node:fs'
+
+// 工具名 → 类别：直接读后端那张表（normalize/tools.rs），不在这里另抄一份
+const TOOL_TABLE = new Map(
+  [...readFileSync(new URL('../../crates/harl-core/src/normalize/tools.rs', import.meta.url), 'utf8').matchAll(/^\s*\("([a-z_]+)", (\w+)\),$/gm)].map(
+    (m) => [m[1], m[2].toLowerCase()],
+  ),
+)
+const categoryOf = (name) => (name.startsWith('mcp__') ? 'mcp' : (TOOL_TABLE.get(name.toLowerCase()) ?? 'other'))
 
 const PORT = Number(process.env.PORT ?? 7461)
 const HOST = '127.0.0.1'
@@ -274,7 +283,7 @@ function pfhMain() {
   push({ ts: at(sec++), kind: 'meta', ext: { type: 'session_started', workspace: '/home/me/proj' } })
   push({ ts: at(sec++), kind: 'turn_started', role: 'user', turn: { id: T, n: 1 }, text: 'Add a --json flag to the status command.', ext: { type: 'turn_started', message: { role: 'user' } } })
   push({ ts: at(sec++), kind: 'step_started', turn: { id: T, n: 1 }, step: { id: 'step-1', n: 1 }, ext: { type: 'step_started' } })
-  push({ ts: at(sec++), kind: 'request_header', turn: { id: T, n: 1 }, step: { id: 'step-1', n: 1 }, ext: { type: 'request_header', modelId: 'gpt-5', tools: ['read_file', 'edit_file', 'shell'], systemPromptHash: 'abc' } })
+  push({ ts: at(sec++), kind: 'request_header', turn: { id: T, n: 1 }, step: { id: 'step-1', n: 1 }, ext: { type: 'request_header', modelId: 'gpt-5', toolNames: ['read_file', 'edit_file', 'shell'], systemSections: [{ id: 'base', content: 'You are pfh, a coding agent. Keep changes small and run the tests.' }] } })
   push({
     ts: at(sec++),
     kind: 'message',
@@ -343,6 +352,17 @@ function pfhMain() {
 // ---------- 会话表 ----------
 
 const built = [claudeMain(), claudeSub(), pfhMain()]
+for (const b of built) {
+  for (const ev of b.evs) if (ev.tool?.name) ev.tool.category = categoryOf(ev.tool.name)
+}
+
+// slim 省略掉的 base64：键是 `<seq>:<序号>`，值是原文。第一个会话的第一条工具结果带一张图
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+{
+  const ev = built[0].evs.find((e) => e.kind === 'tool_result' && Array.isArray(e.tool?.output))
+  built[0].blobs = { [`${ev.seq}:0`]: PNG_1PX }
+  ev.tool.output.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: `harl:elided:${ev.seq}:0:${PNG_1PX.length}` } })
+}
 const sources = {
   'a1b2c3d4-0000-4000-8000-000000000001': 'C:/Users/me/.claude/projects/E--code-harl/a1b2c3d4-0000-4000-8000-000000000001.jsonl',
   'agent-abc123': 'C:/Users/me/.claude/projects/E--code-harl/a1b2c3d4-0000-4000-8000-000000000001/subagents/agent-abc123.jsonl',
@@ -369,6 +389,7 @@ const sessions = built.map((b, i) => {
       captured_at: at(300 + i * 60),
     },
     events: b.evs,
+    blobs: b.blobs ?? {},
     raw: rawText,
   }
 })
@@ -450,20 +471,6 @@ function makeSummary(tzOffsetMin, from = null, to = null) {
     { name: 'gpt-5.6-luna', provider: 'pfh', weight: 0.02, cached: false },
   ]
   const TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'AskUserQuestion', 'Glob', 'Agent', 'WebFetch', 'WebSearch', 'PowerShell', 'ToolSearch', 'Skill', 'Monitor', 'TaskStop', 'Grep', 'bash', 'edit_file', 'read_file', 'mcp__browser__computer', 'mcp__browser__batch']
-  // 与 crates/harl-core 的 ToolCategory 归类一致
-  const categoryOf = (name) => {
-    if (/^mcp__/.test(name)) return 'mcp'
-    if (/^(bash|powershell)$/i.test(name)) return 'shell'
-    if (/^(read|read_file)$/i.test(name)) return 'read'
-    if (/^(edit|write|edit_file|write_file)$/i.test(name)) return 'edit'
-    if (/^(grep|glob)$/i.test(name)) return 'search'
-    if (/^(webfetch|websearch|web_fetch)$/i.test(name)) return 'web'
-    if (/^(agent|run_subagent|sendmessage|task\w*|monitor)$/i.test(name)) return 'agent'
-    if (/^(askuserquestion|request_user_input|artifact)$/i.test(name)) return 'user'
-    if (/^(skill|toolsearch|todo\w*|enterplanmode|exitplanmode)$/i.test(name)) return 'meta'
-    return 'other'
-  }
-
   const totals = { sessions: 0, turns: 0, steps: 0, tool_calls: 0, tool_failures: 0, tokens: zeroTk(), model_ms: 0, tool_ms: 0, wall_ms: 0, first_ts: null, last_ts: null, review: { reviews: 0, blocked: 0, unavailable: 0, by_reason: {} }, signals: { steers: 0, interrupts: 0, compactions: 0 }, hook_ms: 0 }
   const REASONS = ['Remote Shell Writes', 'Irreversible Local Destruction', 'Credential Access', '']
   // 全部数据的跨度，不受 from/to 影响
@@ -928,6 +935,11 @@ http
       // 真后端首次要算几秒，这里也拖一下，方便看加载态
       const delay = summaryCache.size ? 0 : 1500
       return setTimeout(() => send(res, 200, summaryFor(Math.round(tz), from || null, to || null)), delay)
+    }
+    const blob = p.match(/^\/api\/sessions\/([^/]+)\/blobs\/(\d+)\/(\d+)$/)
+    if (blob) {
+      const text = byId.get(decodeURIComponent(blob[1]))?.blobs?.[`${blob[2]}:${blob[3]}`]
+      return text ? send(res, 200, text, 'text/plain; charset=utf-8') : send(res, 404, 'no such blob', 'text/plain; charset=utf-8')
     }
     const m = p.match(/^\/api\/sessions\/([^/]+)\/(events|raw)$/)
     if (m) {
