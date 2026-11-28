@@ -18,6 +18,8 @@ use harl_core::store::{Reader, Record, Store};
 const TITLE_SCAN: usize = 40;
 /// head() 的口径版本，变了就 +1，index.db 里的旧缓存自动作废
 pub(crate) const HEAD_VERSION: u32 = 4;
+/// index.db 的 `derived` 表里会话头那一类的 kind
+pub(crate) const KIND: &str = "head";
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Head {
@@ -82,11 +84,11 @@ fn content_head(store: &Store, reader: &mut Reader<'_>, provider: &Provider, rec
     if let Some(h) = memo().as_ref().and_then(|m| m.get(&rec.tree).cloned()) {
         return h;
     }
-    let h = match store.cached::<Head>("head", HEAD_VERSION, &rec.tree) {
+    let h = match store.cached::<Head>(KIND, HEAD_VERSION, &rec.tree) {
         Ok(Some(h)) => h,
         _ => match head(reader, provider, rec, journal) {
             Ok(h) => {
-                let _ = store.put_cached("head", HEAD_VERSION, &rec.tree, &h);
+                let _ = store.put_cached(KIND, HEAD_VERSION, &rec.tree, &h);
                 h
             }
             Err(_) => return Head::default(),

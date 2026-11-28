@@ -3,6 +3,7 @@
 mod capture;
 mod common;
 mod config;
+mod derived;
 mod head;
 mod i18n;
 mod serve;
@@ -10,6 +11,8 @@ mod service;
 mod summary;
 mod sync;
 mod term;
+#[cfg(test)]
+mod testkit;
 mod update;
 
 use std::io::{BufWriter, Write};
@@ -320,7 +323,7 @@ fn events(store: &Store, needle: &str) -> Result<()> {
 
 /// 派生缓存 GC（见 `Store::gc_derived`）。分批删，serve 开着也能跑；--vacuum 再把空闲页还给文件系统
 fn gc(store: &Store, vacuum: bool) -> Result<()> {
-    let gc = store.gc_derived(&summary::DERIVED)?;
+    let gc = store.gc_derived(&derived::KINDS)?;
     let (_, free) = store.db_space()?;
     println!(
         "{}",

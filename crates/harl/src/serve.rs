@@ -30,6 +30,7 @@ use harl_core::store::{self, Record, Store};
 
 use crate::capture::{self, Changes};
 use crate::config::UpdateConfig;
+use crate::derived;
 use crate::head;
 use crate::summary;
 use crate::sync::{self, Remote};
@@ -245,7 +246,7 @@ fn projects(v: Option<String>) -> BTreeSet<String> {
 async fn summary(State(app): State<App>, Query(q): Query<SummaryQuery>) -> Result<Response, ApiError> {
     let range = summary::Range { from: q.from, to: q.to, since: q.since };
     let filter = summary::Filter { providers: csv(q.provider), models: csv(q.model), projects: projects(q.project) };
-    let s = with_store(&app, move |store| Ok(summary::build(store, q.tz, range, filter)?)).await?;
+    let s = with_store(&app, move |store| Ok(summary::build(&derived::snapshots(store)?, q.tz, range, filter))).await?;
     Ok(Json(s).into_response())
 }
 
@@ -714,8 +715,8 @@ fn live_records(pool: &Pool) -> Vec<Record> {
 }
 
 /// 把这些快照的 stats 和 head 预先算好进缓存（index.db 和进程内都有），页面打开时就不用等。
-/// 用读句柄，不挡 capture 也不挡 API 请求；已缓存的只是一次查表。没缓存的并行算（`summary::prime_all`）。
-/// 预热完、到时间了顺手清掉 index.db 里用不上的派生缓存（`summary::gc_if_due`：启动那一轮之后一次，之后每几个小时一次）
+/// 用读句柄，不挡 capture 也不挡 API 请求；已缓存的只是一次查表。没缓存的并行算（`derived::prime`）。
+/// 预热完、到时间了顺手清掉 index.db 里用不上的派生缓存（`derived::gc_if_due`：启动那一轮之后一次，之后每几个小时一次）
 fn warm(pool: &Pool, recs: Vec<Record>) {
     let store = match pool.get() {
         Ok(s) => s,
@@ -724,7 +725,7 @@ fn warm(pool: &Pool, recs: Vec<Record>) {
             return;
         }
     };
-    match summary::prime_all(&store, &recs) {
+    match derived::prime(&store, &recs) {
         Ok(failed) => {
             for (source, e) in failed {
                 warn(t!("serve.stats_failed", source = source, error = e : {:#}));
@@ -732,7 +733,7 @@ fn warm(pool: &Pool, recs: Vec<Record>) {
         }
         Err(e) => warn(t!("serve.warm_failed", error = e : {:#})),
     }
-    match summary::gc_if_due(&store, &recs) {
+    match derived::gc_if_due(&store, &recs) {
         Ok(Some(gc)) if gc.deleted + gc.legacy > 0 => {
             println!("gc  {}", t!("serve.gc_done", removed = gc.deleted + gc.legacy, kept = gc.kept))
         }
