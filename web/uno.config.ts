@@ -2,12 +2,6 @@
 // 区分靠字重和留白而不是叠面板；只有状态（失败、进行中）才带颜色。shortcut 名字与 pfh 保持一致。
 import { defineConfig, presetIcons, presetTypography, presetWebFonts, presetWind4 } from 'unocss'
 
-// 等宽首选 Berkeley Mono（@font-face 在 style.css，从 cdn.jannchie.com 拉）；
-// 它没有中文，中文回退到本机的 Sarasa（中西文严格 2:1 等宽），再回退 Noto Sans SC
-const MONO = ['Berkeley Mono', 'Sarasa Term SC Nerd', 'Sarasa Mono SC Nerd', 'Sarasa Term SC', 'Sarasa Mono SC'].map(
-  (name) => ({ name, provider: 'none' as const }),
-)
-
 export default defineConfig({
   content: {
     pipeline: {
@@ -21,7 +15,6 @@ export default defineConfig({
       ground: 'var(--bg)',
       rail: 'var(--rail)',
       elevated: 'var(--elevated)',
-      'elevated-hover': 'var(--elevated-hover)',
       line: 'var(--line)',
       accent: 'var(--accent)',
       danger: 'var(--danger)',
@@ -72,8 +65,6 @@ export default defineConfig({
       'w-full rounded-lg border border-black/12 bg-white px-3 py-2 text-sm placeholder:text-ink-soft kbd-ring-flush dark:border-white/12 dark:bg-white/4',
     'button-secondary':
       'flex items-center gap-2 rounded-lg border border-black/12 px-3 py-1.5 text-sm surface-hover kbd-ring disabled:opacity-50 dark:border-white/12',
-    'settings-card': 'rounded-xl border border-line',
-    'settings-divide': 'divide-y divide-line',
     segmented: 'inline-flex flex-wrap gap-0.5 rounded-lg p-0.5 surface',
     segment: 'flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-xs kbd-ring transition-quick',
     'segment-selected': 'bg-white text-ink shadow-sm dark:bg-white/12',
@@ -140,12 +131,14 @@ export default defineConfig({
         code: { fontFamily: 'inherit' },
       },
     }),
+    // 只为拿到 Noto Sans SC 的 @font-face：它是 style.css 里 --font-ui / --font-code 两个字体栈末尾的中文回退。
+    // 字体栈本身只在 style.css 定义，这里不再另列一份
     presetWebFonts({
       provider: 'google',
       // 默认 2 秒就判失败，CI 上拉 Google Fonts 偶尔更慢，会让整个构建失败
       timeouts: { warning: 5000, failure: 30000 },
       fonts: {
-        mono: [...MONO, { name: 'Noto Sans SC', weights: ['400..900'], italic: false }],
+        cjk: [{ name: 'Noto Sans SC', weights: ['400..900'], italic: false }],
       },
     }),
   ],

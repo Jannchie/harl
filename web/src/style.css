@@ -44,9 +44,6 @@
     Consolas, 'Noto Sans SC', monospace;
 
   --fs: 14px;
-  --fs-sm: 13px;
-  --fs-xs: 12px;
-  --radius: 8px;
 
   /*
    * neutral-50 的页面底色，往上一层层加深；侧栏（--rail）比正文略深一档。
@@ -56,7 +53,6 @@
   --bg: #fafafa;
   --rail: #f4f4f5;
   --elevated: #fafafa;
-  --elevated-hover: #f0f0f0;
   --fg: #171717;
   --fg-strong: #2e2e30;
   --fg-1: #3f3f42;
@@ -118,7 +114,6 @@ html[data-scheme='dark'] {
   --bg: #121214;
   --rail: #0e0e10;
   --elevated: #1e1e21;
-  --elevated-hover: #27272b;
   --fg: #ececee;
   --fg-strong: #dcdce0;
   --fg-1: #cbcbd0;
@@ -219,19 +214,6 @@ button {
   border: 3px solid transparent;
   background-clip: content-box;
   border-radius: 999px;
-}
-
-summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-summary::-webkit-details-marker {
-  display: none;
-}
-
-details[open] > summary .fold-chevron {
-  transform: rotate(90deg);
 }
 
 /*

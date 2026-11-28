@@ -6,7 +6,6 @@ import {
   DataZoomComponent,
   GridComponent,
   MarkLineComponent,
-  LegendComponent,
   TooltipComponent,
   VisualMapComponent,
 } from 'echarts/components'
@@ -21,7 +20,6 @@ import type {
   DataZoomComponentOption,
   GridComponentOption,
   MarkLineComponentOption,
-  LegendComponentOption,
   TooltipComponentOption,
   VisualMapComponentOption,
 } from 'echarts/components'
@@ -33,7 +31,6 @@ echarts.use([
   HeatmapChart,
   GridComponent,
   TooltipComponent,
-  LegendComponent,
   CalendarComponent,
   VisualMapComponent,
   DataZoomComponent,
@@ -47,7 +44,6 @@ export type EChartsOption = ComposeOption<
   | HeatmapSeriesOption
   | GridComponentOption
   | TooltipComponentOption
-  | LegendComponentOption
   | CalendarComponentOption
   | VisualMapComponentOption
   | DataZoomComponentOption

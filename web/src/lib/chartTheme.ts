@@ -5,14 +5,12 @@ import { scheme } from './scheme'
 import type { TooltipComponentOption } from 'echarts/components'
 
 export interface ChartTheme {
-  dark: boolean
   bg: string
   /** 卡片（page-ground 上叠一层 surface）的实色：热图格子的缝要和卡片同色才像留白 */
   surface: string
   /** 热图里没有数据的格子，比卡片再深一档 */
   empty: string
   fg: string
-  fg1: string
   fg2: string
   line: string
   grid: string
@@ -37,14 +35,12 @@ function readTheme(): ChartTheme {
   const v = (name: string) => cs.getPropertyValue(name).trim()
   const dark = scheme.value === 'dark'
   return {
-    dark,
     bg: v('--bg'),
     // 与 uno 的 surface（black/4、white/5）同一个配比
     surface: blend(v('--bg'), dark ? 255 : 0, dark ? 0.05 : 0.04),
     // 深色只多叠一点：叠到 10% 会比 --seq-1（最小的那档）还亮，空格子反倒像有数据
     empty: blend(v('--bg'), dark ? 255 : 0, dark ? 0.06 : 0.08),
     fg: v('--fg'),
-    fg1: v('--fg-1'),
     fg2: v('--fg-2'),
     line: v('--line'),
     grid: v('--chart-grid'),

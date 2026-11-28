@@ -9,8 +9,6 @@ export interface SegOption<V extends string = string> {
   label: string
   /** 图标类 */
   icon?: string
-  /** 标签前的小圆点（颜色类） */
-  dot?: string
   /** 窄屏只留图标（label 仍给读屏） */
   compact?: boolean
 }
@@ -19,7 +17,6 @@ const props = defineProps<{
   options: readonly SegOption<T>[]
   /** 这组选的是什么，给读屏：「指标」「视图」 */
   label: string
-  disabled?: boolean
 }>()
 
 /** null：一个都没选（时间范围是自定义的，不对应任何预设） */
@@ -77,12 +74,10 @@ function onKey(e: KeyboardEvent, i: number) {
       :aria-label="o.compact ? o.label : undefined"
       :title="o.compact ? o.label : undefined"
       :tabindex="i === tabStop ? 0 : -1"
-      :disabled="disabled"
       @click="pick(i)"
       @keydown="onKey($event, i)"
     >
       <i v-if="o.icon" class="h-3.5 w-3.5" :class="o.icon" aria-hidden="true" />
-      <span v-if="o.dot" class="h-1.5 w-1.5 rounded-full" :class="o.dot" aria-hidden="true" />
       <span :class="o.compact ? 'max-sm:hidden' : undefined">{{ o.label }}</span>
     </button>
   </div>

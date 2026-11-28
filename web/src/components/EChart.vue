@@ -6,17 +6,15 @@ import { echarts, type ECharts, type EChartsOption } from '../lib/echarts'
 const props = withDefaults(
   defineProps<{
     option: EChartsOption
-    /** 不合并，整个 option 替换（切换指标时用，避免旧 series 残留） */
-    replace?: boolean
     height?: number | string
     /** 给读屏的一句概括（canvas 里的东西读屏读不到）：画的是什么、合计、最高点 */
     label?: string
   }>(),
-  { replace: true, height: 280 },
+  { height: 280 },
 )
 
 const emit = defineEmits<{
-  click: [params: { data?: unknown; name?: string; seriesType?: string; treePathInfo?: unknown }]
+  click: [params: { data?: unknown }]
   ready: [chart: ECharts]
 }>()
 
@@ -27,8 +25,9 @@ let ro: ResizeObserver | null = null
 function apply() {
   const c = chart.value
   if (!c) return
-  // 不要入场动画（首屏一堆图同时长出来很吵），只保留切换指标时的短过渡
-  c.setOption({ animationDuration: 0, animationDurationUpdate: 200, ...props.option }, { notMerge: props.replace, lazyUpdate: true })
+  // 不要入场动画（首屏一堆图同时长出来很吵），只保留切换指标时的短过渡。
+  // 不合并，整个 option 替换：切换指标时旧 series 不会残留
+  c.setOption({ animationDuration: 0, animationDurationUpdate: 200, ...props.option }, { notMerge: true, lazyUpdate: true })
 }
 
 onMounted(() => {
@@ -49,8 +48,6 @@ onBeforeUnmount(() => {
   chart.value?.dispose()
   chart.value = null
 })
-
-defineExpose({ chart })
 </script>
 
 <template>
