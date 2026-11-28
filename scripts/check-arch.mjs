@@ -1,0 +1,165 @@
+// 架构约束：模块之间谁可以依赖谁。`pnpm check` 和 CI 都跑它，违反就非零退出。
+// 要加一条新的依赖，先改这里的表——这一步就是"这条依赖该不该有"的评审点（背景见 docs/adr/）。
+// 只看非测试代码：Rust 文件里 `#[cfg(test)] mod tests` 之后的部分不算。
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+// ---- Rust ----
+// 每个模块允许依赖的同 crate 模块；表里没有的模块、表里没列的依赖都算违反。
+const RUST = [
+  {
+    dir: 'crates/harl-core/src',
+    // raw 层（hash / pack / store）不知道事件和 provider；canonical 层可以用 raw 层
+    allow: {
+      lib: '*',
+      hash: [],
+      pack: ['hash'],
+      store: ['hash', 'pack'],
+      event: [],
+      normalize: ['event', 'hash', 'store'],
+      composition: ['event', 'normalize'],
+      programs: [],
+      stats: ['event', 'composition', 'programs'],
+      resume: ['hash', 'normalize', 'stats', 'store'],
+      // 整个模块都是测试
+      golden: ['normalize', 'stats'],
+    },
+    forbid: {},
+  },
+  {
+    dir: 'crates/harl/src',
+    // main 只有 clap 定义和分发；别的模块不许回头用 main 里的东西（只能 `crate::<模块>::…`）
+    allow: {
+      main: '*',
+      // harlw 是另一个二进制的根，只带 common
+      harlw: ['common'],
+      common: [],
+      config: [],
+      term: [],
+      testkit: [],
+      i18n: ['common'],
+      capture: ['term'],
+      events: [],
+      head: [],
+      derived: ['head'],
+      summary: ['derived'],
+      sync: ['config', 'term'],
+      service: ['common'],
+      update: ['common', 'service', 'term'],
+      serve: ['common', 'derived', 'events', 'head', 'summary', 'update'],
+      daemon: ['capture', 'config', 'derived', 'serve', 'sync', 'term', 'update'],
+    },
+    // 别的 crate 里不许碰的路径：summary 是纯聚合，不碰存储
+    forbid: {
+      summary: ['harl_core::store', 'harl_core::resume'],
+      term: ['harl_core'],
+      common: ['harl_core'],
+    },
+  },
+]
+
+// ---- web ----
+// web/src 下的层：从上到下，上层可以 import 下层，反过来不行
+const WEB_DIR = 'web/src'
+const WEB_FORBID = {
+  locales: ['lib', 'components', 'views', 'app', 'api', 'i18n'],
+  api: ['lib', 'components', 'views', 'app'],
+  i18n: ['lib', 'components', 'views', 'app', 'api'],
+  lib: ['components', 'views', 'app'],
+  components: ['views', 'app'],
+  views: ['app'],
+  app: [],
+}
+
+const problems = []
+let checked = 0
+
+function walk(dir, exts, out = []) {
+  for (const name of readdirSync(dir)) {
+    const p = path.join(dir, name)
+    if (statSync(p).isDirectory()) walk(p, exts, out)
+    else if (exts.some(e => name.endsWith(e))) out.push(p)
+  }
+  return out
+}
+
+const rel = p => path.relative(root, p).replaceAll('\\', '/')
+const lineOf = (text, index) => text.slice(0, index).split('\n').length
+
+/** 去掉注释和文件末尾的测试模块，保持行号不变 */
+function rustCode(text) {
+  const test = text.search(/^#\[cfg\(test\)\]\r?\n(pub(\(crate\))? )?mod tests\b/m)
+  if (test >= 0) text = text.slice(0, test)
+  return text.replace(/\/\/[^\n]*/g, m => ' '.repeat(m.length))
+}
+
+for (const { dir, allow, forbid } of RUST) {
+  const base = path.join(root, dir)
+  for (const file of walk(base, ['.rs'])) {
+    checked++
+    // 模块名：顶层文件名，或所在的顶层目录（normalize/claude.rs 属于 normalize）
+    const segs = path.relative(base, file).replaceAll('\\', '/').split('/')
+    const mod = segs.length > 1 ? segs[0] : segs[0].replace(/\.rs$/, '')
+    const allowed = allow[mod]
+    if (allowed === undefined) {
+      problems.push(`${rel(file)}: 模块 ${mod} 不在 scripts/check-arch.mjs 的表里`)
+      continue
+    }
+    const code = rustCode(readFileSync(file, 'utf8'))
+    if (allowed !== '*') {
+      const seen = (name, index) => {
+        if (name === mod || allowed.includes(name)) return
+        const what = name in allow ? `不该依赖 ${name}` : `用了 crate 根上的 ${name}（只能经模块访问）`
+        problems.push(`${rel(file)}:${lineOf(code, index)}: ${mod} ${what}`)
+      }
+      for (const m of code.matchAll(/\bcrate::([a-z_][a-z0-9_]*)/g)) seen(m[1], m.index)
+      // use crate::{a, b::c};
+      for (const m of code.matchAll(/\bcrate::\{([^}]*)\}/g)) {
+        for (const item of m[1].split(',')) {
+          const name = item.trim().split('::')[0].split(/\s/)[0]
+          if (name && name !== 'self') seen(name, m.index)
+        }
+      }
+    }
+    for (const bad of forbid[mod] ?? []) {
+      const i = code.indexOf(bad)
+      if (i >= 0) problems.push(`${rel(file)}:${lineOf(code, i)}: ${mod} 不该用 ${bad}`)
+    }
+  }
+}
+
+/** web/src 下一个文件属于哪一层 */
+function webLayer(file) {
+  const segs = path.relative(path.join(root, WEB_DIR), file).replaceAll('\\', '/').split('/')
+  if (segs[0] === '..') return null
+  if (segs.length > 1) return segs[0] in WEB_FORBID ? segs[0] : null
+  const name = segs[0].replace(/\.(ts|vue)$/, '')
+  return name === 'api' || name === 'i18n' ? name : 'app'
+}
+
+for (const file of walk(path.join(root, WEB_DIR), ['.ts', '.vue'])) {
+  checked++
+  const layer = webLayer(file)
+  const text = readFileSync(file, 'utf8')
+  const specs = [
+    ...text.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g),
+    ...text.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g),
+    ...text.matchAll(/^\s*import\s+['"]([^'"]+)['"]/gm),
+  ]
+  for (const m of specs) {
+    if (!m[1].startsWith('.')) continue
+    const target = webLayer(path.resolve(path.dirname(file), m[1]))
+    if (target && target !== layer && WEB_FORBID[layer].includes(target)) {
+      problems.push(`${rel(file)}:${lineOf(text, m.index)}: ${layer} 层不该 import ${target} 层（${m[1]}）`)
+    }
+  }
+}
+
+if (problems.length) {
+  console.error(`架构约束：${problems.length} 处违反\n` + problems.map(p => '  ' + p).join('\n'))
+  process.exit(1)
+}
+console.log(`架构约束：${checked} 个文件，没有违反`)

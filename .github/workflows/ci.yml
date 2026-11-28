@@ -1,0 +1,53 @@
+# 每次 push / PR 都跑的检查：架构约束、类型、lint、测试。发布走 release.yml。
+# 主检查在 Windows 上跑（开发和验证都在这个平台）；Linux / macOS 只保证能编过——
+# service.rs、homes.rs 里按平台分支的代码在 Windows 上根本编不到。
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 架构约束（scripts/check-arch.mjs）
+        run: pnpm check
+      - name: web 类型检查与构建
+        run: pnpm build
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # 含口径守护：统计结果变了而 STATS_VERSION 没升会失败（crates/harl-core/src/golden.rs）
+      - run: cargo test --workspace --locked
+
+  platforms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # 没构建 web 时 build.rs 放一个占位页，cargo 不依赖 pnpm
+      - run: cargo check --workspace --all-targets --locked
