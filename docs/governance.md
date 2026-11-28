@@ -5,7 +5,7 @@
 
 ## 第 1 轮（2026-11）
 
-起点 `ba46423`（0.3.1）。分支 `worktree-arch-entropy`（前 6 个提交）和 `worktree-arch-entropy-cont`（其余），都没有合并、没有推送。
+起点 `ba46423`（0.3.1）。全部提交在分支 `worktree-arch-entropy-cont` 上（前 6 个来自 `worktree-arch-entropy`，那边后来加的侧栏按时间分组也已合进来），没有合并到 master、没有推送。
 
 ### 做了什么
 
