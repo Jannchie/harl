@@ -68,7 +68,8 @@
   --ok: #15803d;
   --ok-ink: #14532d;
   /* 选中态：pill 是淡蓝底 + 深蓝字（过滤生效之类），row 是侧栏当前行的中性底 */
-  --selected-bg: rgb(37 99 235 / 12%);
+  /* 强调色的淡底：跟着 --accent 走，不另写一遍色值 */
+  --selected-bg: color-mix(in srgb, var(--accent) 12%, transparent);
   --selected-fg: var(--accent-ink);
   --row-selected-bg: rgb(0 0 0 / 8%);
   /*
@@ -127,7 +128,7 @@ html[data-scheme='dark'] {
   --warning-ink: #fcc94a;
   --ok: #5fcf8a;
   --ok-ink: #6ee7a0;
-  --selected-bg: rgb(96 165 250 / 16%);
+  --selected-bg: color-mix(in srgb, var(--accent) 16%, transparent);
   --selected-fg: #dbeafe;
   --row-selected-bg: rgb(255 255 255 / 10%);
   --tool: #e0a93b;
