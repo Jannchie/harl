@@ -3,7 +3,9 @@
 mod capture;
 mod common;
 mod config;
+mod daemon;
 mod derived;
+mod events;
 mod head;
 mod i18n;
 mod serve;
@@ -22,7 +24,6 @@ use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use rust_i18n::t;
 
-use harl_core::normalize;
 use harl_core::store::{Record, Store, Verified};
 
 use term::{human_bytes, warn};
@@ -34,7 +35,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 #[command(name = "harl", version)]
 struct Cli {
     // 数据目录（默认 $HARL_DATA_DIR 或 ~/.harl）
-    #[arg(long, global = true, env = "HARL_DATA_DIR")]
+    #[arg(long, global = true, env = common::DATA_DIR_ENV)]
     data_dir: Option<PathBuf>,
     #[command(subcommand)]
     cmd: Cmd,
@@ -303,13 +304,10 @@ fn cat(store: &Store, what: &str) -> Result<()> {
     Ok(())
 }
 
-fn events(store: &Store, needle: &str) -> Result<()> {
+fn print_events(store: &Store, needle: &str) -> Result<()> {
     let rec = find_one(store, needle)?;
-    let provider = normalize::by_name(&rec.provider)
-        .with_context(|| t!("main.no_normalizer", provider = rec.provider))?;
-    let lines = store.reader().lines(&rec)?;
     let mut out = BufWriter::new(std::io::stdout().lock());
-    normalize::normalize(provider, &rec.source, &lines, |ev| {
+    events::each(store, &rec, |ev| {
         serde_json::to_writer(&mut out, &ev)?;
         out.write_all(b"\n")?;
         Ok(())
@@ -353,13 +351,10 @@ fn main() -> Result<()> {
     i18n::init();
     let cli = Cli::from_arg_matches(&command().get_matches()).unwrap_or_else(|e| e.exit());
     update::cleanup();
+    let data_dir = common::data_dir(cli.data_dir.as_deref()).context(t!("main.no_home"))?;
     if let Cmd::Update { check } = &cli.cmd {
-        return update::cli(*check);
+        return update::cli(*check, &data_dir);
     }
-    let data_dir = match &cli.data_dir {
-        Some(d) => d.clone(),
-        None => dirs::home_dir().context(t!("main.no_home"))?.join(".harl"),
-    };
     if let Cmd::Service { action } = &cli.cmd {
         return match action {
             ServiceCmd::Install { agent, port } => {
@@ -395,7 +390,7 @@ fn main() -> Result<()> {
         Cmd::Status => status(&store),
         Cmd::Check { all } => check(&store, *all),
         Cmd::Cat { what } => cat(&store, what),
-        Cmd::Events { needle } => events(&store, needle),
+        Cmd::Events { needle } => print_events(&store, needle),
         Cmd::Serve {
             host,
             port,
@@ -414,9 +409,9 @@ fn main() -> Result<()> {
                 port: *port,
                 open: *open,
             });
-            serve::run(
+            daemon::run(
                 store,
-                serve::Options {
+                daemon::Options {
                     http,
                     watch_roots: roots,
                     remote,
@@ -433,9 +428,9 @@ fn main() -> Result<()> {
                 );
             }
             println!("harl agent  data {}", data_dir.display());
-            serve::run(
+            daemon::run(
                 store,
-                serve::Options {
+                daemon::Options {
                     http: None,
                     watch_roots: Some(capture::roots_or_default(roots)?),
                     remote,

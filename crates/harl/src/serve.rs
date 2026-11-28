@@ -1,14 +1,12 @@
 //! `harl serve`：本地 HTTP。`/api/*` 是 JSON，其余路径给 web 的构建产物（编译时嵌进二进制），
 //! 没有的路径回退到 index.html 让前端路由接管。
 //!
-//! Store 不是 Sync（rusqlite）。写的一方（capture、同步）共用放在 Mutex 里的那个句柄；
-//! HTTP 请求在 blocking 线程上从读句柄池借一个（各自一条 SQLite 连接，WAL 下互不阻塞），页面同时发的几个请求不用排队。
-//! 后台线程监听会话目录，有变化就增量 capture：扫盘不拿锁，只有写快照时拿锁（增量时很快）。
+//! Store 不是 Sync（rusqlite）：HTTP 请求在 blocking 线程上从读句柄池借一个（各自一条 SQLite 连接，WAL 下互不阻塞），
+//! 页面同时发的几个请求不用排队。后台的 capture、同步、预热在 `daemon`，这里只管 HTTP。
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, Mutex, mpsc};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -22,50 +20,42 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rust_embed::RustEmbed;
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-use harl_core::event::Event;
 use harl_core::normalize::{self, AgentKind, Run};
 use harl_core::store::{self, Record, Store};
 
-use crate::capture::{self, Changes};
-use crate::config::UpdateConfig;
 use crate::derived;
 use crate::head;
 use crate::summary;
-use crate::sync::{self, Remote};
-use crate::term::warn;
 use crate::update::{self, Updater, VersionInfo};
 
 #[derive(RustEmbed)]
 #[folder = "../../web/dist"]
 struct Web;
 
-type Shared = Arc<Mutex<Store>>;
-
 /// 读句柄池里最多留这么多个空闲的；并发多于此时临时开的用完就关
 const POOL_IDLE: usize = 8;
 
 /// HTTP 读请求用的 Store 句柄（`Store::reopen`）：借出去用完放回，空了就新开一个
-struct Pool {
+pub struct Pool {
     /// 只用来 reopen；不和写句柄共用锁，capture 写着的时候也能开新句柄
     seed: Mutex<Store>,
     idle: Mutex<Vec<Store>>,
 }
 
 impl Pool {
-    fn new(store: &Store) -> Result<Self> {
+    pub fn new(store: &Store) -> Result<Self> {
         Ok(Self { seed: Mutex::new(store.reopen()?), idle: Mutex::new(Vec::new()) })
     }
 
-    fn get(&self) -> Result<Store> {
+    pub fn get(&self) -> Result<Store> {
         if let Some(s) = self.idle.lock().unwrap_or_else(|p| p.into_inner()).pop() {
             return Ok(s);
         }
         self.seed.lock().unwrap_or_else(|p| p.into_inner()).reopen()
     }
 
-    fn put(&self, store: Store) {
+    pub fn put(&self, store: Store) {
         let mut idle = self.idle.lock().unwrap_or_else(|p| p.into_inner());
         if idle.len() < POOL_IDLE {
             idle.push(store);
@@ -115,7 +105,7 @@ impl Bodies {
 #[derive(Clone)]
 struct App {
     /// capture / 同步写入用的句柄；HTTP 只在重启前拿它（等 capture 写完）
-    store: Shared,
+    store: Arc<Mutex<Store>>,
     pool: Arc<Pool>,
     /// /api/sessions 的响应体，键是 (manifest 版本, packs 行数, pack 总字节)：
     /// 列表只由各源的最新记录和它们的 head 决定，head 只取决于内容（chunk 晚到时 packs 会变）
@@ -317,8 +307,7 @@ fn session_list(store: &Store, latest: &store::Latest) -> Vec<Session> {
 
 fn find(store: &Store, id: &str) -> Result<Record, ApiError> {
     store
-        .record_by_tree(id)
-        .map_err(ApiError::from)?
+        .record_by_tree(id)?
         .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, t!("serve.no_snapshot", tree = id).into_owned()))
 }
 
@@ -331,7 +320,7 @@ static BUILD: LazyLock<String> = LazyLock::new(|| {
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs());
-    format!("{}-{stamp:x}", env!("CARGO_PKG_VERSION"))
+    format!("{}-{stamp:x}", update::CURRENT)
 });
 
 /// 快照按内容寻址、不可变，响应可以按 ETag 缓存。不用 immutable：升级后同一个 tree 的 events 可能变，
@@ -360,7 +349,7 @@ fn cacheable(headers: &HeaderMap, etag: &str, content_type: &'static str, body: 
 
 #[derive(Deserialize)]
 struct EventsQuery {
-    /// `slim=1`：大块的 base64（图片、文件）换成占位，见 [`elide`]
+    /// `slim=1`：大块的 base64（图片、文件）换成占位，见 `events`
     slim: Option<String>,
 }
 
@@ -389,121 +378,12 @@ async fn events(
     let body = match hit {
         Some(b) => b,
         None => {
-            let body = Bytes::from(with_store(&app, move |store| events_json(store, &id, slim)).await?);
+            let body = Bytes::from(with_store(&app, move |store| Ok(crate::events::json(store, &find(store, &id)?, slim)?)).await?);
             app.events.lock().unwrap_or_else(|p| p.into_inner()).put(cache_key, body.clone());
             body
         }
     };
     Ok(cacheable(&headers, &etag, "application/json", || body))
-}
-
-/// 一个快照的 canonical 事件，序列化成 JSON 数组；slim 时大块 base64 换成占位
-fn events_json(store: &Store, id: &str, slim: bool) -> Result<Vec<u8>, ApiError> {
-    // 直接序列化成 JSON 数组的字节，省得先攒一个 Vec<Event> 再序列化一遍
-    let rec = find(store, id)?;
-    let provider = normalize::by_name(&rec.provider)
-        .with_context(|| t!("main.no_normalizer", provider = rec.provider))
-        .map_err(ApiError::from)?;
-    let lines = store.reader().lines(&rec).map_err(ApiError::from)?;
-    let mut out = vec![b'['];
-    let mut first = true;
-    // 占位的序号在同一个 seq（源文件的一行，可能出好几个事件）里从 0 数
-    let mut ord = (u32::MAX, 0u32);
-    normalize::normalize(provider, &rec.source, &lines, |mut ev| {
-        if !first {
-            out.push(b',');
-        }
-        first = false;
-        if slim {
-            if ord.0 != ev.seq {
-                ord = (ev.seq, 0);
-            }
-            let seq = ev.seq;
-            visit_blobs(&mut ev, &mut |s, at| {
-                let len = s.len() - at;
-                s.truncate(at);
-                s.push_str(&elided_marker(seq, ord.1, len));
-                ord.1 += 1;
-            });
-        }
-        serde_json::to_writer(&mut out, &ev)?;
-        Ok(())
-    })
-    .map_err(ApiError::from)?;
-    out.push(b']');
-    Ok(out)
-}
-
-/// 短于这个长度的 base64 不省略：省不了多少，还要多一次请求
-const ELIDE_MIN: usize = 1024;
-
-/// 省略掉的 base64 留下的占位：`harl:elided:<seq>:<序号>:<原长度>`。
-/// 前端按它去 `/api/sessions/{id}/blobs/{seq}/{序号}` 取原文；token 估算不读 base64（图片按尺寸算），
-/// 所以 slim 和完整版折出来的上下文数字一样
-fn elided_marker(seq: u32, ord: u32, len: usize) -> String {
-    format!("harl:elided:{seq}:{ord}:{len}")
-}
-
-/// 字符串里能省略的 base64 从哪开始。`data:<mime>;base64,` 的 URL 在哪都算（省略逗号后面的部分）；
-/// 整串 base64 只在 slot（图片、文件的载荷位置，见 [`visit_blobs`]）上才算：工具输出里恰好是一大段 base64 的文本
-/// 要按字符数估 token、数行数，不能动。不能省略就 None
-fn blob_start(s: &str, slot: bool) -> Option<usize> {
-    if s.len() < ELIDE_MIN {
-        return None;
-    }
-    let at = if s.starts_with("data:") {
-        let head = &s[..s.len().min(128)];
-        head.find(";base64,")? + ";base64,".len()
-    } else if slot {
-        0
-    } else {
-        return None;
-    };
-    let body = &s.as_bytes()[at..];
-    let base64 = |b: &u8| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'\n' | b'\r');
-    (body.len() >= ELIDE_MIN && body.iter().all(base64)).then_some(at)
-}
-
-/// 对象里哪个键放的是二进制载荷：
-/// - Anthropic 的图片 / 文档块 `{type: "base64", media_type, data}`、MCP 的 `{type: "image", data, mimeType}`；
-/// - Claude Code 读图片时 toolUseResult 的 `file.base64`；
-/// - Codex 生图结果的 `result`（`image_generation_call`，或带 revisedPrompt 的 item）
-fn is_slot(o: &serde_json::Map<String, Value>, key: &str) -> bool {
-    let ty = o.get("type").and_then(Value::as_str);
-    match key {
-        "base64" => true,
-        "data" => matches!(ty, Some("base64" | "image")) || o.contains_key("media_type") || o.contains_key("mimeType"),
-        "result" => ty == Some("image_generation_call") || o.contains_key("revisedPrompt") || o.contains_key("revised_prompt"),
-        _ => false,
-    }
-}
-
-/// 按固定顺序（ext、tool.input、tool.output，对象按键序）访问事件里能省略的 base64 串。
-/// slim 序列化和取原文共用它，序号才对得上
-fn visit_blobs(ev: &mut Event, f: &mut impl FnMut(&mut String, usize)) {
-    fn walk(v: &mut Value, slot: bool, f: &mut impl FnMut(&mut String, usize)) {
-        match v {
-            Value::String(s) => {
-                if let Some(at) = blob_start(s, slot) {
-                    f(s, at);
-                }
-            }
-            Value::Array(a) => a.iter_mut().for_each(|x| walk(x, false, f)),
-            Value::Object(o) => {
-                let slots: Vec<bool> = o.keys().map(|k| is_slot(o, k)).collect();
-                for ((_, x), slot) in o.iter_mut().zip(slots) {
-                    walk(x, slot, f);
-                }
-            }
-            _ => {}
-        }
-    }
-    ev.ext.values_mut().for_each(|x| walk(x, false, f));
-    if let Some(tool) = &mut ev.tool {
-        for v in [&mut tool.input, &mut tool.output].into_iter().flatten() {
-            walk(v, false, f);
-        }
-    }
 }
 
 /// slim 省略掉的一块 base64 原文（不含 `data:…;base64,` 前缀）
@@ -516,52 +396,13 @@ async fn blob(
     if etag_matches(&headers, &etag) {
         return Ok(cacheable(&headers, &etag, "text/plain; charset=utf-8", Bytes::new));
     }
-    let body = with_store(&app, move |store| blob_of(store, &id, seq, ord)).await?;
+    let body = with_store(&app, move |store| {
+        crate::events::blob(store, &find(store, &id)?, seq, ord)?
+            .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("no blob {seq}:{ord} in {id}")))
+    })
+    .await?;
     Ok(cacheable(&headers, &etag, "text/plain; charset=utf-8", || Bytes::from(body)))
 }
-
-fn blob_of(store: &Store, id: &str, seq: u32, ord: u32) -> Result<String, ApiError> {
-    let rec = find(store, id)?;
-    let provider = normalize::by_name(&rec.provider)
-        .with_context(|| t!("main.no_normalizer", provider = rec.provider))
-        .map_err(ApiError::from)?;
-    let lines = store.reader().lines(&rec).map_err(ApiError::from)?;
-    let mut n = 0u32;
-    let mut found = None;
-    // normalizer 有状态，要从头跑；过了这一行就不用再往下
-    let res = normalize::normalize(provider, &rec.source, &lines, |mut ev| {
-        if ev.seq > seq {
-            anyhow::bail!(PastSeq);
-        }
-        if ev.seq == seq && found.is_none() {
-            visit_blobs(&mut ev, &mut |s, at| {
-                if n == ord {
-                    found = Some(s.split_off(at));
-                }
-                n += 1;
-            });
-        }
-        Ok(())
-    });
-    if let Err(e) = res
-        && !e.is::<PastSeq>()
-    {
-        return Err(e.into());
-    }
-    found.ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("no blob {seq}:{ord} in {id}")))
-}
-
-/// 取原文时提前停下 normalize 用的哨兵
-#[derive(Debug)]
-struct PastSeq;
-
-impl std::fmt::Display for PastSeq {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("past seq")
-    }
-}
-
-impl std::error::Error for PastSeq {}
 
 async fn raw(State(app): State<App>, Path(id): Path<String>, headers: HeaderMap) -> Result<Response, ApiError> {
     // 原文逐字节由 tree 决定，和版本无关
@@ -577,9 +418,13 @@ async fn raw(State(app): State<App>, Path(id): Path<String>, headers: HeaderMap)
     Ok(cacheable(&headers, &etag, "text/plain; charset=utf-8", || Bytes::from(bytes)))
 }
 
-/// 嵌入的静态文件；没有就回 index.html（前端路由）
+/// 嵌入的静态文件；没有就回 index.html（前端路由）。`/api/` 下没有的路由是 404，不回页面：
+/// 否则打错的 API 路径拿到的是 200 + HTML，调用方只看到 JSON 解析错误
 async fn web(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
+    if path == "api" || path.starts_with("api/") {
+        return (StatusCode::NOT_FOUND, format!("no such API route: {}", uri.path())).into_response();
+    }
     let (path, file) = match Web::get(path) {
         Some(f) if !path.is_empty() => (path, f),
         _ => match Web::get("index.html") {
@@ -638,7 +483,7 @@ async fn do_update(
         tokio::spawn(async move {
             // 让响应先发出去
             tokio::time::sleep(Duration::from_millis(500)).await;
-            restart_quiet(&app.store, up.exe())
+            update::restart_holding(&app.store, up.exe())
         });
         anyhow::Ok(version)
     });
@@ -647,19 +492,6 @@ async fn do_update(
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map_err(|e| ApiError(StatusCode::CONFLICT, format!("{e:#}")))?;
     Ok(Json(Updated { version }))
-}
-
-/// 换上新版本后重启：拿着存储锁退出，保证不会在 capture 写到一半时退出。手动和自动更新都走这里
-fn restart_quiet(state: &Shared, exe: &std::path::Path) -> ! {
-    let _quiet = state.lock().unwrap_or_else(|p| p.into_inner());
-    update::restart(exe)
-}
-
-/// 自动更新：等到装上新版本就重启
-async fn auto_update(up: Arc<Updater>, state: Shared) {
-    let version = update::auto(&up).await;
-    println!("update  {}", t!("update.auto_installed", version = version));
-    restart_quiet(&state, up.exe())
 }
 
 fn router(app: App, updater: Arc<Updater>) -> Router {
@@ -677,174 +509,26 @@ fn router(app: App, updater: Arc<Updater>) -> Router {
         .with_state(app)
 }
 
-fn capture_now(state: &Shared, roots: &[PathBuf], after: &AfterCapture) {
-    let files = capture::discover(roots);
-    let res = {
-        let mut store = state.lock().unwrap_or_else(|p| p.into_inner());
-        capture::capture(&mut store, &files)
-    };
-    match res {
-        Ok(c) if c.wrote() => {
-            println!("capture  {c}");
-            if let Some(kick) = &after.kick {
-                let _ = kick.send(());
-            }
-            if let Some(pool) = &after.warm {
-                warm(pool, c.done.records);
-            }
-        }
-        Ok(_) => {}
-        Err(e) => warn(t!("serve.capture_failed", error = e : {:#})),
-    }
-}
-
-/// 全部最新快照；启动时预热用
-fn live_records(pool: &Pool) -> Vec<Record> {
-    match pool.get().and_then(|store| {
-        let m = store.manifest();
-        pool.put(store);
-        m
-    }) {
-        Ok(m) => normalize::live(m.latest.values().cloned()),
-        Err(e) => {
-            warn(t!("serve.warm_failed", error = e : {:#}));
-            Vec::new()
-        }
-    }
-}
-
-/// 把这些快照的 stats 和 head 预先算好进缓存（index.db 和进程内都有），页面打开时就不用等。
-/// 用读句柄，不挡 capture 也不挡 API 请求；已缓存的只是一次查表。没缓存的并行算（`derived::prime`）。
-/// 预热完、到时间了顺手清掉 index.db 里用不上的派生缓存（`derived::gc_if_due`：启动那一轮之后一次，之后每几个小时一次）
-fn warm(pool: &Pool, recs: Vec<Record>) {
-    let store = match pool.get() {
-        Ok(s) => s,
-        Err(e) => {
-            warn(t!("serve.warm_failed", error = e : {:#}));
-            return;
-        }
-    };
-    match derived::prime(&store, &recs) {
-        Ok(failed) => {
-            for (source, e) in failed {
-                warn(t!("serve.stats_failed", source = source, error = e : {:#}));
-            }
-        }
-        Err(e) => warn(t!("serve.warm_failed", error = e : {:#})),
-    }
-    match derived::gc_if_due(&store, &recs) {
-        Ok(Some(gc)) if gc.deleted + gc.legacy > 0 => {
-            println!("gc  {}", t!("serve.gc_done", removed = gc.deleted + gc.legacy, kept = gc.kept))
-        }
-        Ok(_) => {}
-        Err(e) => warn(t!("serve.gc_failed", error = e : {:#})),
-    }
-    pool.put(store);
-}
-
-/// capture 写了新快照之后做什么
-struct AfterCapture {
-    /// 叫醒同步线程，尽快推上去
-    kick: Option<mpsc::Sender<()>>,
-    /// 预先算好统计和会话头（有 UI 时才值得），用这个池里的读句柄
-    warm: Option<Arc<Pool>>,
-}
-
-/// 后台线程：启动时 capture 一次，然后监听 roots，会话文件有变化就（防抖后）增量 capture。
-/// 监听器建不起来时先照常 capture 一次，再返回错误：agent 据此非零退出交给守护者退避重启，serve 只警告
-fn watch(state: Shared, roots: Vec<PathBuf>, after: AfterCapture) -> Result<()> {
-    let changes = Changes::watch(&roots);
-    capture_now(&state, &roots, &after);
-    if let Some(pool) = &after.warm {
-        warm(pool, live_records(pool));
-    }
-    let changes = changes?;
-    while changes.wait() {
-        capture_now(&state, &roots, &after);
-    }
-    Ok(())
-}
-
 pub struct Http {
     pub host: String,
     pub port: u16,
     pub open: bool,
 }
 
-pub struct Options {
-    /// None：不起 HTTP，只采集（`harl agent`）
-    pub http: Option<Http>,
-    /// Some：后台监听这些目录并增量 capture
-    pub watch_roots: Option<Vec<PathBuf>>,
-    /// Some：后台同步到远端
-    pub remote: Option<Remote>,
-    /// 新版本检查（UI 上提示）和自动更新
-    pub update: UpdateConfig,
-}
-
-pub fn run(store: Store, opts: Options) -> Result<()> {
-    let state: Shared = Arc::new(Mutex::new(store));
-    let kick = opts.remote.map(|remote| {
-        let (tx, rx) = mpsc::channel();
-        let state = state.clone();
-        std::thread::spawn(move || sync::run_loop(remote, state, rx));
-        tx
-    });
-    // 有 UI 才要读句柄池
-    let pool = match &opts.http {
-        Some(_) => Some(Arc::new(Pool::new(&state.lock().unwrap_or_else(|p| p.into_inner()))?)),
-        None => None,
-    };
-    let after = AfterCapture { kick, warm: pool.clone() };
-    let updater = Arc::new(Updater::new(opts.update.check));
-    let auto = opts.update.auto && updater.can_self_update();
-    let (Some(Http { host, port, open }), Some(pool)) = (opts.http, pool) else {
-        // 只采集时没有 tokio runtime，自动更新单独起一个线程
-        if auto {
-            let (up, state) = (updater, state.clone());
-            std::thread::spawn(move || {
-                let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
-                match rt {
-                    Ok(rt) => rt.block_on(auto_update(up, state)),
-                    Err(e) => warn(t!("update.auto_failed", error = e)),
-                }
-            });
-        }
-        // 只采集：在当前线程监听；没有要监听的就只剩同步线程在跑
-        // 监听不了就带着错误退出（非零），守护者会退避后重启；退出码 0 会让 harlw 当成正常停止
-        return match opts.watch_roots {
-            Some(roots) => watch(state, roots, after),
-            None => loop {
-                std::thread::park();
-            },
-        };
-    };
-    if let Some(roots) = opts.watch_roots {
-        let state = state.clone();
-        // 有 UI 时监听不了不退出：页面还能用，启动时已经 capture 过一次
-        std::thread::spawn(move || {
-            if let Err(e) = watch(state, roots, after) {
-                warn(format!("{e:#}"));
-            }
-        });
+/// 起 HTTP，一直跑到出错。`store` 是写句柄：HTTP 只在重启前拿它（等 capture 写完）
+pub async fn listen(http: Http, store: Arc<Mutex<Store>>, pool: Arc<Pool>, updater: Arc<Updater>) -> Result<()> {
+    let Http { host, port, open } = http;
+    let addr: SocketAddr = format!("{host}:{port}").parse().context(t!("serve.bad_addr"))?;
+    let listener = bind(addr).await?;
+    let url = format!("http://{addr}");
+    println!("harl serve  {url}");
+    // 自更新后自己拉起的新进程带着原来的 --open，不要每次更新都再开一个标签页
+    if open && std::env::var_os(crate::common::RESTARTED_ENV).is_none() {
+        let _ = ::open::that(&url);
     }
-    let rt = tokio::runtime::Runtime::new()?;
-    rt.block_on(async {
-        let addr: SocketAddr = format!("{host}:{port}").parse().context(t!("serve.bad_addr"))?;
-        let listener = bind(addr).await?;
-        let url = format!("http://{addr}");
-        println!("harl serve  {url}");
-        // 自更新后自己拉起的新进程带着原来的 --open，不要每次更新都再开一个标签页
-        if open && std::env::var_os(crate::common::RESTARTED_ENV).is_none() {
-            let _ = ::open::that(&url);
-        }
-        if auto {
-            tokio::spawn(auto_update(updater.clone(), state.clone()));
-        }
-        let app = App { store: state, pool, sessions: Arc::default(), events: Arc::default() };
-        axum::serve(listener, router(app, updater)).await?;
-        Ok(())
-    })
+    let app = App { store, pool, sessions: Arc::default(), events: Arc::default() };
+    axum::serve(listener, router(app, updater)).await?;
+    Ok(())
 }
 
 /// 更新后自己拉起的新进程会比旧进程先跑到这里：端口被占时等一会儿
@@ -877,47 +561,10 @@ mod tests {
         assert!(etag_matches(&h, "\"c\""));
     }
 
-    #[test]
-    fn blob_start_only_long_base64() {
-        let b64 = "QUJD".repeat(300);
-        assert_eq!(blob_start(&b64, true), Some(0));
-        assert_eq!(blob_start(&format!("data:image/png;base64,{b64}"), false), Some(22));
-        // 太短、不是 base64、data URL 但不是 base64、不在载荷位置上的都不动
-        assert_eq!(blob_start("QUJD", true), None);
-        assert_eq!(blob_start(&format!("{b64} "), true), None);
-        assert_eq!(blob_start(&format!("data:text/plain,{b64}"), true), None);
-        assert_eq!(blob_start(&b64, false), None);
-    }
-
-    #[test]
-    fn slim_markers_number_blobs_in_visit_order() {
-        let b64 = "QUJD".repeat(300);
-        let mut ev = Event { seq: 7, ..Default::default() };
-        ev.tool = Some(harl_core::event::Tool {
-            output: Some(serde_json::json!([
-                { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": b64.clone() } },
-                // 工具输出的正文恰好是 base64：要估 token，不省略
-                { "type": "text", "text": b64.clone() }
-            ])),
-            ..Default::default()
-        });
-        ev.ext.insert("a".into(), serde_json::json!({ "file": { "base64": format!("data:image/png;base64,{b64}") } }));
-        ev.ext.insert("b".into(), "short".into());
-        ev.ext.insert("c".into(), serde_json::json!({ "data": b64.clone() }));
-        let mut seen = Vec::new();
-        visit_blobs(&mut ev, &mut |s, at| {
-            seen.push(at);
-            let len = s.len() - at;
-            s.truncate(at);
-            s.push_str(&elided_marker(7, seen.len() as u32 - 1, len));
-        });
-        assert_eq!(seen, [22, 0]);
-        assert_eq!(ev.ext["a"]["file"]["base64"], "data:image/png;base64,harl:elided:7:0:1200");
-        let output = ev.tool.as_ref().and_then(|t| t.output.as_ref()).unwrap();
-        assert_eq!(output[0]["source"]["data"], "harl:elided:7:1:1200");
-        assert_eq!(output[1]["text"], b64.as_str());
-        assert_eq!(ev.ext["b"], "short");
-        assert_eq!(ev.ext["c"]["data"], b64.as_str());
+    #[tokio::test]
+    async fn unknown_api_route_is_404_not_the_page() {
+        assert_eq!(web("/api/nope".parse().unwrap()).await.status(), StatusCode::NOT_FOUND);
+        assert_ne!(web("/s/abc".parse().unwrap()).await.status(), StatusCode::INTERNAL_SERVER_ERROR);
     }
 
     #[test]

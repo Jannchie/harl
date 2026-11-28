@@ -20,10 +20,27 @@ machines/<机器>.json
 ## 仓库结构
 
 ```
-crates/harl-core   库：hash / pack / store（raw 层）、event / normalize（canonical 层）
+crates/harl-core   库：hash / pack / store（raw 层）、event / normalize（canonical 层）、stats / composition / programs / resume（派生统计）
 crates/harl        CLI 二进制，含 serve（axum；web 的构建产物用 rust-embed 嵌进去）
 web                Vue 3 + Vite + TS + UnoCSS 的 UI（设计语言同 pfh）：按项目分组的会话侧栏、对话 / 事件两种视图、用量仪表盘
-docs/backlog.md    架构评审里判断"到时候再改"的项，附触发时机
+docs/backlog.md    任务池：判断"到时候再改"的项（附触发时机）和等确认的事项
+docs/adr/          架构决策记录
+```
+
+模块和依赖方向（箭头是"依赖"；`scripts/check-arch.mjs` 在 CI 里守着，加依赖要先改那里的表）：
+
+```
+harl-core   hash ← pack ← store          raw 层：不知道 provider，也不知道事件
+            event ← normalize ← resume   canonical 层：normalize 只用 store 的 Record
+            event ← composition / programs ← stats ← resume
+
+harl        main      只有 clap 定义、分发和各子命令的打印
+            daemon    serve / agent 的常驻部分：监听 + capture、同步、预热、自动更新；有 UI 时起 serve
+            serve     HTTP：路由、读句柄池、响应缓存、静态文件
+            capture   扫描、存快照、文件变化信号        events   一个快照的事件流、slim 占位与原文
+            derived   stats / head 的缓存、预热、GC     summary  仪表盘聚合（纯计算，不碰存储）
+            head      会话头                            sync / update / service / config
+            term      终端输出约定                      common   harl 与 harlw 共用（数据目录、退出码……）
 ```
 
 ```
@@ -33,8 +50,9 @@ pnpm dev                       # 前端开发：Vite（127.0.0.1:7462）代理 /
 ```
 
 API（都在 `/api` 下，JSON）：`version`（当前与最新版本）、`POST update`（下载新版本并重启，只接受同源请求）、`status`、`sessions`（每个源文件的最新快照，id 是 tree hash；带标题、父会话、工作目录和 agent 身份，见下面「会话列表」）、
+`/api/` 下没有的路由回 404（错误体都是 text/plain），其余路径回页面。
 `sessions/{id}/events`（canonical 事件数组；`?slim=1` 把图片、文件的 base64 换成占位 `harl:elided:<seq>:<序号>:<原长度>`，上下文估算不读 base64，折出来的数字不变）、`sessions/{id}/blobs/{seq}/{序号}`（占位的原文）、`sessions/{id}/raw`（原始 JSONL）、
-`summary?tz=<分钟>&from=&to=`（仪表盘：tokens / 费用 / 时间 / 工具，按天、按周×小时、按模型、按会话聚合；from/to 是本地日期、两端含，不给就是全部，过滤在 turn 级做；`provider=`、`model=` 逗号分隔多选，provider 按会话过滤，model 按 turn 过滤、只计所选模型的 tokens，工具与墙钟时间按整轮计；`project=` 可重复，值是项目键——cwd 小写、`/` 分隔、去掉结尾斜杠，按会话过滤）。返回里的 `sessions` 是范围内每个会话的聚合，web 用它做会话排行，并按 cwd 归成项目。
+`summary?tz=<分钟>&from=&to=&since=`（仪表盘：tokens / 费用 / 时间 / 工具，按天、按周×小时、按模型、按会话聚合；from/to 是本地日期、两端含，不给就是全部；`since` 是 RFC 3339 时刻，滚动窗口的起点，和 from 同时给时取更晚的；过滤在 turn 级做；`provider=`、`model=` 逗号分隔多选，provider 按会话过滤，model 按 turn 过滤、只计所选模型的 tokens，工具与墙钟时间按整轮计；`project=` 是换行分隔的项目键（路径可能含逗号）——cwd 小写、`/` 分隔、去掉结尾斜杠，空串表示拿不到 cwd 的会话，按会话过滤）。返回里的 `sessions` 是范围内每个会话的聚合，web 用它做会话排行，并按 cwd 归成项目。
 洞察页用的几张表（都只从范围内的 turn 推导，过滤口径同上）：`by_tool` 每项带 `last_ts`、`sessions`；`skills`（skill 加载：`n`、`last_ts`、`sessions`、`path`、`source`）；
 `programs`（shell 命令用到的程序：`n`、`failures`、`last_ts`、`sessions`）；`composition`（全部 prompt 按上下文组成拆成 system / tools / user / inject / skill / assistant / tool / other）。
 `daily[]` 另带 `tools` / `skills` / `programs`（名字 → 次数）和 `composition`；`sessions[]` 另带同样的三张计数表、范围内的 `composition`，

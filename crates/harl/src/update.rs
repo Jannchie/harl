@@ -15,7 +15,7 @@ use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::common::{self, EXIT_RESTART, RESTARTED_ENV, SUPERVISED_ENV};
+use crate::common::{EXIT_RESTART, RESTARTED_ENV, SUPERVISED_ENV};
 use crate::term::warn;
 
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
@@ -229,6 +229,12 @@ async fn install(rel: &GhRelease, dir: &Path) -> Result<String> {
     let dir = dir.to_path_buf();
     tokio::task::spawn_blocking(move || replace(&dir, &files)).await??;
     Ok(rel.tag_name.trim_start_matches('v').to_string())
+}
+
+/// 拿着这把锁重启：serve 传的是存储的写锁，保证不会在 capture 写到一半时退出。手动和自动更新都走这里
+pub fn restart_holding<T>(lock: &std::sync::Mutex<T>, exe: &Path) -> ! {
+    let _quiet = lock.lock().unwrap_or_else(|p| p.into_inner());
+    restart(exe)
 }
 
 /// 用新二进制重启自己。不返回
@@ -445,7 +451,7 @@ pub async fn auto(up: &Updater) -> String {
 }
 
 /// `harl update`
-pub fn cli(check_only: bool) -> Result<()> {
+pub fn cli(check_only: bool, data_dir: &Path) -> Result<()> {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let up = Updater::new(true);
     let info = rt.block_on(up.info(true));
@@ -468,7 +474,7 @@ pub fn cli(check_only: bool) -> Result<()> {
     // 上面 info(true) 刚查过，用缓存
     let v = rt.block_on(up.update(false))?;
     println!("{}", t!("update.updated", version = v));
-    if common::data_dir(None).is_some_and(|d| crate::service::is_running(&d)) {
+    if crate::service::is_running(data_dir) {
         println!("{}", t!("update.service_stale"));
     }
     Ok(())
