@@ -21,7 +21,6 @@ export default {
     skill: 'Skill · {v}',
     program: 'コマンド · {v}',
     clear: 'このフィルタを外す',
-    clearAll: 'フィルタをすべて解除',
     sessionsOnly: 'ツール / Skill / コマンドのフィルタはセッション一覧だけに効きます',
   },
   rank: {

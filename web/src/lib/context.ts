@@ -354,14 +354,8 @@ export interface CtxFold {
   byTool: Record<string, ToolTime>
   /** call_id → 调用 / 结果 */
   calls: Map<string, { call?: Event; result?: Event }>
-  /** 各次请求生成的三分之和 */
-  generated: Asst3
   /** 至少一个工具在跑的时长（各请求窗口里工具段的并集，不含等人） */
   toolBusyMs: number
-  /** 等人的区间（问用户的工具调用 → 结果；dsh 的审批 asked → decided），合并过 */
-  waits: { start: number; end: number }[]
-  /** 请求窗口的开销里 ≥ 2 分钟没有任何事件的空档 */
-  idleGaps: { start: number; end: number }[]
   /** 有 dsh 的流式块时间（能拆思考 / 回答 / 工具参数） */
   streamTiming: boolean
 }
@@ -1138,12 +1132,10 @@ export function foldContext(events: Event[]): CtxFold {
   }
 
   // 生成的三分：这一步自己的输出节点估算；provider 报了 reasoning tokens 就用它（不超过 output）
-  const generated = zeroAsst()
   for (const n of nodes) if (n.asst && steps[n.step]) addAsst(steps[n.step]!.gen, n.asst)
   for (const s of steps) {
     const r = reportedReasoning[s.idx]
     if (r != null) s.gen.reasoning = s.usage ? Math.min(r, s.usage.output) : r
-    addAsst(generated, s.gen)
   }
 
   // 压缩的跨度：前一次请求 → 后一次请求
@@ -1161,8 +1153,8 @@ export function foldContext(events: Event[]): CtxFold {
     const w = windows.find((x) => x && at >= x.start && at < x.end)
     if (w) waitList.push({ start: at, end: w.end })
   }
+  // 等人的区间（问用户的工具调用 → 结果；dsh 的审批 asked → decided），合并过
   const waits = mergeIntervals(waitList)
-  const idleGaps: { start: number; end: number }[] = []
   let toolBusyMs = 0
   for (const s of steps) {
     const w = windows[s.idx]
@@ -1201,10 +1193,7 @@ export function foldContext(events: Event[]): CtxFold {
     }
     carve(spans, 'overhead', y, w.end, overheadCuts)
     s.spans = spans
-    for (const x of spans) {
-      if (x.kind === 'tools') toolBusyMs += x.end - x.start
-      else if (x.kind === 'idle') idleGaps.push({ start: x.start, end: x.end })
-    }
+    for (const x of spans) if (x.kind === 'tools') toolBusyMs += x.end - x.start
     // 块的耗时与块数（块数按流里的块算，被等人切开也只算一块）
     const bl = blockSpans[s.idx]
     if (bl) {
@@ -1233,10 +1222,7 @@ export function foldContext(events: Event[]): CtxFold {
     answers,
     byTool,
     calls,
-    generated,
     toolBusyMs,
-    waits,
-    idleGaps: mergeIntervals(idleGaps),
     streamTiming,
   }
 }

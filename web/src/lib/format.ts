@@ -203,19 +203,6 @@ export function truncate(s: string, max: number): string {
   return `${s.slice(0, max - 1)}…`
 }
 
-/** 紧凑单行 JSON，超长截断 */
-export function compactJson(v: unknown, max = 160): string {
-  let s: string
-  try {
-    s = typeof v === 'string' ? v : JSON.stringify(v)
-  } catch {
-    s = String(v)
-  }
-  if (s == null) return ''
-  s = s.replace(/\s+/g, ' ')
-  return truncate(s, max)
-}
-
 export function prettyJson(v: unknown): string {
   try {
     return JSON.stringify(v, null, 2) ?? ''

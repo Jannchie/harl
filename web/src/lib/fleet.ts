@@ -14,12 +14,10 @@
 //   team/task = 团队任务（含 blockedBy、writeScopes、ownerId）；request/context 报上下文窗口。
 // - pfh 等：只有父子关系（卡片和数字），没有协作记录。
 import { markRaw, reactive } from 'vue'
-import { api, toolFailed, type Event, type Provider, type SessionInfo } from '../api'
+import { toolFailed, type Event, type Provider, type SessionInfo } from '../api'
 import { isRunning, sessionTitle } from './agents'
-import { foldContext } from './context'
-import { fleetCache, fleetStats, summarize } from './ctxView'
+import { fleetCache } from './ctxView'
 import type { FleetJob, FleetJobResult } from './fleetJob'
-import { ensurePricing } from './pricing'
 
 // ---- 家族卡片 ----
 
@@ -674,8 +672,8 @@ export async function loadFamily(
     signal: AbortSignal
     retried: Set<string>
     currentEvents?: Event[] | null
-    /** 别的会话交给它算（拉事件、折叠、扫协作记录都不在主线程）；不给就在这里算 */
-    offload?: (job: FleetJob, signal: AbortSignal) => Promise<FleetJobResult>
+    /** 别的会话交给它算（拉事件、折叠、扫协作记录都不在主线程，见 fleetJob.ts） */
+    offload: (job: FleetJob, signal: AbortSignal) => Promise<FleetJobResult>
   },
 ): Promise<void> {
   const { signal, retried } = opts
@@ -701,15 +699,14 @@ export async function loadFamily(
   }
   // 当前会话优先，事件在手就直接扫
   queue.sort((a, b) => (a.card.role === 'current' ? -1 : b.card.role === 'current' ? 1 : 0))
-  const pricing = ensurePricing()
   const worker = async () => {
     while (queue.length && !signal.aborted) {
       const job = queue.shift()!
       const { info } = job.card
       const k = cardKey(info)
       try {
-        const inHand = job.card.role === 'current' && opts.currentEvents
-        if (!inHand && opts.offload) {
+        const inHand = job.card.role === 'current' ? opts.currentEvents : null
+        if (!inHand) {
           const r = await opts.offload({ id: info.id, session: info.session, provider: info.provider, stats: job.stats, collab: job.collab }, signal)
           if (signal.aborted) return
           writeSoon(() => {
@@ -718,18 +715,10 @@ export async function loadFamily(
           })
           continue
         }
-        const evs = inHand ? opts.currentEvents! : await api.events(info.id, signal)
+        // 当前会话只缺协作记录（数字由页面自己折）。大会话扫起来要一会儿，先让出主线程
+        await tick()
         if (signal.aborted) return
-        if (job.stats) {
-          await pricing
-          const f = foldContext(evs)
-          fleetCache.set(k, fleetStats(f, summarize(f)))
-        }
-        if (job.collab) {
-          // 大会话扫起来要一会儿，先让出主线程
-          await tick()
-          collabCache.set(k, markRaw(scanCollab(info.session, info.provider, evs)))
-        }
+        collabCache.set(k, markRaw(scanCollab(info.session, info.provider, inHand)))
       } catch {
         if (signal.aborted) return
         if (job.stats) fleetCache.set(k, 'error')
@@ -802,7 +791,6 @@ export interface FleetTask {
   source: string
   seq: number
   ts: number
-  updated: number
   revisions: { ts: number; seq: number; source: string; status?: string }[]
   report: string | null
   delegation?: FleetDelegation
@@ -1027,7 +1015,6 @@ export function buildFleet(cards: FamilyCard[], slot: (c: FamilyCard) => CollabS
       if (r.writeScopes) writeScopes = r.writeScopes
     }
     const first = revs[0]!
-    const last = revs.at(-1)!
     const ownerId = resolve(owner)
     tasks.push({
       key,
@@ -1046,7 +1033,6 @@ export function buildFleet(cards: FamilyCard[], slot: (c: FamilyCard) => CollabS
       source: first.source,
       seq: first.seq,
       ts: first.ts,
-      updated: last.ts,
       revisions: revs.map((r) => ({ ts: r.ts, seq: r.seq, source: r.source, status: r.status })),
       report: status === 'completed' && ownerId ? (digests.get(ownerId)?.lastReply ?? null) : null,
     })
@@ -1087,7 +1073,6 @@ export function buildFleet(cards: FamilyCard[], slot: (c: FamilyCard) => CollabS
       source: dl.source,
       seq: dl.seq,
       ts: dl.ts,
-      updated: dl.ts,
       revisions: [],
       report: dl.report,
       delegation: dl,

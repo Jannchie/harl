@@ -126,12 +126,3 @@ function blend(hex: string, channel: number, alpha: number): string {
   const out = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(mix)
   return `#${out.map((c) => c.toString(16).padStart(2, '0')).join('')}`
 }
-
-/** 填充色上放文字：按亮度选白或墨（墨默认是浅色主题的 --fg） */
-export function inkOn(hex: string, dark = '#171717', light = '#ffffff'): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
-  if (!m) return light
-  const n = parseInt(m[1]!, 16)
-  const lum = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255
-  return lum > 0.6 ? dark : light
-}

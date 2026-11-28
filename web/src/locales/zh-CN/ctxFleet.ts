@@ -21,7 +21,6 @@ export default {
     windowTip: '最后一次请求占上下文窗口 {used} / {total}',
     focus: '只看这个 agent',
     unfocus: '取消只看',
-    collabMissing: '协作记录没读到',
   },
   timeline: {
     title: '跨 agent 协作',
@@ -68,7 +67,6 @@ export default {
     completed: '已完成',
     team: '团队任务',
     delegation: '子 agent 委派',
-    owner: '负责人',
     unowned: '无人认领',
     brief: '任务说明',
     scopes: '写入范围',

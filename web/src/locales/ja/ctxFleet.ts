@@ -22,7 +22,6 @@ export default {
     windowTip: '最後のリクエストはコンテキストウィンドウの {used} / {total} を使用',
     focus: 'このエージェントに絞り込む',
     unfocus: '絞り込みを解除',
-    collabMissing: '協調の記録を読めませんでした',
   },
   timeline: {
     title: 'エージェント間の協調',
@@ -69,7 +68,6 @@ export default {
     completed: '完了',
     team: 'チームタスク',
     delegation: 'サブエージェントへの委任',
-    owner: '担当',
     unowned: '担当なし',
     brief: 'タスクの説明',
     scopes: '書き込み範囲',

@@ -21,7 +21,6 @@ export default {
     skill: 'Skill · {v}',
     program: 'Command · {v}',
     clear: 'Remove this filter',
-    clearAll: 'Clear all filters',
     sessionsOnly: 'Tool / skill / command filters only narrow the session list',
   },
   rank: {

@@ -20,7 +20,6 @@ export default {
     skill: 'Skill · {v}',
     program: '命令 · {v}',
     clear: '去掉这个筛选',
-    clearAll: '清除全部筛选',
     sessionsOnly: '工具 / Skill / 命令只筛会话列表',
   },
   rank: {

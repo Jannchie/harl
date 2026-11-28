@@ -5,7 +5,6 @@ import type { Tokens } from '../api'
 import { t } from '../i18n'
 import type { ChartTheme } from './chartTheme'
 import {
-  ALL_CATS,
   lastWithPrompt,
   sumParts,
   zeroParts,
@@ -171,21 +170,14 @@ export interface CtxSummary {
   billed: number
   /** 缓存读 ÷ prompt */
   cacheHit: number | null
-  /** 计费 token 按组成拆：每次请求的 prompt 按当时的组成分摊；output 单列 */
-  split: Parts & { output: number }
   cost: number
   unpriced: boolean
   /** 墙钟 = 每一轮的时长之和 */
   wallMs: number
-  modelMs: number
-  ttftMs: number | null
-  toolMs: number
   outputPerSec: number | null
   slowTools: [string, ToolTime][]
   /** Token 统计：计费合计拆成九类，之和等于 billed */
   tokenStats: Record<TokCat, number>
-  /** 各次请求生成的三分之和 */
-  generated: Asst3
   timing: CtxTiming
   /** 按调用次数排的工具 */
   topTools: { name: string; calls: number; failures: number; ms: number }[]
@@ -199,30 +191,17 @@ export interface CtxSummary {
 
 export function summarize(fold: CtxFold): CtxSummary {
   const tokens = zeroTokens()
-  const split = { ...zeroParts(), output: 0 }
   let cost = 0
   let unpriced = false
-  let modelMs = 0
-  let ttft = 0
-  let ttftN = 0
   let speedTokens = 0
   let speedMs = 0
   const tok = Object.fromEntries(TOK_CATS.map((c) => [c, 0])) as Record<TokCat, number>
   const byModel = new Map<string, ModelCost & { ts?: string }>()
   for (const s of fold.steps) {
-    modelMs += s.modelMs
-    if (s.ttftMs != null) {
-      ttft += s.ttftMs
-      ttftN++
-    }
     const u = s.usage
     if (!u) continue
     addTokens(tokens, u)
-    split.output += u.output
     const prompt = promptTokens(u)
-    const total = sumParts(s.anchored)
-    if (total > 0) for (const c of ALL_CATS) split[c] += (prompt * s.anchored[c]) / total
-    else split.other += prompt
     splitStep(tok, s.anchored, s.asst, s.gen, prompt, u.output)
     if (s.model) {
       const c = priceTokens(s.model, u, s.ts)
@@ -261,20 +240,15 @@ export function summarize(fold: CtxFold): CtxSummary {
     tokens,
     billed: totalTokens(tokens),
     cacheHit: cacheHitRate(tokens),
-    split,
     cost,
     unpriced,
     wallMs: fold.turns.reduce((a, x) => a + x.wallMs, 0),
-    modelMs,
-    ttftMs: ttftN ? ttft : null,
-    toolMs: tools.reduce((a, x) => a + x.ms, 0),
     outputPerSec: speedMs > 0 ? speedTokens / (speedMs / 1000) : null,
     slowTools: Object.entries(fold.byTool)
       .filter(([, x]) => x.ms > 0)
       .sort(([, a], [, b]) => b.ms - a.ms)
       .slice(0, 5),
     tokenStats: tok,
-    generated: fold.generated,
     timing: timingOf(fold),
     topTools: Object.entries(fold.byTool)
       .map(([name, x]) => ({ name, ...x }))

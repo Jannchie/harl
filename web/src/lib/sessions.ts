@@ -1,7 +1,7 @@
 // 会话列表：侧栏和会话页共用一份，首次用到时拉；路由 id 是快照哈希，每次 capture 都会变，
 // 所以用的地方发现列表里没有当前 id 时会强制再拉一次（见 SessionView）。
 import { computed, shallowRef } from 'vue'
-import { api, ApiError, type SessionInfo, type Status } from '../api'
+import { api, type SessionInfo, type Status } from '../api'
 
 /** 一份远端数据的状态。重新加载、加载失败时 prev 留着上一次成功的数据，界面不必清空 */
 export type Resource<T> =
@@ -21,7 +21,6 @@ const statusRes = shallowRef<Resource<Status>>({ kind: 'idle' })
 
 /** 只读：要改走 loadSessions */
 export const sessionsState = computed(() => sessionsRes.value)
-export const statusState = computed(() => statusRes.value)
 export const sessions = computed(() => dataOf(sessionsRes.value))
 export const sessionsError = computed(() => (sessionsRes.value.kind === 'failed' ? sessionsRes.value.error : null))
 export const status = computed(() => dataOf(statusRes.value))
@@ -34,7 +33,6 @@ export function machineName(id: string): string {
 }
 
 export function describe(e: unknown): string {
-  if (e instanceof ApiError) return e.message
   return e instanceof Error ? e.message : String(e)
 }
 

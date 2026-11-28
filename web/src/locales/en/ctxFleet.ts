@@ -22,7 +22,6 @@ export default {
     windowTip: 'Last request used {used} / {total} of the context window',
     focus: 'Filter to this agent',
     unfocus: 'Clear filter',
-    collabMissing: 'Collaboration records unavailable',
   },
   timeline: {
     title: 'Cross-Agent Collaboration',
@@ -69,7 +68,6 @@ export default {
     completed: 'Done',
     team: 'Team tasks',
     delegation: 'Subagent delegations',
-    owner: 'Owner',
     unowned: 'unowned',
     brief: 'Task brief',
     scopes: 'Write scopes',
