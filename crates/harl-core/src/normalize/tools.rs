@@ -2,7 +2,15 @@
 //! 按功能归到同一类，统计和 UI 才能跨 harness 比。名字大小写不敏感；`mcp__*` 一律是 mcp。
 //! 名单来自对本机全部会话的统计（2026-09），没见过的归 other。
 
+use serde_json::Value;
+
+use crate::event::Tool;
 use crate::event::ToolCategory::{self, *};
+
+/// 一次工具调用：知道名字就一定带类别，各 normalizer 都从这里造
+pub fn call(call_id: String, name: String, input: Option<Value>) -> Tool {
+    Tool { call_id, category: Some(categorize(&name)), name, input, ..Default::default() }
+}
 
 const TABLE: &[(&str, ToolCategory)] = &[
     // shell

@@ -622,7 +622,7 @@ pub struct Reader<'a> {
 
 impl Reader<'_> {
     /// 把一个 chunk 追加到 out
-    pub fn chunk_into(&mut self, hash: &Hash, out: &mut Vec<u8>) -> Result<()> {
+    pub(crate) fn chunk_into(&mut self, hash: &Hash, out: &mut Vec<u8>) -> Result<()> {
         let (pack, loc) = self.store.loc(hash)?.with_context(|| format!("chunk not in index: {}", hex(hash)))?;
         let data = self.frame(&pack, loc.frame_off)?;
         let (s, e) = (loc.inner_off as usize, (loc.inner_off + loc.len) as usize);
@@ -663,7 +663,7 @@ impl Reader<'_> {
     }
 
     /// v3 快照的顶层：块 hash 列表，按顺序（见模块注释）。v≤2 的平铺 tree 没有块，报错
-    pub fn blocks(&mut self, rec: &Record) -> Result<Vec<Hash>> {
+    pub(crate) fn blocks(&mut self, rec: &Record) -> Result<Vec<Hash>> {
         if rec.flat_tree() {
             bail!("snapshot {} is a v{} flat tree and has no blocks", rec.tree, rec.v);
         }
@@ -672,14 +672,14 @@ impl Reader<'_> {
     }
 
     /// 一块里的行 hash，按顺序
-    pub fn block_lines(&mut self, block: &Hash) -> Result<Vec<Hash>> {
+    pub(crate) fn block_lines(&mut self, block: &Hash) -> Result<Vec<Hash>> {
         self.hashes(block)
     }
 
     /// 从 `blocks`（`blocks()` 的结果）第 `block` 块的第 `skip` 行起，按顺序对之后的每一行调 f(行 hash, 行字节)。
     /// 一块一块读：每块的行按所在 frame 分组取（同 `lines`），内存里只有一块的行。
     /// 返回读过的最后一块的全部行 hash（含跳过的那几行）；`block` 已经越过末尾、一块都没读时是空的
-    pub fn lines_from(
+    pub(crate) fn lines_from(
         &mut self,
         blocks: &[Hash],
         block: usize,
@@ -981,7 +981,7 @@ impl<'a> Batch<'a> {
 }
 
 /// 一个文件按 v3 编码切出来的全部 chunk：行、块、顶层 tree。纯函数，格式契约本身，不碰存储。
-pub struct Tree<'a> {
+struct Tree<'a> {
     pub lines: Vec<(Hash, &'a [u8])>,
     pub blocks: Vec<(Hash, Vec<u8>)>,
     pub root: (Hash, Vec<u8>),
@@ -1000,7 +1000,7 @@ impl Tree<'_> {
 
 /// 行（含结尾 `\n`）→ 每 BLOCK_LINES 个行 hash 拼成一块 → 块 hash 拼成顶层。
 /// 满块的 hash 只取决于那些行，文件追加后再切一次，前面的块全部相同。
-pub fn tree_of(bytes: &[u8]) -> Tree<'_> {
+fn tree_of(bytes: &[u8]) -> Tree<'_> {
     let lines: Vec<(Hash, &[u8])> = bytes.split_inclusive(|&c| c == b'\n').map(|l| (hash(l), l)).collect();
     let blocks: Vec<(Hash, Vec<u8>)> = lines
         .chunks(BLOCK_LINES)

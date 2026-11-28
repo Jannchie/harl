@@ -82,6 +82,14 @@ pub struct Tool {
     pub review: Option<Review>,
 }
 
+impl Tool {
+    /// 这次调用失败了没有。各 provider 的 status 写法不同（Claude Code completed | failed，Codex / dsh ok | error，
+    /// pfh 原样透传），统一在这里判断，别处不要再比字符串。web 端的同一条规则是 api.ts 的 `toolFailed`
+    pub fn failed(&self) -> bool {
+        matches!(self.status.as_deref(), Some("failed" | "error"))
+    }
+}
+
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
@@ -125,7 +133,7 @@ pub struct Usage {
 /// 指向别的事件 / 会话的边。normalizer 只连边不合并，去重和折叠由投影决定。
 #[derive(Serialize, Debug, Clone, Default)]
 pub struct Link {
-    /// spawned / notifies / delivered_from / replay_of / continues / compacted_from …
+    /// 现有的：spawned / notifies / delivered_from（Claude Code）、replay_of（Codex fork 重放的父会话历史）
     pub rel: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
@@ -204,4 +212,11 @@ pub struct Event {
     /// 原始对象里没被映射走的字段
     pub ext: Map<String, Value>,
     pub prov: Prov,
+}
+
+impl Event {
+    /// Claude Code 压缩后注入的摘要（`isCompactSummary`）：user 角色，但不是人打的
+    pub fn compact_summary(&self) -> bool {
+        self.ext.get("isCompactSummary").and_then(Value::as_bool).unwrap_or(false)
+    }
 }

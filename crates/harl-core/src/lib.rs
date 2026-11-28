@@ -4,7 +4,7 @@ pub mod composition;
 pub mod event;
 pub mod hash;
 pub mod normalize;
-pub mod pack;
+mod pack;
 pub mod programs;
 pub mod resume;
 pub mod stats;

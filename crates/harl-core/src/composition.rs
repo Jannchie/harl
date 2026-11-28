@@ -422,7 +422,7 @@ impl Composer {
                     let skill = (skill_tool || m.is_some())
                         .then(|| m.or_else(|| call.as_ref().and_then(|c| c.1.clone())).unwrap_or_else(|| name.to_string()));
                     self.add(if skill.is_some() { Cat::Skill } else { Cat::Tool }, c.block() + 4, raw);
-                    let failed = matches!(tool.status.as_deref(), Some("failed" | "error"));
+                    let failed = tool.failed();
                     if let Some(s) = skill
                         && !failed
                     {
@@ -435,7 +435,7 @@ impl Composer {
             }
             Kind::Message if ev.role == Some(Role::User) => {
                 let text = ev.text.as_deref().unwrap_or("");
-                if ext.get("isCompactSummary").and_then(Value::as_bool).unwrap_or(false) {
+                if ev.compact_summary() {
                     self.inject(chars_of(text), Cat::Inject, raw);
                 } else if self.turn_prompt.as_ref().is_some_and(|(t, p)| *t == ev.turn.as_ref().map(|s| s.id.clone()) && p == text) {
                     self.turn_prompt = None;

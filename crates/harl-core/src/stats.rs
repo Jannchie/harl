@@ -43,6 +43,11 @@ impl Tokens {
         self.reasoning += u.reasoning.unwrap_or(0);
     }
 
+    /// 一次请求的 prompt：新输入 + 缓存读写（上下文占用、组成校准都按它）
+    pub fn prompt(&self) -> u64 {
+        self.input + self.cache_read + self.cache_write
+    }
+
     pub fn add(&mut self, o: &Tokens) {
         self.input += o.input;
         self.output += o.output;
@@ -141,7 +146,7 @@ pub fn merge_uses(into: &mut UseTable, from: &UseTable) {
 }
 
 /// `m[k]`，没有就插入默认值；已有的键不为 entry 分配新 String（仪表盘每个 turn 都要并几张表）
-fn slot<'a, V: Default>(m: &'a mut BTreeMap<String, V>, k: &str) -> &'a mut V {
+pub fn slot<'a, V: Default>(m: &'a mut BTreeMap<String, V>, k: &str) -> &'a mut V {
     if !m.contains_key(k) {
         m.insert(k.to_string(), V::default());
     }
@@ -518,7 +523,7 @@ impl Folder {
                             programs: Vec::new(),
                         });
                     let name = if name.is_empty() { tool.name.clone() } else { name };
-                    let failed = matches!(tool.status.as_deref(), Some("failed" | "error"));
+                    let failed = tool.failed();
                     if failed {
                         for p in &progs {
                             self.out.programs.entry(p.clone()).or_default().failures += 1;
@@ -570,7 +575,7 @@ impl Folder {
         // 最后一条人打的消息：开 turn 的提问、插话；压缩摘要不算
         let human = ev.kind == Kind::TurnStarted || (ev.kind == Kind::Message && ev.role == Some(Role::User));
         if human
-            && !ev.ext.get("isCompactSummary").and_then(serde_json::Value::as_bool).unwrap_or(false)
+            && !ev.compact_summary()
             && let Some(t) = ev.text.as_deref().filter(|t| !t.trim().is_empty())
         {
             self.out.last_user = Some(one_line(t, LAST_USER_CHARS));
@@ -641,7 +646,7 @@ fn finish_step(turn: &mut TurnStat, out: &mut SessionStats, mixes: &mut Vec<Step
         by_model.entry(model.clone()).or_default().add(&agg);
     }
     let t = &agg.tokens;
-    let prompt = t.input + t.cache_read + t.cache_write;
+    let prompt = t.prompt();
     turn.peak_ctx = turn.peak_ctx.max(prompt);
     // 这一轮还没进 turn_stats，下标就是现在的长度
     if s.usage.is_some() && prompt > 0 {

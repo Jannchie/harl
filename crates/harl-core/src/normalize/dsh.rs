@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
-use super::{Agent, AgentKind, LineNormalizer, Provider, dir_name, join_texts, take, take_str, take_text_part, take_u64, take_usage, tools};
+use super::{
+    Agent, AgentKind, LineNormalizer, Provider, dir_name, parse_json_string, split_parts, take, take_content_texts, take_str, take_u64, take_usage, tools,
+};
 use crate::event::{Event, Kind, Prov, Role, Scope, Signal, Tool};
 
 /// 从旧到新；后面的取代前面的
@@ -172,20 +174,8 @@ impl LineNormalizer for Normalizer {
                 ev.kind = Kind::ToolCall;
                 ev.role = Some(Role::Assistant);
                 let name = take_str(&mut data, "name").unwrap_or_default();
-                // arguments 是模型吐的 JSON 字符串；解析不了就原样当字符串
-                let input = data.remove("arguments").map(|a| match a {
-                    Value::String(s) => serde_json::from_str(&s).unwrap_or(Value::String(s)),
-                    v => v,
-                });
-                ev.tool = Some(Tool {
-                    call_id: take_str(&mut data, "callId").unwrap_or_default(),
-                    category: Some(tools::categorize(&name)),
-                    name,
-                    input,
-                    output: None,
-                    status: None,
-                    review: None,
-                });
+                let input = data.remove("arguments").map(parse_json_string);
+                ev.tool = Some(tools::call(take_str(&mut data, "callId").unwrap_or_default(), name, input));
             }
             "tool/result" => {
                 ev.kind = Kind::ToolResult;
@@ -204,31 +194,7 @@ impl LineNormalizer for Normalizer {
 
 /// 消息对象里 content 的 text part 拼成正文，其余 part 留下
 fn take_texts(m: &mut Map<String, Value>) -> Option<String> {
-    let Some(Value::Array(parts)) = m.remove("content") else { return None };
-    let (mut text, mut rest) = (Vec::new(), Vec::new());
-    for p in parts {
-        match p.get("type").and_then(Value::as_str) {
-            Some("text") => take_text_part(p, "text", &mut text, &mut rest),
-            _ => rest.push(p),
-        }
-    }
-    if !rest.is_empty() {
-        m.insert("content".into(), Value::Array(rest));
-    }
-    join_texts(text)
-}
-
-/// assistant content parts：text 拼成正文，reasoning 拼成推理，其余（tool-call 等）原样留下
-fn split_parts(parts: Vec<Value>) -> (Option<String>, Option<String>, Vec<Value>) {
-    let (mut text, mut reasoning, mut rest) = (Vec::new(), Vec::new(), Vec::new());
-    for p in parts {
-        match p.get("type").and_then(Value::as_str) {
-            Some("text") => take_text_part(p, "text", &mut text, &mut rest),
-            Some("reasoning") => take_text_part(p, "text", &mut reasoning, &mut rest),
-            _ => rest.push(p),
-        }
-    }
-    (join_texts(text), join_texts(reasoning), rest)
+    take_content_texts(m, &["text"])
 }
 
 /// tool/result：v0 / v3 是 `message.content` 里的 tool-result part 带 toolCallId / isError / content；

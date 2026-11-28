@@ -17,7 +17,7 @@ use serde::Serialize;
 use harl_core::composition::Mix;
 use harl_core::event::ToolCategory;
 use harl_core::normalize;
-use harl_core::stats::{self, ByTag, ModelAgg, ReviewAgg, Signals, Tokens, ToolAgg, TurnStat, UseTable};
+use harl_core::stats::{self, ByTag, ModelAgg, ReviewAgg, Signals, Tokens, ToolAgg, TurnStat, UseTable, slot};
 
 use crate::derived::Snapshot;
 
@@ -282,7 +282,7 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
         let project = head.cwd.clone().unwrap_or_default();
         options.projects.insert(project.clone());
         available.0 = min_opt(available.0, s.first_ts);
-        available.1 = max_opt(available.1, s.last_ts);
+        available.1 = available.1.max(s.last_ts);
         options.providers.insert(rec.provider.clone());
         options.models.extend(s.by_model.keys().cloned());
         if !filter.providers.is_empty() && !filter.providers.contains(&rec.provider) {
@@ -341,7 +341,7 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
             row.tool_ms += t.tool_ms;
             row.wall_ms += t.wall_ms;
             row.first_ts = min_opt(row.first_ts, Some(ts));
-            row.last_ts = max_opt(row.last_ts, Some(ts));
+            row.last_ts = row.last_ts.max(Some(ts));
             row.tool_failures += t.tool_failures;
             row.peak_ctx = row.peak_ctx.max(t.peak_ctx);
             row.compactions += t.signals.compactions;
@@ -424,7 +424,7 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
         totals.tool_ms += row.tool_ms;
         totals.wall_ms += row.wall_ms;
         totals.first_ts = min_opt(totals.first_ts, row.first_ts);
-        totals.last_ts = max_opt(totals.last_ts, row.last_ts);
+        totals.last_ts = totals.last_ts.max(row.last_ts);
 
         p.sessions += 1;
         p.turns += row.turns;
@@ -483,7 +483,7 @@ impl Filter {
         for a in by_model.values() {
             sum.add(a);
         }
-        let prompt = |t: &Tokens| t.input + t.cache_read + t.cache_write;
+        let prompt = Tokens::prompt;
         let composition = if prompt(&t.tokens) == 0 { Mix::default() } else { t.composition.scaled_to(prompt(&sum.tokens)) };
         Some(Cow::Owned(TurnStat {
             steps: sum.steps,
@@ -535,24 +535,10 @@ fn skill_source(path: &str, cwd: Option<&str>) -> &'static str {
     }
 }
 
-/// `m[k]`，没有就插入默认值。已有的键不用为 entry 再分配一个 String：聚合循环每个 turn 要查几十次
-fn slot<'a, V: Default>(m: &'a mut BTreeMap<String, V>, k: &str) -> &'a mut V {
-    if !m.contains_key(k) {
-        m.insert(k.to_string(), V::default());
-    }
-    m.get_mut(k).unwrap()
-}
-
+/// 两个可选时间里较早的；只有一个就是它（`Option::min` 会让 None 赢，较晚的直接用 `Option::max`）
 fn min_opt(a: Option<DateTime<Utc>>, b: Option<DateTime<Utc>>) -> Option<DateTime<Utc>> {
     match (a, b) {
         (Some(a), Some(b)) => Some(a.min(b)),
-        (a, b) => a.or(b),
-    }
-}
-
-fn max_opt(a: Option<DateTime<Utc>>, b: Option<DateTime<Utc>>) -> Option<DateTime<Utc>> {
-    match (a, b) {
-        (Some(a), Some(b)) => Some(a.max(b)),
         (a, b) => a.or(b),
     }
 }

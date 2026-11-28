@@ -31,7 +31,7 @@ use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
 use super::{
-    Agent, AgentKind, LineNormalizer, Provider, Title, clip, file_stem, first_line, join_texts, take, take_str, take_text_part, take_ts,
+    Agent, AgentKind, LineNormalizer, Provider, Title, clip, file_stem, first_line, join_texts, parse_json_string, take, take_content_texts, take_str, take_text_part, take_ts,
     tools, xml_tag,
 };
 use crate::event::{Event, Kind, Link, Prov, Role, Scope, Signal, Tool, Usage};
@@ -346,15 +346,7 @@ impl LineNormalizer for Normalizer {
                 let name = take_str(&mut p, "name").unwrap_or_default();
                 // function_call 的 arguments 是 JSON 字符串；custom_tool_call 的 input 是原文（apply_patch 的补丁）
                 let input = p.remove("arguments").map(parse_json_string).or_else(|| p.remove("input"));
-                ev.tool = Some(Tool {
-                    call_id: take_str(&mut p, "call_id").unwrap_or_default(),
-                    category: Some(tools::categorize(&name)),
-                    name,
-                    input,
-                    output: None,
-                    status: None,
-                    review: None,
-                });
+                ev.tool = Some(tools::call(take_str(&mut p, "call_id").unwrap_or_default(), name, input));
             }
             ("response_item", "function_call_output" | "custom_tool_call_output") => {
                 ev.kind = Kind::ToolResult;
@@ -375,15 +367,8 @@ impl LineNormalizer for Normalizer {
                 ev.kind = Kind::ToolCall;
                 ev.role = Some(Role::Assistant);
                 let name = ty.trim_end_matches("_call").to_string();
-                ev.tool = Some(Tool {
-                    call_id: take_str(&mut p, "id").unwrap_or_default(),
-                    category: Some(tools::categorize(&name)),
-                    name,
-                    input: p.remove("action"),
-                    output: None,
-                    status: take_str(&mut p, "status"),
-                    review: None,
-                });
+                let call = tools::call(take_str(&mut p, "id").unwrap_or_default(), name, p.remove("action"));
+                ev.tool = Some(Tool { status: take_str(&mut p, "status"), ..call });
             }
             _ => {}
         }
@@ -460,18 +445,7 @@ fn take_usage(m: &mut Map<String, Value>, key: &str) -> Option<Usage> {
 
 /// message 的 content：input_text / output_text 拼成正文，其余 part 留下
 fn take_texts(m: &mut Map<String, Value>) -> Option<String> {
-    let Some(Value::Array(parts)) = m.remove("content") else { return None };
-    let (mut text, mut rest) = (Vec::new(), Vec::new());
-    for part in parts {
-        match part.get("type").and_then(Value::as_str) {
-            Some("input_text" | "output_text" | "text") => take_text_part(part, "text", &mut text, &mut rest),
-            _ => rest.push(part),
-        }
-    }
-    if !rest.is_empty() {
-        m.insert("content".into(), Value::Array(rest));
-    }
-    join_texts(text)
+    take_content_texts(m, &["input_text", "output_text", "text"])
 }
 
 /// reasoning：summary 是给人看的摘要，content（有的话）是原文推理；加密的原样留着
@@ -497,12 +471,6 @@ fn take_reasoning(m: &mut Map<String, Value>) -> Option<String> {
     join_texts(texts)
 }
 
-fn parse_json_string(v: Value) -> Value {
-    match v {
-        Value::String(s) => serde_json::from_str(&s).unwrap_or(Value::String(s)),
-        v => v,
-    }
-}
 
 /// 工具输出和是否失败。三种形状：
 /// - 老版本：JSON 字符串 `{"output": "...", "metadata": {"exit_code": n}}`

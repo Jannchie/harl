@@ -110,11 +110,10 @@ pub struct ListRow {
 /// 内容读不出来时路径上看得出的照样给
 pub fn row_for(store: &Store, reader: &mut Reader<'_>, provider: &Provider, rec: &Record) -> ListRow {
     let norm = provider.normalizer(&rec.source);
-    let ((session, parent), path) = (norm.identity(), norm.path_agent());
+    let ((session, parent), mut path) = (norm.identity(), norm.path_agent());
     let mut h = content_head(store, reader, provider, rec, path.kind == Some(AgentKind::Journal));
     h.parent = parent.or(h.parent);
-    // pfh 开发版的日志就在 workspace 下面
-    h.cwd = h.cwd.or_else(|| rec.source.split_once("/.pfh/").map(|(ws, _)| ws.to_string()));
+    h.cwd = h.cwd.or(path.cwd.take());
     let dir = path.run.as_ref().map(|r| r.key.clone());
     h.agent = merge_path_agent(std::mem::take(&mut h.agent), path, h.parent.is_some());
     ListRow { session, head: h, dir }

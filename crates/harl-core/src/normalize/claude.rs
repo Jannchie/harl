@@ -480,13 +480,7 @@ impl Parts {
                 (Role::Assistant, Some("tool_use")) if out.tool.is_none() => {
                     let m = p.as_object_mut().unwrap();
                     let name = take_str(m, "name").unwrap_or_default();
-                    out.tool = Some(Tool {
-                        call_id: take_str(m, "id").unwrap_or_default(),
-                        category: Some(tools::categorize(&name)),
-                        name,
-                        input: m.remove("input"),
-                        ..Default::default()
-                    });
+                    out.tool = Some(tools::call(take_str(m, "id").unwrap_or_default(), name, m.remove("input")));
                     keep_rest(p, &["type"], &mut rest);
                 }
                 (Role::User, Some("tool_result")) if out.tool.is_none() => {
@@ -817,7 +811,7 @@ mod tests {
         let a = Normalizer::new("/h/.claude/projects/p/s1/subagents/workflows/wf_ab-1/agent-a01.jsonl");
         assert_eq!(a.identity(), ("agent-a01".to_string(), Some("s1".to_string())));
         let run = Run { source: RunSource::Dir, key: "wf_ab-1".into() };
-        assert_eq!(a.path_agent(), PathAgent { kind: Some(AgentKind::Workflow), run: Some(run) });
+        assert_eq!(a.path_agent(), PathAgent { kind: Some(AgentKind::Workflow), run: Some(run), cwd: None });
         let j = Normalizer::new("/h/.claude/projects/p/s1/subagents/workflows/wf_ab-1/journal.jsonl");
         assert_eq!(j.path_agent().kind, Some(AgentKind::Journal));
         assert_eq!(Normalizer::new(SUB_PATH).path_agent(), PathAgent::default());

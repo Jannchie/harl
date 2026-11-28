@@ -116,11 +116,13 @@ pub struct Agent {
     pub labels: Vec<(String, String)>,
 }
 
-/// 只从路径看得出的 agent 身份：类别和 run 目录
+/// 只从路径看得出的 agent 身份：类别、run 目录、工作目录
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct PathAgent {
     pub kind: Option<AgentKind>,
     pub run: Option<Run>,
+    /// 路径上看得出的工作目录（pfh 开发版的日志就在 workspace 下面）；内容里写了 cwd 的以内容为准
+    pub cwd: Option<String>,
 }
 
 /// agent 的类别。序列化成小写字符串（`main`、`subagent`……，`Other` 原样）
@@ -285,7 +287,7 @@ fn strip_block(t: &str) -> Option<&str> {
 }
 
 /// 第一行有字的（图片占位 `[Image …]` 不算），去掉首尾空白
-pub fn first_line(s: &str) -> Option<String> {
+fn first_line(s: &str) -> Option<String> {
     s.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("[Image")).map(str::to_string)
 }
 
@@ -349,7 +351,7 @@ pub fn file_stem(path: &str) -> &str {
 }
 
 /// 所在目录名（dsh 这种一个会话一个目录的）
-pub fn dir_name(path: &str) -> &str {
+fn dir_name(path: &str) -> &str {
     let mut it = path.rsplit(['/', '\\']);
     it.next();
     it.next().unwrap_or("")
@@ -358,26 +360,26 @@ pub fn dir_name(path: &str) -> &str {
 // ---- JSON 对象工具：映射过的字段从对象里拿走，剩下的留给 ext ----
 
 /// 能解析成 T 才拿走；形状不对（比如 `input_tokens: "10"`）就原样留在对象里，不丢
-pub fn take<T: DeserializeOwned>(obj: &mut Map<String, Value>, key: &str) -> Option<T> {
+fn take<T: DeserializeOwned>(obj: &mut Map<String, Value>, key: &str) -> Option<T> {
     let v = T::deserialize(obj.get(key)?).ok()?;
     obj.remove(key);
     Some(v)
 }
 
-pub fn take_str(obj: &mut Map<String, Value>, key: &str) -> Option<String> {
+fn take_str(obj: &mut Map<String, Value>, key: &str) -> Option<String> {
     take(obj, key)
 }
 
-pub fn take_u64(obj: &mut Map<String, Value>, key: &str) -> Option<u64> {
+fn take_u64(obj: &mut Map<String, Value>, key: &str) -> Option<u64> {
     take(obj, key)
 }
 
 /// RFC3339，转成 UTC
-pub fn take_ts(obj: &mut Map<String, Value>, key: &str) -> Option<DateTime<Utc>> {
+fn take_ts(obj: &mut Map<String, Value>, key: &str) -> Option<DateTime<Utc>> {
     take(obj, key)
 }
 
-pub fn take_usage(obj: &mut Map<String, Value>, key: &str) -> Option<Usage> {
+fn take_usage(obj: &mut Map<String, Value>, key: &str) -> Option<Usage> {
     let mut u: Usage = take(obj, key)?;
     // 1h 那份是 cache_write 的子集；报错了也不能比总数多
     u.cache_write_1h = u.cache_write_1h.map(|h| h.min(u.cache_write.unwrap_or(0)));
@@ -385,7 +387,7 @@ pub fn take_usage(obj: &mut Map<String, Value>, key: &str) -> Option<Usage> {
 }
 
 /// 一个文本类 content part：`key` 字段移进 out（不复制），`type` 丢掉，还有剩的字段留进 rest
-pub fn take_text_part(mut p: Value, key: &str, out: &mut Vec<String>, rest: &mut Vec<Value>) {
+fn take_text_part(mut p: Value, key: &str, out: &mut Vec<String>, rest: &mut Vec<Value>) {
     if let Some(m) = p.as_object_mut() {
         out.push(take_str(m, key).unwrap_or_default());
         m.remove("type");
@@ -395,8 +397,46 @@ pub fn take_text_part(mut p: Value, key: &str, out: &mut Vec<String>, rest: &mut
     }
 }
 
+/// 消息对象里 content 的文本 part（`type` 在 `types` 里的）拼成正文，其余 part 留下
+fn take_content_texts(m: &mut Map<String, Value>, types: &[&str]) -> Option<String> {
+    let Some(Value::Array(parts)) = m.remove("content") else { return None };
+    let (mut text, mut rest) = (Vec::new(), Vec::new());
+    for p in parts {
+        match p.get("type").and_then(Value::as_str) {
+            Some(t) if types.contains(&t) => take_text_part(p, "text", &mut text, &mut rest),
+            _ => rest.push(p),
+        }
+    }
+    if !rest.is_empty() {
+        m.insert("content".into(), Value::Array(rest));
+    }
+    join_texts(text)
+}
+
+/// assistant content parts（AI SDK 的形状：pfh、dsh）：text 拼成正文，reasoning 拼成推理，其余（tool-call 等）原样留下；
+/// text / reasoning part 上多出来的字段也留下
+fn split_parts(parts: Vec<Value>) -> (Option<String>, Option<String>, Vec<Value>) {
+    let (mut text, mut reasoning, mut rest) = (Vec::new(), Vec::new(), Vec::new());
+    for p in parts {
+        match p.get("type").and_then(Value::as_str) {
+            Some("text") => take_text_part(p, "text", &mut text, &mut rest),
+            Some("reasoning") => take_text_part(p, "text", &mut reasoning, &mut rest),
+            _ => rest.push(p),
+        }
+    }
+    (join_texts(text), join_texts(reasoning), rest)
+}
+
+/// 工具参数是模型吐的 JSON 字符串时解析开；解析不了就原样当字符串
+fn parse_json_string(v: Value) -> Value {
+    match v {
+        Value::String(s) => serde_json::from_str(&s).unwrap_or(Value::String(s)),
+        v => v,
+    }
+}
+
 /// 把 part 里映射掉的键拿走；还有剩就留进 rest
-pub fn keep_rest(mut p: Value, taken: &[&str], rest: &mut Vec<Value>) {
+fn keep_rest(mut p: Value, taken: &[&str], rest: &mut Vec<Value>) {
     if let Some(m) = p.as_object_mut() {
         for k in taken {
             m.remove(*k);
@@ -408,7 +448,7 @@ pub fn keep_rest(mut p: Value, taken: &[&str], rest: &mut Vec<Value>) {
 }
 
 /// 多段文本拼成正文；没有就是 None
-pub fn join_texts(mut v: Vec<String>) -> Option<String> {
+fn join_texts(mut v: Vec<String>) -> Option<String> {
     match v.len() {
         0 => None,
         1 => v.pop(),

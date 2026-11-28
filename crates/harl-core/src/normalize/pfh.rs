@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use super::{
-    LineNormalizer, Provider, file_stem, join_texts, take_str, take_text_part, take_ts, take_u64, take_usage, tools,
+    LineNormalizer, PathAgent, Provider, file_stem, split_parts, take_str, take_ts, take_u64, take_usage, tools,
 };
 use crate::event::{Event, Kind, Prov, Role, Scope, Tool, Usage};
 
@@ -43,18 +43,28 @@ fn default_roots(home: &Path) -> Vec<PathBuf> {
 pub struct Normalizer {
     session: String,
     parent: Option<String>,
+    /// 日志所在的 workspace：`<workspace>/.pfh/agent/protocol-events/…`
+    workspace: Option<String>,
 }
 
 impl Normalizer {
     pub fn new(path: &str) -> Self {
         let stem = file_stem(path);
-        Self { session: stem.to_string(), parent: stem.split_once(".sub-call_").map(|(p, _)| p.to_string()) }
+        Self {
+            session: stem.to_string(),
+            parent: stem.split_once(".sub-call_").map(|(p, _)| p.to_string()),
+            workspace: path.split_once("/.pfh/").map(|(ws, _)| ws.to_string()),
+        }
     }
 }
 
 impl LineNormalizer for Normalizer {
     fn identity(&self) -> (String, Option<String>) {
         (self.session.clone(), self.parent.clone())
+    }
+
+    fn path_agent(&self) -> PathAgent {
+        PathAgent { cwd: self.workspace.clone(), ..Default::default() }
     }
 
     fn line(&mut self, seq: u32, mut obj: Map<String, Value>, prov: Prov) -> Event {
@@ -125,35 +135,14 @@ impl LineNormalizer for Normalizer {
                 ev.kind = if finished { Kind::ToolResult } else { Kind::ToolCall };
                 ev.role = Some(if finished { Role::Tool } else { Role::Assistant });
                 let name = take_str(&mut obj, "toolName").unwrap_or_default();
-                ev.tool = Some(Tool {
-                    call_id: take_str(&mut obj, "toolCallId").unwrap_or_default(),
-                    category: Some(tools::categorize(&name)),
-                    name,
-                    input: obj.remove("input"),
-                    output: obj.remove("output"),
-                    status: take_str(&mut obj, "status"),
-                    review: None,
-                });
+                let call = tools::call(take_str(&mut obj, "toolCallId").unwrap_or_default(), name, obj.remove("input"));
+                ev.tool = Some(Tool { output: obj.remove("output"), status: take_str(&mut obj, "status"), ..call });
             }
             _ => {}
         }
         ev.ext = obj;
         ev
     }
-}
-
-/// assistant content parts：text 拼成正文，reasoning 拼成推理，其余（tool-call 等）原样留下；
-/// text / reasoning part 上多出来的字段也留下
-fn split_parts(parts: Vec<Value>) -> (Option<String>, Option<String>, Vec<Value>) {
-    let (mut text, mut reasoning, mut rest) = (Vec::new(), Vec::new(), Vec::new());
-    for p in parts {
-        match p.get("type").and_then(Value::as_str) {
-            Some("text") => take_text_part(p, "text", &mut text, &mut rest),
-            Some("reasoning") => take_text_part(p, "text", &mut reasoning, &mut rest),
-            _ => rest.push(p),
-        }
-    }
-    (join_texts(text), join_texts(reasoning), rest)
 }
 
 /// 新版 pfh 的 inputTokens 含缓存读（13746 = 178 新输入 + 13568 缓存读），另报 noCacheInputTokens；
