@@ -27,6 +27,15 @@ export default {
     statusText: '{files} file · {size} | {files} files · {size}',
     statusTitle: '{dir}\nMachine {name} ({id})\n{records} snapshots, {packs} packs, {size} total',
     reload: 'Reload session list',
+    groupBy: 'Group by',
+    byProject: 'Group by project',
+    byTime: 'Group by time',
+    recency: {
+      today: 'Today',
+      yesterday: 'Yesterday',
+      week: 'Past week',
+      earlier: 'Earlier',
+    },
   },
   scheme: {
     label: 'Theme: {mode}',

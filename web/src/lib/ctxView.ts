@@ -1,6 +1,6 @@
 // Portions derived from dsh-context (Apache-2.0, © 2025 bowenliang123), modified for harl. See THIRD_PARTY_NOTICES.md.
 // 上下文视图各卡片共用的：类别配色与名字、偏好（localStorage）、会话级汇总（token / 费用 / 时间）、卡片之间的跳转意图。
-import { reactive, ref, watch, type Ref } from 'vue'
+import { reactive } from 'vue'
 import type { Tokens } from '../api'
 import { t } from '../i18n'
 import type { ChartTheme } from './chartTheme'
@@ -45,27 +45,6 @@ export function catColor(c: Cat, theme: ChartTheme): string {
 
 export function catLabel(c: Cat): string {
   return t(`ctx.cat.${c}`)
-}
-
-/** 偏好记在 localStorage：读写都可能抛（隐私模式），抛了就只在内存里 */
-export function usePref<T extends string | boolean>(key: string, initial: T): Ref<T> {
-  const full = `harl:ctx:${key}`
-  let v = initial
-  try {
-    const raw = localStorage.getItem(full)
-    if (raw != null) v = JSON.parse(raw) as T
-  } catch {
-    // 用默认值
-  }
-  const r = ref(v) as Ref<T>
-  watch(r, (x) => {
-    try {
-      localStorage.setItem(full, JSON.stringify(x))
-    } catch {
-      // 存不了就算了
-    }
-  })
-  return r
 }
 
 /**

@@ -5,7 +5,8 @@ import { RouterLink, useRoute } from 'vue-router'
 import type { SessionInfo } from '../api'
 import { groupAgents, newestFirst, rootOf, RUNNING_MS, sessionTitle, type AgentGroup } from '../lib/agents'
 import { fmtBytes, fmtInt, tn } from '../lib/format'
-import { useNow } from '../lib/now'
+import { RECENCY, recencyOf, startOfDay, useNow } from '../lib/now'
+import { usePref } from '../lib/prefs'
 import { projectOf } from '../lib/project'
 import { providerDot, providerName } from '../lib/providers'
 import { cycleScheme, schemeMode } from '../lib/scheme'
@@ -13,6 +14,7 @@ import { bySession, loadSessions, loading, machineName, sessions, sessionsError,
 import AgentList from './AgentList.vue'
 import SessionRow from './SessionRow.vue'
 import MultiSelect from './MultiSelect.vue'
+import Segmented from './Segmented.vue'
 import AtomSpinner from './AtomSpinner.vue'
 import UpdateBadge from './UpdateBadge.vue'
 import LocaleMenu from './LocaleMenu.vue'
@@ -24,14 +26,21 @@ onMounted(() => loadSessions())
 const query = ref('')
 /** 选中的 provider；空是全部 */
 const providerSel = ref<string[]>([])
-/** 默认展开最近活跃的这几个项目，其余收起；点过的按点的来 */
+/** 会话怎么分组：按项目（工作目录），或按最后活动的时间（今天、昨天、一周内、更早） */
+const groupBy = usePref<'project' | 'time'>('sidebar.groupBy', 'project')
+/** 这一行还要放标题和 provider 筛选，只留图标；名字在悬停提示里 */
+const groupByOptions = computed(() => [
+  { value: 'project' as const, label: t('common.sidebar.byProject'), icon: 'i-jannchie-folder', iconOnly: true },
+  { value: 'time' as const, label: t('common.sidebar.byTime'), icon: 'i-jannchie-clock', iconOnly: true },
+])
+/** 默认展开最前面的这几组（最近活跃的项目；按时间时四档全开），其余收起；点过的按点的来 */
 const OPEN_BY_DEFAULT = 4
 /** 一个项目先显示这么多会话 */
 const PAGE = 10
 /** 根会话下面一组子 agent、一串 workflow 运行，各先显示这么多 */
 const CHILD_PAGE = 8
 
-/** 用户手动开 / 关过的项目；按 key 记，不随排序或筛选后的位置变 */
+/** 用户手动开 / 关过的组；按 key 记，不随排序或筛选后的位置变 */
 const groupOverride = ref(new Map<string, boolean>())
 const openParents = ref(new Set<string>())
 const fullGroups = ref(new Set<string>())
@@ -41,6 +50,8 @@ const fullLists = ref(new Set<string>())
 
 /** 「进行中」按 mtime 算，隔一会儿重算一次 */
 const now = useNow(30_000)
+/** 今天的零点：过了午夜才变，按时间分组只跟着它重算 */
+const today = computed(() => startOfDay(now.value))
 
 const activeId = computed(() => (route.name === 'session' ? String(route.params.id) : null))
 
@@ -76,7 +87,8 @@ interface Node {
 interface Group {
   key: string
   label: string
-  path: string
+  /** 悬停说明：项目是完整路径，时间档没有 */
+  title?: string
   nodes: Node[]
 }
 
@@ -107,29 +119,41 @@ const tree = computed(() => {
   return { top, kids, grouped, stamps }
 })
 
-/** 项目 → 根会话 → 子 agent（分组）；搜索时只把命中的子 agent 重新分组 */
+/** 根会话归到哪一组。按项目：组按最近活跃排（top 已按 mtime 倒序，先遇到的先建）；
+ * 按时间：按根会话自己的最后活动时间分档，四档顺序固定，没有会话的档不显示 */
+function groupOf(s: SessionInfo, out: Map<string, Group>): Group {
+  if (groupBy.value === 'time') return out.get(`time:${recencyOf(Date.parse(s.mtime), today.value)}`)!
+  const p = projectOf(s)
+  let g = out.get(p.key)
+  if (!g) {
+    g = { key: p.key, label: p.label, title: p.path || t('common.sidebar.noCwd'), nodes: [] }
+    out.set(p.key, g)
+  }
+  return g
+}
+
+/** 组（项目或时间档）→ 根会话 → 子 agent（分组）；搜索时只把命中的子 agent 重新分组 */
 const groups = computed<Group[]>(() => {
   const { top, kids, grouped } = tree.value
   const out = new Map<string, Group>()
+  if (groupBy.value === 'time')
+    for (const r of RECENCY) out.set(`time:${r}`, { key: `time:${r}`, label: t(`common.sidebar.recency.${r}`), nodes: [] })
   for (const s of top) {
     const all = kids.get(s.id) ?? []
     const children = searching.value ? all.filter(hit) : all
     if (!hit(s) && children.length === 0) continue
-    const p = projectOf(s)
-    let g = out.get(p.key)
-    if (!g) {
-      g = { key: p.key, label: p.label, path: p.path, nodes: [] }
-      out.set(p.key, g)
-    }
     const { plain, runs } = searching.value ? groupAgents(children) : (grouped.get(s.id) ?? NO_AGENTS)
-    g.nodes.push({ s, children, plain, runs })
+    groupOf(s, out).nodes.push({ s, children, plain, runs })
   }
-  return [...out.values()]
+  return [...out.values()].filter((g) => g.nodes.length > 0)
 })
+
+/** 按时间分组时行上看不出是哪个项目，放进悬停说明里 */
+const projectHint = (s: SessionInfo) => (groupBy.value === 'time' ? projectOf(s).path || undefined : undefined)
 
 const isActive = (c: SessionInfo) => c.id === activeId.value
 
-/** 当前会话所在的项目 / 根会话 / workflow 运行，保证它在侧栏里看得到 */
+/** 当前会话所在的组 / 根会话 / workflow 运行，保证它在侧栏里看得到 */
 const activeHome = computed(() => {
   for (const g of groups.value)
     for (const n of g.nodes) {
@@ -176,7 +200,7 @@ function toggleParent(id: string) {
 function toggleRun(key: string) {
   flip(openRuns, key)
 }
-/** 点过「再显示」：子 agent / 运行列表按 listKey 记，项目按项目 key 记 */
+/** 点过「再显示」：子 agent / 运行列表按 listKey 记，组按组的 key 记 */
 function showAll(key: string) {
   fullLists.value = new Set(fullLists.value).add(key)
 }
@@ -335,9 +359,12 @@ const statusLine = computed(() => {
     </nav>
 
     <div class="flex flex-col gap-2 px-2 pb-2">
-      <div class="flex items-center justify-between px-2">
+      <div class="flex items-center justify-between gap-2 px-2">
         <h2 class="text-xs font-medium ink-soft">{{ t('common.metric.sessions') }}</h2>
-        <MultiSelect v-if="providers.length > 1" v-model="providerSel" label="Agent" :options="providerOptions" align="right" />
+        <div class="flex items-center gap-1.5">
+          <Segmented v-model="groupBy" :options="groupByOptions" :label="t('common.sidebar.groupBy')" />
+          <MultiSelect v-if="providers.length > 1" v-model="providerSel" label="Agent" :options="providerOptions" align="right" />
+        </div>
       </div>
       <label class="relative block">
         <i class="i-jannchie-search pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ink-soft" aria-hidden="true" />
@@ -360,7 +387,7 @@ const statusLine = computed(() => {
         <button
           type="button"
           class="w-full flex items-center gap-2 rounded-md py-1 pl-2 pr-2.5 text-left text-xs kbd-ring transition-colors duration-150 surface-hover"
-          :title="gv.group.path || t('common.sidebar.noCwd')"
+          :title="gv.group.title"
           :aria-expanded="gv.open"
           @click="toggleGroup(gv.group.key, gi)"
         >
@@ -377,6 +404,7 @@ const statusLine = computed(() => {
           <template v-for="nv in gv.nodes" :key="nv.node.s.id">
             <SessionRow
               :session="nv.node.s"
+              :project="projectHint(nv.node.s)"
               :selected="nv.node.s.id === activeId"
               :child-count="nv.node.children.length"
               :child-running="runningCounts.get(nv.node.s.id) ?? 0"

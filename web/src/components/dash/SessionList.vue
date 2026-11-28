@@ -4,7 +4,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PricedSessionRow } from '../../lib/pricing'
-import { usePref } from '../../lib/ctxView'
+import { usePref } from '../../lib/prefs'
 import { useNow } from '../../lib/now'
 import { bySession, sessions as sessionList } from '../../lib/sessions'
 import { fmtInt } from '../../lib/format'
