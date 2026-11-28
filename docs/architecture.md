@@ -30,7 +30,8 @@ docs/adr/          架构决策记录
 模块和依赖方向（箭头是"依赖"；`scripts/check-arch.mjs` 在 CI 里守着，加依赖要先改那里的表）：
 
 ```
-harl-core   hash ← pack ← store          raw 层：不知道 provider，也不知道事件
+harl-core   hash ← pack ← store          raw 层：不知道 provider，也不知道事件。store/ 下 manifest（记录与"最新"规则）、
+                                         derived（派生缓存表与 GC）是它的两个子模块
             event ← normalize ← resume   canonical 层：normalize 只用 store 的 Record
             event ← composition / programs ← stats ← resume
 
@@ -41,12 +42,19 @@ harl        main      只有 clap 定义、分发和各子命令的打印
             derived   stats / head 的缓存、预热、GC     summary  仪表盘聚合（纯计算，不碰存储）
             head      会话头                            sync / update / service / config
             term      终端输出约定                      common   harl 与 harlw 共用（数据目录、退出码……）
+
+web/src     locales ← i18n、api ← lib ← components ← views ← 入口（main / router / App）
+            api.ts    契约类型和 fetch，不带界面文案；给人看的错误文案在 lib/errors.ts
+            lib/      数据推导都在这里，components/ 下只有 .vue
+            worker    fleet.worker → fleetJob → context / ctxSummary / fleetScan / pricing / tokens / text / group / api：
+                      这条链是纯计算，不带 vue、vue-i18n 和文案；界面那一半在 ctxView.ts、fleet.ts、format.ts
 ```
 
 ```
 pnpm install && pnpm build     # 构建 web/dist
 cargo build --release          # 嵌入 dist；没构建过 web 时 build.rs 放一个占位页，cargo 不依赖 pnpm
 pnpm dev                       # 前端开发：Vite（127.0.0.1:7462）代理 /api 到 127.0.0.1:7461，另开一个 harl serve
+pnpm check                     # 架构约束（scripts/check-arch.mjs）；CI 另跑 clippy -D warnings、cargo test、web 构建
 ```
 
 API（都在 `/api` 下，JSON）：`version`（当前与最新版本）、`POST update`（下载新版本并重启，只接受同源请求）、`status`、`sessions`（每个源文件的最新快照，id 是 tree hash；带标题、父会话、工作目录和 agent 身份，见下面「会话列表」）、
