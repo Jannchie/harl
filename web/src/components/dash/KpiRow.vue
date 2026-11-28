@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PricedTotals as SummaryTotals, PricingSource } from '../../lib/pricing'
 import { fmtBig, fmtInt, fmtMoney, fmtMoneyExact, fmtMs, fmtPct, tn } from '../../lib/format'
-import { cacheHitRate, promptTokens as promptOf, totalTokens } from '../../lib/summaryModel'
+import { cacheHitRate, promptTokens as promptOf, totalTokens } from '../../lib/tokens'
 
 // 一块只说三件事：是什么、多少、一句最要紧的补充。口径说明放在悬停提示里，不占版面。
 const props = defineProps<{

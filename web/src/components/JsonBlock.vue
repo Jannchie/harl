@@ -2,7 +2,8 @@
 import { computed, inject, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { elidedIn } from '../api'
-import { fmtBytes, fmtInt, prettyJson } from '../lib/format'
+import { fmtBytes, fmtInt } from '../lib/format'
+import { prettyJson } from '../lib/text'
 import { restoreElided, SNAPSHOT_ID } from '../lib/elided'
 import { describe } from '../lib/errors'
 

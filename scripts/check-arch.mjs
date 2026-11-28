@@ -163,6 +163,43 @@ for (const file of walk(path.join(root, WEB_DIR), ['.ts', '.vue'])) {
   }
 }
 
+// worker 的入口能走到的模块（纯计算：折叠、汇总、扫协作记录、定价）不带界面框架和文案。
+// 顺着静态的值 import 走一遍（`import type` 不算，打包时会被擦掉）
+const WORKER_ENTRY = 'web/src/lib/fleet.worker.ts'
+const WORKER_BANNED = ['vue', 'vue-i18n', 'vue-router', 'echarts']
+{
+  const seen = new Set()
+  const todo = [[path.join(root, WORKER_ENTRY), [WORKER_ENTRY]]]
+  while (todo.length) {
+    const [file, trail] = todo.pop()
+    if (seen.has(file)) continue
+    seen.add(file)
+    const text = readFileSync(file, 'utf8')
+    for (const m of text.matchAll(/^import\s+(?!type\b)(?:[^'"]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)) {
+      const spec = m[1]
+      if (!spec.startsWith('.')) {
+        const pkg = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]
+        if (WORKER_BANNED.includes(pkg)) problems.push(`${rel(file)}:${lineOf(text, m.index)}: worker 里不该有 ${pkg}（${trail.join(' → ')}）`)
+        continue
+      }
+      const target = [spec, `${spec}.ts`, `${spec}/index.ts`].map(s => path.resolve(path.dirname(file), s)).find(f => {
+        try {
+          return statSync(f).isFile()
+        } catch {
+          return false
+        }
+      })
+      if (!target) continue
+      const layer = webLayer(target)
+      if (layer === 'i18n' || layer === 'locales' || target.endsWith('.vue')) {
+        problems.push(`${rel(file)}:${lineOf(text, m.index)}: worker 里不该有界面文案或组件（${[...trail, rel(target)].join(' → ')}）`)
+        continue
+      }
+      todo.push([target, [...trail, rel(target)]])
+    }
+  }
+}
+
 if (problems.length) {
   console.error(`架构约束：${problems.length} 处违反\n` + problems.map(p => '  ' + p).join('\n'))
   process.exit(1)

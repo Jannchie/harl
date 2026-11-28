@@ -3,7 +3,7 @@ import type { SessionInfo } from '../api'
 import { isRunning, RUNNING_MS, sessionTitle } from './agents'
 import type { PricedSessionRow } from './pricing'
 import { projectOf, type Project } from './project'
-import { totalTokens } from './summaryModel'
+import { totalTokens } from './tokens'
 
 export interface Family {
   /** 家族在当前范围里的会话数（含自己） */

@@ -1,10 +1,11 @@
 // Agent 网络里一张别的会话的卡片要的数字和协作记录：拉事件、折一遍、扫一遍。
 // 一个家族可能有几十上百个子会话，每个都要 JSON.parse + 折叠，放在 worker 里跑（fleet.worker.ts），
-// 主线程只收结果；worker 起不来时 fleetWorker.ts 退回在主线程直接调这里
+// 主线程只收结果；worker 起不来时 fleetClient.ts 退回在主线程直接调这里。
+// 这条链上的模块都是纯计算，不带 vue 和界面文案（scripts/check-arch.mjs 守着）
 import { api, type Provider } from '../api'
 import { foldContext } from './context'
-import { fleetStats, summarize, type FleetStats } from './ctxView'
-import { scanCollab, type CollabDigest } from './fleet'
+import { fleetStats, summarize, type FleetStats } from './ctxSummary'
+import { scanCollab, type CollabDigest } from './fleetScan'
 import { ensurePricing } from './pricing'
 
 export interface FleetJob {

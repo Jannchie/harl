@@ -182,19 +182,6 @@ export function fmtSigned(n: number, fmt: (n: number) => string = fmtInt): strin
   return n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(-n)}` : '0'
 }
 
-export function truncate(s: string, max: number): string {
-  if (s.length <= max) return s
-  return `${s.slice(0, max - 1)}…`
-}
-
-export function prettyJson(v: unknown): string {
-  try {
-    return JSON.stringify(v, null, 2) ?? ''
-  } catch {
-    return String(v)
-  }
-}
-
 const unitFmt = (unit: 'minute' | 'hour' | 'day') =>
   cached('unit', { unit }, (l) => new Intl.NumberFormat(l, { style: 'unit', unit, unitDisplay: 'short' }))
 
