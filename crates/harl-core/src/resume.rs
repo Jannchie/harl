@@ -41,7 +41,7 @@ impl Checkpoint {
 /// 算一个快照的统计。`prev` 是同一个源文件旧快照的检查点：新快照是它的追加时接着算，否则从头算。
 /// 返回统计和这个快照的检查点（v3 记录才有：v≤2 的平铺 tree 没有块，判断不了追加）。
 pub fn stats(reader: &mut Reader<'_>, provider: &Provider, rec: &Record, prev: Option<Checkpoint>) -> Result<(SessionStats, Option<Checkpoint>)> {
-    if rec.v < 3 {
+    if rec.flat_tree() {
         let lines = reader.lines(rec)?;
         let mut folder = Folder::default();
         normalize::normalize(provider, &rec.source, &lines, |ev| {

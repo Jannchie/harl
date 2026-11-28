@@ -2,7 +2,7 @@
 //!
 //! 三层：index.db 的 `derived` 表（跨进程、跨重启）→ 进程内解析好的 `Snapshot`（省掉每次请求的反序列化）→
 //! 活跃会话的续算检查点（`harl_core::resume`，新快照只是追加时接着算）。预热和 GC 的节奏也在这里。
-//! 外面只需要 `snapshots`（全部最新快照连同派生数据）、`prime`（后台预热）、`gc_if_due` 和 `KINDS`。
+//! 外面只需要 `snapshots`（全部最新快照连同派生数据）、`prime`（后台预热）、`gc_if_due` 和 `gc`。
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -23,8 +23,8 @@ use crate::head::{self, Head};
 /// `derived` 表里统计那一类的 kind
 const STATS_KIND: &str = "stats";
 
-/// index.db 里的派生缓存：kind 和本版本的口径版本。`Store::gc_derived` 只留这些版本
-pub const KINDS: [(&str, u32); 2] = [(STATS_KIND, stats::STATS_VERSION), (head::KIND, head::HEAD_VERSION)];
+/// index.db 里的派生缓存：kind 和本版本的口径版本。GC 只留这些版本
+const KINDS: [(&str, u32); 2] = [(STATS_KIND, stats::STATS_VERSION), (head::KIND, head::HEAD_VERSION)];
 
 /// 一个最新快照连同它的派生数据
 #[derive(Clone)]
@@ -232,7 +232,12 @@ pub fn gc_if_due(store: &Store, recs: &[Record]) -> Result<Option<DerivedGc>> {
     }
     *last = Some(Instant::now());
     drop(last);
-    Ok(Some(store.gc_derived(&KINDS)?))
+    Ok(Some(gc(store)?))
+}
+
+/// 清掉用不上的派生缓存（`Store::gc_derived`）：只留本版本的口径、还在会话视图里的快照（`normalize::live`）
+pub fn gc(store: &Store) -> Result<DerivedGc> {
+    store.gc_derived(&KINDS, |latest| normalize::live(latest.values().cloned()).into_iter().map(|r| r.tree).collect())
 }
 
 #[cfg(test)]

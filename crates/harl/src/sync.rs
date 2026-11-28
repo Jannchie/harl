@@ -473,7 +473,7 @@ impl Remote {
             if id == me || !store::is_machine_id(id) {
                 continue;
             }
-            let path = with(store, |s| Ok(s.root().join("raw/machines").join(name)))?;
+            let path = with(store, |s| Ok(s.machine_path_of(id)))?;
             if std::fs::metadata(&path).ok().map(|l| l.len()) != Some(m.size) {
                 let bytes = self.os.get(&m.location).await?.bytes().await?;
                 if let Err(e) = with(store, |s| s.install_machine(id, &bytes)) {

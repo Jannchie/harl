@@ -23,7 +23,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use rust_i18n::t;
 
 use harl_core::normalize;
-use harl_core::store::{self, Record, Store, Verified};
+use harl_core::store::{Record, Store, Verified};
 
 use term::{human_bytes, warn};
 
@@ -195,11 +195,8 @@ fn ls(store: &Store) -> Result<()> {
 }
 
 fn status(store: &Store) -> Result<()> {
-    let records = store.records()?;
-    let n_records = records.len();
-    let latest = store::latest_of(records);
-    let logical: u64 = latest.values().map(|r| r.size).sum();
     let s = store.stats()?;
+    let logical = s.logical_bytes;
     println!("data dir   {}", store.root().display());
     let machines = store.machines()?;
     let host = machines
@@ -217,7 +214,7 @@ fn status(store: &Store) -> Result<()> {
                 .join(", ")
         );
     }
-    println!("sources    {}   ({n_records} records)", latest.len());
+    println!("sources    {}   ({} records)", s.sources, s.records);
     println!("logical    {}   (latest snapshots)", human_bytes(logical));
     println!(
         "packs      {}   {}   {} chunks",
@@ -323,7 +320,7 @@ fn events(store: &Store, needle: &str) -> Result<()> {
 
 /// 派生缓存 GC（见 `Store::gc_derived`）。分批删，serve 开着也能跑；--vacuum 再把空闲页还给文件系统
 fn gc(store: &Store, vacuum: bool) -> Result<()> {
-    let gc = store.gc_derived(&derived::KINDS)?;
+    let gc = derived::gc(store)?;
     let (_, free) = store.db_space()?;
     println!(
         "{}",

@@ -198,15 +198,14 @@ async fn with_store<T: Send + 'static>(
 
 async fn status(State(app): State<App>) -> Result<Json<Status>, ApiError> {
     let s = with_store(&app, |store| {
-        let m = store.manifest()?;
         let stats = store.stats()?;
         Ok(Status {
             data_dir: store.root().display().to_string(),
             machine: store.machine().to_string(),
             machines: store.machines()?.into_values().map(|m| (m.id, m.hostname)).collect(),
-            sources: m.latest.len(),
-            records: m.records,
-            logical_bytes: m.latest.values().map(|r| r.size).sum(),
+            sources: stats.sources,
+            records: stats.records,
+            logical_bytes: stats.logical_bytes,
             packs: stats.packs,
             pack_bytes: stats.pack_bytes,
             chunks: stats.chunks,

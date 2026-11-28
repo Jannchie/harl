@@ -39,6 +39,10 @@ use crate::hash::{Hash, hash, hex, unhex};
 use crate::pack::{self, Finished, Loc};
 
 const MANIFEST_VERSION: u32 = 3;
+/// 数据目录下的布局（见模块注释）
+const PACKS_DIR: &str = "raw/packs";
+const INDEX_DB: &str = "index.db";
+const MACHINE_ID: &str = "machine-id";
 /// 一个 tree 块最多装这么多行 hash（32 KiB）。
 /// 每次 capture 固定重存最后一块（平均半块 16 KiB）加顶层列表（每 1024 行 32 B），
 /// 与一次增量的新行本身（通常几十 KiB）同量级；再小块数就多了，index.db 每块一行、顶层列表也随之变长。
@@ -77,6 +81,13 @@ pub struct MachineInfo {
     pub updated_at: DateTime<Utc>,
 }
 
+impl Record {
+    /// tree 是旧的平铺编码（v≤2：一个 chunk 装全部行 hash），而不是块 hash 列表
+    pub(crate) fn flat_tree(&self) -> bool {
+        self.v <= 2
+    }
+}
+
 /// 每个 (machine, source) 的最新记录
 pub type Latest = BTreeMap<(String, String), Record>;
 
@@ -86,31 +97,25 @@ pub type Latest = BTreeMap<(String, String), Record>;
 fn legacy_source(s: String) -> String {
     let b = s.as_bytes();
     if b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
-        crate::normalize::slashed(&s)
+        s.replace('\\', "/")
     } else {
         s
     }
 }
 
-/// 按 captured_at 取最新，而不是按行序：manifest 是集合，拼接、合并别的机器的记录都不改变结果
-pub fn latest_of(records: Vec<Record>) -> Latest {
-    let mut m = Latest::new();
-    for r in records {
-        let k = (r.machine.clone(), r.source.clone());
-        if m.get(&k).is_none_or(|p| p.captured_at <= r.captured_at) {
-            m.insert(k, r);
-        }
-    }
-    m
+/// "最新"的规则，只此一处：按 captured_at 取最新，而不是按行序——manifest 是集合，拼接、合并别的机器的记录都不改变结果；
+/// 时间相同的后到的赢
+fn supersedes(new: &Record, old: &Record) -> bool {
+    old.captured_at <= new.captured_at
 }
 
-/// 同 `latest_of`，但只克隆胜出的那些：几十万条记录里每个 (machine, source) 只留一条
-fn latest_ref<'a>(records: impl Iterator<Item = &'a Record>) -> Latest {
+/// 每个 (machine, source) 的最新记录。只克隆胜出的那些：几十万条记录里每个源只留一条
+fn latest_of<'a>(records: impl Iterator<Item = &'a Record>) -> Latest {
     let mut m: HashMap<(&str, &str), &Record> = HashMap::new();
     for r in records {
         match m.entry((&r.machine, &r.source)) {
             Entry::Occupied(mut e) => {
-                if e.get().captured_at <= r.captured_at {
+                if supersedes(r, e.get()) {
                     e.insert(r);
                 }
             }
@@ -130,7 +135,14 @@ pub struct ManifestView {
     pub latest: Arc<Latest>,
 }
 
+/// 存储总览（`Store::stats`）
 pub struct Stats {
+    /// 源文件数：每个 (machine, source) 算一个
+    pub sources: usize,
+    /// manifest 的记录总条数
+    pub records: usize,
+    /// 各源最新快照的大小之和
+    pub logical_bytes: u64,
     pub packs: u64,
     pub pack_bytes: u64,
     pub chunks: u64,
@@ -156,22 +168,13 @@ struct Cache {
 
 impl Store {
     pub fn open(root: PathBuf) -> Result<Self> {
-        fs::create_dir_all(root.join("raw/packs"))?;
-        let id_path = root.join("machine-id");
-        let machine = match fs::read_to_string(&id_path) {
-            Ok(s) => s.trim().to_string(),
-            Err(_) => {
-                let id = new_machine_id();
-                fs::write(&id_path, &id)?;
-                id
-            }
-        };
+        fs::create_dir_all(root.join(PACKS_DIR))?;
+        let machine = machine_id(&root)?;
         register_machine(&root, &machine)?;
         migrate_legacy_manifest(&root)?;
-        let db = Connection::open(root.join("index.db"))?;
+        let db = connect(&root)?;
         db.execute_batch(
             "PRAGMA journal_mode=WAL;
-             PRAGMA synchronous=NORMAL;
              CREATE TABLE IF NOT EXISTS chunks(
                hash BLOB PRIMARY KEY, pack TEXT NOT NULL,
                frame_off INTEGER NOT NULL, inner_off INTEGER NOT NULL, len INTEGER NOT NULL
@@ -193,7 +196,7 @@ impl Store {
     /// 旧库的 derived 主键是 (kind, tree)，不含 v：口径版本不同的两个进程（还开着的旧版 serve 和新版）
     /// 用 INSERT OR REPLACE 互相覆盖对方的行，谁读都是没缓存、重算、再覆盖，没完没了。
     ///
-    /// 迁移：旧表改名 `derived_legacy`，按新主键建 `derived`，只把还活着的快照（`live_trees`）的行拷过去
+    /// 迁移：旧表改名 `derived_legacy`，按新主键建 `derived`，只把各源最新快照的行拷过去
     /// ——旧主键下每个 (kind, tree) 只有一行，拷的量就是会话数 × kind 数；其余留在旧表里等 `gc_derived` 分批删掉。
     /// 改名是瞬间的，几个 GB 的旧表不在打开时删（DROP 要把整张表的页走一遍，会长时间拿着写锁）。
     ///
@@ -205,7 +208,7 @@ impl Store {
         if derived_key_columns(&self.db)? == 3 {
             return Ok(());
         }
-        let live = self.live_trees()?;
+        let live: HashSet<String> = self.manifest()?.latest.values().map(|r| r.tree.clone()).collect();
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         // 拿到写锁后再看一次：两个新版进程同时打开时，后到的那个看到的已经是迁好的
         if derived_key_columns(&tx)? != 3 {
@@ -232,21 +235,11 @@ impl Store {
         Ok(())
     }
 
-    /// 会话视图和统计用得到的快照：每个 (machine, source) 的最新一份，去掉被新格式取代的（`normalize::live`）
-    fn live_trees(&self) -> Result<HashSet<String>> {
-        Ok(crate::normalize::live(self.manifest()?.latest.values().cloned()).into_iter().map(|r| r.tree).collect())
-    }
-
     /// 同一个存储的另一个句柄：自己一条 SQLite 连接，进程内缓存共用。
     /// WAL 下多条连接可以同时读、读也不挡写，serve 靠它让并发的读请求不用排队拿一把锁。
     /// 读句柄也会写派生缓存（`put_cached`），和 capture 撞上时等对方的事务提交
     pub fn reopen(&self) -> Result<Self> {
-        let db = Connection::open(self.root.join("index.db"))?;
-        // 页缓存默认 2 MiB；读大会话要查几万次 chunk 位置，大一点后续请求能命中（同一时段的会话共用 B-tree 页）
-        db.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA cache_size=-32768;")?;
-        // 同步登记一个大 pack 的事务可能超过默认的 5 秒
-        db.busy_timeout(Duration::from_secs(60))?;
-        Ok(Self { root: self.root.clone(), machine: self.machine.clone(), db, cache: self.cache.clone() })
+        Ok(Self { root: self.root.clone(), machine: self.machine.clone(), db: connect(&self.root)?, cache: self.cache.clone() })
     }
 
     pub fn root(&self) -> &Path {
@@ -277,7 +270,7 @@ impl Store {
     }
 
     pub fn packs_dir(&self) -> PathBuf {
-        self.root.join("raw/packs")
+        self.root.join(PACKS_DIR)
     }
 
     /// 某台机器的 manifest 文件
@@ -290,9 +283,14 @@ impl Store {
         self.manifest_path_of(&self.machine)
     }
 
-    /// 本机描述文件 `raw/machines/<id>.json`
+    /// 某台机器的描述文件 `raw/machines/<id>.json`
+    pub fn machine_path_of(&self, machine: &str) -> PathBuf {
+        machine_file(&self.root, machine)
+    }
+
+    /// 本机的描述文件
     pub fn machine_path(&self) -> PathBuf {
-        self.root.join(MACHINES_DIR).join(format!("{}.json", self.machine))
+        self.machine_path_of(&self.machine)
     }
 
     // ---- manifest ----
@@ -324,12 +322,12 @@ impl Store {
         let path = self.manifest_path();
         let m = self.manifests()?;
         let latest = match m.files.iter().find(|f| f.path == path) {
-            Some(f) => latest_ref(f.records.iter()),
-            // 不在 manifest_files 的清单里（还没有这个文件，或者 id 不合格式）：照旧直接读
+            Some(f) => latest_of(f.records.iter()),
+            // 不在 manifest_files 的清单里（还没有这个文件，或者刚被别的进程建出来）：直接读
             None => {
                 let mut records = Vec::new();
                 read_manifest(&path, &mut records)?;
-                latest_of(records)
+                latest_of(records.iter())
             }
         };
         Ok(latest.into_iter().map(|((_, source), rec)| (source, rec)).collect())
@@ -361,11 +359,7 @@ impl Store {
 
     /// 解析一段 manifest 字节（同步拉下来的，还没落盘），坏行跳过
     pub fn parse_records(bytes: &[u8]) -> Vec<Record> {
-        bytes
-            .split(|&b| b == b'\n')
-            .filter_map(|l| serde_json::from_slice::<Record>(l).ok())
-            .filter(|r| r.v <= MANIFEST_VERSION)
-            .collect()
+        bytes.split(|&b| b == b'\n').filter_map(|l| parse_line("", 0, l, false)).collect()
     }
 
     /// 这条记录的 tree 根 chunk 在不在本地：同步时用来判断它引用的 pack 拉全了没有
@@ -377,7 +371,7 @@ impl Store {
     pub fn install_machine(&self, machine: &str, bytes: &[u8]) -> Result<()> {
         self.check_foreign(machine)?;
         serde_json::from_slice::<MachineInfo>(bytes).context("machine description is not valid JSON")?;
-        write_atomic(&self.root.join(MACHINES_DIR).join(format!("{machine}.json")), bytes)
+        write_atomic(&self.machine_path_of(machine), bytes)
     }
 
     fn check_foreign(&self, machine: &str) -> Result<()> {
@@ -409,7 +403,8 @@ impl Store {
 
     /// 登记一个 pack，一个事务。登记前的 packs 合计正好是 chunks 计数缓存的键时，顺手加上新插入的行数，不用重数
     fn register(&mut self, done: Finished) -> Result<usize> {
-        let tx = self.db.transaction()?;
+        // 先读后写：一开始就拿写锁。DEFERRED 的读事务升级成写时，别的连接在这期间提交过就立刻 BUSY，不走 busy_timeout
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         let before = pack_totals(&tx)?;
         let n = register_pack(&tx, done)?;
         let after = pack_totals(&tx)?;
@@ -479,6 +474,7 @@ impl Store {
     }
 
     pub fn stats(&self) -> Result<Stats> {
+        let m = self.manifest()?;
         // 读事务：packs 合计和 chunks 行数出自同一个快照，缓存的键才对得上
         let tx = self.db.unchecked_transaction()?;
         let (packs, pack_bytes) = pack_totals(&tx)?;
@@ -491,8 +487,16 @@ impl Store {
                 n
             }
         };
-        let index_bytes = fs::metadata(self.root.join("index.db")).map(|m| m.len()).unwrap_or(0);
-        Ok(Stats { packs: packs as u64, pack_bytes: pack_bytes as u64, chunks: chunks as u64, index_bytes })
+        let index_bytes = fs::metadata(self.root.join(INDEX_DB)).map(|m| m.len()).unwrap_or(0);
+        Ok(Stats {
+            sources: m.latest.len(),
+            records: m.records,
+            logical_bytes: m.latest.values().map(|r| r.size).sum(),
+            packs: packs as u64,
+            pack_bytes: pack_bytes as u64,
+            chunks: chunks as u64,
+            index_bytes,
+        })
     }
 
     // ---- 派生数据缓存：按 tree 存，快照不可变所以永不失效；v 变了就当没有 ----
@@ -516,7 +520,8 @@ impl Store {
     }
 
     /// 清掉用不上的派生缓存，返回删了多少。留下的只有：kind 在 `keep` 里、v 是那里给的当前版本、
-    /// 而且 tree 是某个源现在的最新快照（`live_trees`）的行。其余的——旧口径版本、被新快照取代的 tree、
+    /// 而且 tree 在 `live` 给出的集合里的行。`live` 由调用方定：从各源的最新记录里挑出还用得上的快照的 tree
+    /// （哪些源被取代了是 provider 的事，raw 层不知道）。其余的——旧口径版本、被新快照取代的 tree、
     /// 不认识的 kind——都删。迁移留下的 `derived_legacy` 整张删掉。
     ///
     /// 分批做，每批 GC_BATCH 行一个写事务，不长时间挡住 capture 和别的进程写缓存。
@@ -526,7 +531,7 @@ impl Store {
     /// 删掉的只是缓存：别的版本的进程（比如还开着的旧版 serve）下次要用时发现没有，重算再写一行，不会出错；
     /// 两个版本长期同时跑时，对方的行每次 GC 都会被删一遍、各自重算一次。
     /// 释放的页留在文件里给以后的写入复用，不还给文件系统；要缩小文件用 `vacuum`
-    pub fn gc_derived(&self, keep: &[(&str, u32)]) -> Result<DerivedGc> {
+    pub fn gc_derived(&self, keep: &[(&str, u32)], live: impl Fn(&Latest) -> HashSet<String>) -> Result<DerivedGc> {
         let mut out = DerivedGc::default();
         // 迁移留下的旧表：活着的行迁移时已经拷进新表，这里全删
         while table_exists(&self.db, "derived_legacy")? {
@@ -545,7 +550,7 @@ impl Store {
             tx.commit()?;
             out.legacy += n;
         }
-        let mut live: Option<(u64, HashSet<String>)> = None;
+        let mut trees: Option<(u64, HashSet<String>)> = None;
         let mut after = 0i64;
         loop {
             let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
@@ -555,11 +560,11 @@ impl Store {
                 .collect::<rusqlite::Result<_>>()?;
             let Some(&(last, ..)) = rows.last() else { break };
             // 先读行再看 manifest（见上）；manifest 没变就不重算
-            let generation = self.manifest()?.generation;
-            if live.as_ref().is_none_or(|(g, _)| *g != generation) {
-                live = Some((generation, self.live_trees()?));
+            let m = self.manifest()?;
+            if trees.as_ref().is_none_or(|(g, _)| *g != m.generation) {
+                trees = Some((m.generation, live(&m.latest)));
             }
-            let trees = &live.as_ref().unwrap().1;
+            let trees = &trees.as_ref().unwrap().1;
             {
                 let mut del = tx.prepare_cached("DELETE FROM derived WHERE rowid=?1")?;
                 for (rowid, kind, v, tree) in &rows {
@@ -659,7 +664,7 @@ impl Reader<'_> {
 
     /// v3 快照的顶层：块 hash 列表，按顺序（见模块注释）。v≤2 的平铺 tree 没有块，报错
     pub fn blocks(&mut self, rec: &Record) -> Result<Vec<Hash>> {
-        if rec.v <= 2 {
+        if rec.flat_tree() {
             bail!("snapshot {} is a v{} flat tree and has no blocks", rec.tree, rec.v);
         }
         let tree = unhex(&rec.tree).with_context(|| format!("tree of record {:?}", rec.tree))?;
@@ -703,7 +708,7 @@ impl Reader<'_> {
     /// 回调返回 Break 就停：只想看开头几行时不用把所有块读一遍。
     fn walk(&mut self, rec: &Record, mut f: impl FnMut(&mut Self, Hash) -> Result<ControlFlow<()>>) -> Result<()> {
         let tree = unhex(&rec.tree).with_context(|| format!("tree of record {:?}", rec.tree))?;
-        if rec.v <= 2 {
+        if rec.flat_tree() {
             for h in self.hashes(&tree)? {
                 if f(self, h)?.is_break() {
                     break;
@@ -1008,6 +1013,16 @@ pub fn tree_of(bytes: &[u8]) -> Tree<'_> {
     Tree { lines, blocks, root: (hash(&rb), rb) }
 }
 
+/// index.db 的一条连接。各句柄同一套设置：主句柄（capture、同步写）和读句柄遇到对方的写事务都是等，而不是各等各的时长
+fn connect(root: &Path) -> Result<Connection> {
+    let db = Connection::open(root.join(INDEX_DB))?;
+    // 页缓存默认 2 MiB；读大会话要查几万次 chunk 位置，大一点后续请求能命中（同一时段的会话共用 B-tree 页）
+    db.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA cache_size=-32768;")?;
+    // 同步登记一个大 pack 的事务可能超过默认的 5 秒
+    db.busy_timeout(Duration::from_secs(60))?;
+    Ok(db)
+}
+
 /// 派生缓存表。主键带 v（见 `Store::migrate_derived`）；json 常有几十 KB，所以是普通的 rowid 表
 const DERIVED_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS derived(
    kind TEXT NOT NULL, tree TEXT NOT NULL, v INTEGER NOT NULL, json TEXT NOT NULL,
@@ -1276,7 +1291,7 @@ impl Manifests {
         }
         self.generation += 1;
         if rebuild {
-            self.latest = Arc::new(latest_ref(self.files.iter().flat_map(|f| &f.records)));
+            self.latest = Arc::new(latest_of(self.files.iter().flat_map(|f| &f.records)));
             self.by_tree.clear();
             for (i, f) in self.files.iter().enumerate() {
                 for (j, r) in f.records.iter().enumerate() {
@@ -1289,7 +1304,7 @@ impl Manifests {
             let latest = Arc::make_mut(&mut self.latest);
             for (j, r) in self.files[last].records.iter().enumerate().skip(from) {
                 let k = (r.machine.clone(), r.source.clone());
-                if latest.get(&k).is_none_or(|p| p.captured_at <= r.captured_at) {
+                if latest.get(&k).is_none_or(|p| supersedes(r, p)) {
                     latest.insert(k, r.clone());
                 }
                 if let Ok(h) = unhex(&r.tree) {
@@ -1391,19 +1406,44 @@ pub fn is_pack_name(s: &str) -> bool {
 
 const MACHINES_DIR: &str = "raw/machines";
 
-pub fn hostname() -> String {
+fn machine_file(root: &Path, id: &str) -> PathBuf {
+    root.join(MACHINES_DIR).join(format!("{id}.json"))
+}
+
+/// 本机的 machine-id：第一次打开存储时随机生成，之后只读。
+/// 只在文件不存在（或上次没写完、是空的）时生成：读不了就报错，不能悄悄换一个 id——那样这台机器的历史会被当成两台机器。
+/// 内容不像 id 也报错：manifest 按 id 命名，不合格式的那份写得进、读不出
+fn machine_id(root: &Path) -> Result<String> {
+    let path = root.join(MACHINE_ID);
+    match fs::read_to_string(&path) {
+        Ok(s) if !s.trim().is_empty() => {
+            let id = s.trim();
+            if !is_machine_id(id) {
+                bail!("{} holds {id:?}, which is not a valid machine id (letters, digits, '-' and '_', at most 64)", path.display());
+            }
+            return Ok(id.to_string());
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e).with_context(|| format!("read {}", path.display())),
+    }
+    let id = new_machine_id();
+    write_atomic(&path, id.as_bytes())?;
+    Ok(id)
+}
+
+fn hostname() -> String {
     gethostname::gethostname().to_string_lossy().into_owned()
 }
 
-/// 写本机的描述。和已有的一样就不动（每次打开存储都会调到，不该每次都改文件）；
-/// 主机名改了就覆盖，id 不变，旧快照仍归这台机器
 fn read_machine(path: &Path) -> Result<MachineInfo> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
 }
 
+/// 写本机的描述。和已有的一样就不动（每次打开存储都会调到，不该每次都改文件）；
+/// 主机名改了就覆盖，id 不变，旧快照仍归这台机器
 fn register_machine(root: &Path, id: &str) -> Result<()> {
-    let dir = root.join(MACHINES_DIR);
-    let path = dir.join(format!("{id}.json"));
+    let path = machine_file(root, id);
     let (hostname, os) = (hostname(), std::env::consts::OS.to_string());
     if let Ok(old) = read_machine(&path)
         && old.hostname == hostname
@@ -1444,6 +1484,22 @@ mod tests {
         drop(store);
         let again = Store::open(t.0.clone()).unwrap();
         assert_eq!(again.machines().unwrap()[again.machine()], *me);
+    }
+
+    // machine-id 只在没有（或是空的）时生成；不像 id 的内容报错，不悄悄换一个
+    #[test]
+    fn machine_id_generated_only_when_missing() {
+        let t = TempDir::new("store-machine-id");
+        let id = Store::open(t.0.clone()).unwrap().machine().to_string();
+        assert!(is_machine_id(&id));
+        assert_eq!(Store::open(t.0.clone()).unwrap().machine(), id, "再打开还是同一个");
+        fs::write(t.0.join(MACHINE_ID), format!("  {id}\n")).unwrap();
+        assert_eq!(Store::open(t.0.clone()).unwrap().machine(), id, "首尾空白不算");
+        fs::write(t.0.join(MACHINE_ID), "").unwrap();
+        let fresh = Store::open(t.0.clone()).unwrap().machine().to_string();
+        assert!(is_machine_id(&fresh), "上次没写完的空文件：重新生成");
+        fs::write(t.0.join(MACHINE_ID), "my.pc").unwrap();
+        assert!(Store::open(t.0.clone()).is_err());
     }
 
     /// 超过一个 frame（4 MiB），每行都不同
@@ -1647,7 +1703,7 @@ mod tests {
         let mut recs = store.records().unwrap();
         assert_eq!(recs.len(), 2);
         recs.reverse();
-        assert_eq!(latest_of(recs).values().next().unwrap().lines, 2);
+        assert_eq!(latest_of(recs.iter()).values().next().unwrap().lines, 2);
     }
 
     #[test]
@@ -1855,7 +1911,7 @@ mod tests {
         let want = records_fresh(store);
         let got = store.records().unwrap();
         assert_eq!(serde_json::to_string(&got).unwrap(), serde_json::to_string(&want).unwrap());
-        let latest = latest_of(want.clone());
+        let latest = latest_of(want.iter());
         assert_eq!(format!("{:?}", store.latest().unwrap()), format!("{latest:?}"));
         assert_eq!(store.manifest().unwrap().records, want.len());
         for r in &want {
@@ -2085,7 +2141,7 @@ mod tests {
                 store.put_cached("head", 2, &format!("gone{i}"), &i).unwrap();
             }
 
-            let gc = store.gc_derived(&[("stats", 15), ("head", 2)]).unwrap();
+            let gc = store.gc_derived(&[("stats", 15), ("head", 2)], |l| l.values().map(|r| r.tree.clone()).collect()).unwrap();
             assert_eq!(gc.legacy, 4);
             assert!(!table_exists(&store.db, "derived_legacy").unwrap());
             assert_eq!(derived_rows(&store.db, "derived"), [("head".into(), live.clone(), 2), ("stats".into(), live.clone(), 15)]);
@@ -2100,7 +2156,7 @@ mod tests {
             // 再打开不再迁移，行都在；再 GC 一次幂等（删掉旧版本刚写回的那行）
             let store = Store::open(t.0.clone()).unwrap();
             assert_eq!(derived_rows(&store.db, "derived").len(), 3);
-            let gc = store.gc_derived(&[("stats", 15), ("head", 2)]).unwrap();
+            let gc = store.gc_derived(&[("stats", 15), ("head", 2)], |l| l.values().map(|r| r.tree.clone()).collect()).unwrap();
             assert_eq!((gc.legacy, gc.deleted, gc.kept), (0, 1, 2));
             store.vacuum().unwrap();
             assert_eq!(store.db_space().unwrap().1, 0);
