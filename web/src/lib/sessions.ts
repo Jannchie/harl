@@ -2,6 +2,7 @@
 // 所以用的地方发现列表里没有当前 id 时会强制再拉一次（见 SessionView）。
 import { computed, shallowRef } from 'vue'
 import { api, type SessionInfo, type Status } from '../api'
+import { describe } from './errors'
 
 /** 一份远端数据的状态。重新加载、加载失败时 prev 留着上一次成功的数据，界面不必清空 */
 export type Resource<T> =
@@ -30,10 +31,6 @@ export const loading = computed(() => sessionsRes.value.kind === 'loading' || st
 /** machine id → 主机名；还没加载到 status、或是没登记过的机器，就用 id 本身 */
 export function machineName(id: string): string {
   return status.value?.machines?.[id] ?? id
-}
-
-export function describe(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
 }
 
 function settle<T>(res: PromiseSettledResult<T>, prev: T | undefined): Resource<T> {

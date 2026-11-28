@@ -1,8 +1,6 @@
 // 与 `harl serve` 的 JSON API 契约。类型对应 crates/harl-core/src/event.rs 里 Event 的 serde 形状：
 // snake_case；Option 为 None 的字段不出现；inferred / links 为空不出现；ext 总是存在。
 
-import { t } from './i18n'
-
 export type Provider = 'claude-code' | 'pfh' | 'dsh' | 'codex' | (string & {})
 
 export interface Status {
@@ -407,7 +405,7 @@ export interface SlowTurn {
   session_id: string
   provider: Provider
   title: string | null
-  /** turn id；会话页的锚点是 `turn-t:<id>` */
+  /** turn id；会话页的锚点见 lib/group.ts 的 turnAnchor */
   turn: string
   ts: string
   wall_ms: number
@@ -431,6 +429,7 @@ export interface VersionInfo {
   phase?: 'idle' | 'installing' | 'installed'
 }
 
+/** status 0 是没拿到响应（断网、后端没起）：message 是浏览器给的原因，给人看的文案由 lib/errors.ts 的 describe 套 */
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -459,19 +458,37 @@ export function elidedIn(text: string): Elided[] {
   return [...out.values()]
 }
 
-async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+/** 所有请求都走这里：取消原样抛出，没拿到响应是 ApiError(0)，非 2xx 是带状态和响应体开头的 ApiError */
+async function request(url: string, init: RequestInit = {}): Promise<Response> {
   let res: Response
   try {
-    res = await fetch(url, { headers: { accept: 'application/json' }, signal })
+    res = await fetch(url, init)
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
-    throw new ApiError(0, url, t('common.api.network', { message: (e as Error).message }))
+    throw new ApiError(0, url, (e as Error).message)
   }
   if (!res.ok) {
     const body = (await res.text().catch(() => '')).slice(0, 300)
     throw new ApiError(res.status, url, `${res.status} ${res.statusText}${body ? ` — ${body}` : ''}`)
   }
-  return (await res.json()) as T
+  return res
+}
+
+const JSON_HEADERS = { accept: 'application/json' }
+
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  return (await (await request(url, { headers: JSON_HEADERS, signal })).json()) as T
+}
+
+/** summary 的请求参数。tz 是本地时区相对 UTC 的分钟数（东为正），后端按它切本地日期 */
+export interface SummaryParams {
+  tz: number
+  /** 本地日期 YYYY-MM-DD，两端都含 */
+  from?: string | null
+  to?: string | null
+  /** 滚动窗口的起点（ISO 时刻，含）；和 from 同时给时后端取更晚的那个 */
+  since?: string | null
+  filter?: SummaryFilter
 }
 
 export const api = {
@@ -484,29 +501,10 @@ export const api = {
   events: (id: string, signal?: AbortSignal) =>
     getJson<Event[]>(`/api/sessions/${encodeURIComponent(id)}/events?slim=1`, signal),
   /** slim 事件里一处占位的原文（不含 data URL 的前缀） */
-  blob: async (id: string, seq: number, ord: number, signal?: AbortSignal): Promise<string> => {
-    const url = `/api/sessions/${encodeURIComponent(id)}/blobs/${seq}/${ord}`
-    let res: Response
-    try {
-      res = await fetch(url, { signal })
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') throw e
-      throw new ApiError(0, url, t('common.api.network', { message: (e as Error).message }))
-    }
-    if (!res.ok) throw new ApiError(res.status, url, `${res.status} ${res.statusText}`)
-    return res.text()
-  },
-  /** tz 是本地时区相对 UTC 的分钟数（东为正），后端按它切本地日期；from / to 是本地日期 YYYY-MM-DD，两端都含 */
-  summary: (
-    tzOffsetMin: number,
-    from?: string | null,
-    to?: string | null,
-    filter?: SummaryFilter,
-    signal?: AbortSignal,
-    /** 滚动窗口的起点（ISO 时刻，含）；和 from 同时给时后端取更晚的那个 */
-    since?: string | null,
-  ) => {
-    const q = new URLSearchParams({ tz: String(tzOffsetMin) })
+  blob: async (id: string, seq: number, ord: number, signal?: AbortSignal): Promise<string> =>
+    (await request(`/api/sessions/${encodeURIComponent(id)}/blobs/${seq}/${ord}`, { signal })).text(),
+  summary: ({ tz, from, to, since, filter }: SummaryParams, signal?: AbortSignal) => {
+    const q = new URLSearchParams({ tz: String(tz) })
     if (since) q.set('since', since)
     if (from) q.set('from', from)
     if (to) q.set('to', to)
@@ -519,11 +517,8 @@ export const api = {
   /** force：不用后端缓存，马上去 GitHub 查一次 */
   version: (force = false, signal?: AbortSignal) => getJson<VersionInfo>(`/api/version${force ? '?force=true' : ''}`, signal),
   /** 下载并换上最新版本；成功后后端随即重启，调用方轮询 version 等它回来 */
-  update: async (): Promise<{ version: string }> => {
-    const res = await fetch('/api/update', { method: 'POST', headers: { accept: 'application/json' } })
-    if (!res.ok) throw new ApiError(res.status, '/api/update', (await res.text().catch(() => '')) || `${res.status}`)
-    return res.json()
-  },
+  update: async (): Promise<{ version: string }> =>
+    (await request('/api/update', { method: 'POST', headers: JSON_HEADERS })).json(),
   /** 原始 JSONL 的 URL（text/plain），直接开新标签用 */
   rawUrl: (id: string) => `/api/sessions/${encodeURIComponent(id)}/raw`,
 }

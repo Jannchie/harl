@@ -1,6 +1,6 @@
 // 仪表盘上「点一项就筛会话」的那几种筛选：工具、skill、命令（程序）。都在前端按 SessionRow 的同名表过滤，几个同时选是 AND。
 // 状态放在 URL query 里（?tool=&skill=&cmd=），刷新不丢；日期（?day=）走的是范围，不在这里
-import type { SessionRow } from '../../api'
+import type { SessionRow } from '../api'
 
 export type PickKind = 'tool' | 'skill' | 'program'
 

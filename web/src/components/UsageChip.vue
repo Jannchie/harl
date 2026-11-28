@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Usage } from '../api'
-import { fmtCompact, fmtInt } from '../lib/format'
+import { fmtBig, fmtInt } from '../lib/format'
 
 const props = defineProps<{
   usage: Usage
@@ -34,7 +34,7 @@ const title = computed(() => {
   <span v-if="parts.length" class="inline-flex items-center gap-2.5 whitespace-nowrap" :title="title">
     <span v-for="p in parts" :key="p.id" class="inline-flex items-center gap-0.5">
       <i class="h-3 w-3 opacity-70" :class="p.label" />
-      <span class="num">{{ fmtCompact(p.v) }}</span>
+      <span class="num">{{ fmtBig(p.v) }}</span>
     </span>
   </span>
 </template>

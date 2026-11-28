@@ -66,7 +66,8 @@ const RUST = [
 const WEB_DIR = 'web/src'
 const WEB_FORBID = {
   locales: ['lib', 'components', 'views', 'app', 'api', 'i18n'],
-  api: ['lib', 'components', 'views', 'app'],
+  // api.ts 是契约和 fetch，不带界面文案：worker 里也要载入它
+  api: ['lib', 'components', 'views', 'app', 'i18n'],
   i18n: ['lib', 'components', 'views', 'app', 'api'],
   lib: ['components', 'views', 'app'],
   components: ['views', 'app'],
@@ -143,6 +144,10 @@ function webLayer(file) {
 for (const file of walk(path.join(root, WEB_DIR), ['.ts', '.vue'])) {
   checked++
   const layer = webLayer(file)
+  // 数据推导放 lib/，components/ 下只有组件
+  if (layer === 'components' && file.endsWith('.ts')) {
+    problems.push(`${rel(file)}: components/ 下只放 .vue，纯 TS 模块放 lib/`)
+  }
   const text = readFileSync(file, 'utf8')
   const specs = [
     ...text.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g),

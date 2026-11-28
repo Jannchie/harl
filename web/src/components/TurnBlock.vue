@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import type { Item, Turn } from '../lib/group'
-import { clusterItems } from '../lib/group'
+import { clusterItems, turnAnchorOf } from '../lib/group'
 import { fmtDuration, tn } from '../lib/format'
 import ItemView from './ItemView.vue'
 import StepsCluster from './StepsCluster.vue'
@@ -45,7 +45,7 @@ async function toggleSteps(key: string) {
 </script>
 
 <template>
-  <section :id="`turn-${turn.key}`" class="scroll-mt-[var(--pin-top,0px)]">
+  <section :id="turnAnchorOf(turn.key)" class="scroll-mt-[var(--pin-top,0px)]">
     <!-- 轮次的分隔线：这一轮的时间、耗时、用量，点一下折起整轮；最右边跳到上下文视图 -->
     <div class="group/turn flex items-center gap-1">
       <button

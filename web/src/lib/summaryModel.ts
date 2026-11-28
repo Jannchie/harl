@@ -2,7 +2,7 @@
 // 颜色跟着实体走，不跟着排名走：模型顺序在这里定一次，所有图表复用。
 import type { Summary, Tokens, ToolCategory } from '../api'
 import { t } from '../i18n'
-import { tn } from './format'
+import { pad, tn } from './format'
 import type { ChartTheme } from './chartTheme'
 import type { PricedModelAgg } from './pricing'
 import { providerTone } from './providers'
@@ -200,8 +200,7 @@ export function sameRange(a: DateRange, b: DateRange): boolean {
 
 /** 本地日期串 YYYY-MM-DD */
 export function localDate(d: Date): string {
-  const p = (n: number) => (n < 10 ? `0${n}` : String(n))
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
 /** 选中范围的首尾两天：单边时另一边用数据边界补，再没有就用有数据的首尾天 */

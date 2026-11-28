@@ -8,6 +8,7 @@ import { useChartTheme } from '../../lib/chartTheme'
 import { toolSource, type CtxNode } from '../../lib/context'
 import { catColor, catLabel } from '../../lib/ctxView'
 import { fmtBig, fmtBytes, fmtInt } from '../../lib/format'
+import { turnAnchor } from '../../lib/group'
 import JsonBlock from '../JsonBlock.vue'
 import MarkdownText from '../MarkdownText.vue'
 
@@ -42,7 +43,7 @@ const lines = computed(() => {
 })
 const source = computed(() => (props.node.cat === 'tools' ? toolSource(props.node) : null))
 const isResult = computed(() => props.node.ev.kind === 'tool_result')
-const turnHash = computed(() => (props.node.ev.turn ? `#turn-t:${props.node.ev.turn.id}` : undefined))
+const turnHash = computed(() => (props.node.ev.turn ? `#${turnAnchor(props.node.ev.turn.id)}` : undefined))
 
 // ---- 查找 ----
 /** 最多标这么多处，再多的只计数不高亮 */

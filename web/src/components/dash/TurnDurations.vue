@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import type { PricedSummary } from '../../lib/pricing'
 import { fmtDateTime, fmtList, fmtMoney, fmtMs, fmtPct, tn, truncate } from '../../lib/format'
+import { turnAnchor } from '../../lib/group'
 import { providerDot, providerName } from '../../lib/providers'
 import DashCard from './DashCard.vue'
 
@@ -74,7 +75,7 @@ const stats = computed(() => [
           <tr v-for="row in d.slowest" :key="`${row.session_id}:${row.turn}`" class="surface-hover">
             <td class="rounded-l-lg py-1 pl-1 pr-3">
               <RouterLink
-                :to="{ name: 'session', params: { id: row.session_id }, hash: `#turn-t:${row.turn}` }"
+                :to="{ name: 'session', params: { id: row.session_id }, hash: `#${turnAnchor(row.turn)}` }"
                 class="min-w-0 flex items-center gap-2 kbd-ring"
                 :title="`${providerName(row.provider)} · ${fmtDateTime(row.ts)}\n${row.title ?? t('cards.common.untitled')}`"
               >

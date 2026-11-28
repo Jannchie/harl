@@ -66,14 +66,6 @@ export function tn(key: string, count: number, extra: Record<string, unknown> = 
   return t(key, { n: fmtInt(count), ...extra }, count)
 }
 
-/** 1234 → 1.2k，1234567 → 1.23M（token 数用） */
-export function fmtCompact(n: number | undefined | null): string {
-  if (n == null || !Number.isFinite(n)) return '–'
-  if (n < 1000) return String(n)
-  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`
-  return `${(n / 1_000_000).toFixed(2)}M`
-}
-
 /** 大数压缩：27.2k / 384.9M / 5.0B。小于 1 万照原样加千分位 */
 export function fmtBig(n: number | undefined | null): string {
   if (n == null || !Number.isFinite(n)) return '–'
@@ -167,19 +159,11 @@ export function fmtRelative(iso: string | undefined | null, now = Date.now()): s
   return rtf.format(Math.round(s / 86400), 'day')
 }
 
-/** 两个 RFC3339 之间的时长，`1.2s` / `3m 05s` */
+/** 两个 RFC3339 之间的时长，写法同 `fmtMs`；缺一头或倒着的是 null */
 export function fmtDuration(from: string | undefined, to: string | undefined): string | null {
   if (!from || !to) return null
   const ms = new Date(to).getTime() - new Date(from).getTime()
-  if (!Number.isFinite(ms) || ms < 0) return null
-  if (ms < 1000) return `${ms}ms`
-  const s = ms / 1000
-  if (s < 60) return `${s.toFixed(1)}s`
-  const m = Math.floor(s / 60)
-  const rs = Math.round(s - m * 60)
-  if (m < 60) return `${m}m ${pad(rs)}s`
-  const h = Math.floor(m / 60)
-  return `${h}h ${pad(m - h * 60)}m`
+  return Number.isFinite(ms) && ms >= 0 ? fmtMs(ms) : null
 }
 
 /** 路径缩短：保留首段和末两段，中间用 … */

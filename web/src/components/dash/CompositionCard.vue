@@ -8,7 +8,7 @@ import { useChartTheme } from '../../lib/chartTheme'
 import { fmtBig, fmtInt, fmtPct } from '../../lib/format'
 import DashCard from './DashCard.vue'
 import Donut from './Donut.vue'
-import { mixAria, mixSegs, mixTotal } from './mix'
+import { mixAria, mixSegs, mixTotal } from '../../lib/mix'
 
 const props = defineProps<{ mix: Mix }>()
 const theme = useChartTheme()

@@ -57,7 +57,7 @@ export type Block = { type: 'turn'; turn: Turn } | { type: 'loose'; items: Item[
 export interface Grouped {
   blocks: Block[]
   /** call_id → tool_call / tool_result，跨 step 找 */
-  calls: Map<string, { call?: Event; result?: Event }>
+  calls: CallPairs
   /** 被过滤掉没进树的事件数（request_header / meta……） */
   hidden: number
 }
@@ -83,15 +83,24 @@ function addUsage(a: Usage | null, b: Usage | null | undefined): Usage | null {
   return out
 }
 
-export function groupEvents(events: Event[]): Grouped {
-  const blocks: Block[] = []
-  const turns = new Map<string, Turn>()
-  const calls = new Map<string, { call?: Event; result?: Event }>()
-  let hidden = 0
-  /** 提问那条 user 消息已经被吸收进 userText 的 turn */
-  const prompted = new Set<Turn>()
+/** turn 在分组结果里的 key */
+const turnKey = (turnId: string) => `t:${turnId}`
 
-  // 先把配对做完，这样 tool_result 到来时能找到 call
+/** 一个 turn 在会话页的锚点（元素 id，链接的 hash 前面加 #），参数是 `Turn.key` */
+export function turnAnchorOf(key: string): string {
+  return `turn-${key}`
+}
+
+/** 同上，从 turn id 来：别处（仪表盘、上下文视图）要链到某个 turn 都用它，别自己拼 */
+export function turnAnchor(turnId: string): string {
+  return turnAnchorOf(turnKey(turnId))
+}
+
+/** call_id → 调用 / 结果，各取先到的那条 */
+export type CallPairs = Map<string, { call?: Event; result?: Event }>
+
+export function pairCalls(events: Event[]): CallPairs {
+  const calls: CallPairs = new Map()
   for (const ev of events) {
     if (!ev.tool) continue
     const slot = calls.get(ev.tool.call_id) ?? {}
@@ -99,6 +108,17 @@ export function groupEvents(events: Event[]): Grouped {
     else if (ev.kind === 'tool_result' && !slot.result) slot.result = ev
     calls.set(ev.tool.call_id, slot)
   }
+  return calls
+}
+
+export function groupEvents(events: Event[]): Grouped {
+  const blocks: Block[] = []
+  const turns = new Map<string, Turn>()
+  // 先把配对做完，这样 tool_result 到来时能找到 call
+  const calls = pairCalls(events)
+  let hidden = 0
+  /** 提问那条 user 消息已经被吸收进 userText 的 turn */
+  const prompted = new Set<Turn>()
 
   const touch = (t: { firstTs?: string; lastTs?: string }, ts?: string) => {
     if (!ts) return
@@ -123,7 +143,7 @@ export function groupEvents(events: Event[]): Grouped {
     let turn = turns.get(turnId)
     if (!turn) {
       turn = {
-        key: `t:${turnId}`,
+        key: turnKey(turnId),
         id: turnId,
         n: ev.turn?.n ?? null,
         children: [],

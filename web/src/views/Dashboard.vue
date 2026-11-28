@@ -8,7 +8,8 @@ import { fmtDateTime, tn } from '../lib/format'
 import { type DateRange, dayCount, isDateStr, isEmpty, isPreset, isRangeEmpty, localDate, presetLabel, presetRange, sameRange, spanOf } from '../lib/summaryModel'
 import { providerDot, providerName } from '../lib/providers'
 import { projectOf } from '../lib/project'
-import { describe, loadSessions } from '../lib/sessions'
+import { describe } from '../lib/errors'
+import { loadSessions } from '../lib/sessions'
 import MultiSelect from '../components/MultiSelect.vue'
 import RangePicker from '../components/dash/RangePicker.vue'
 import KpiRow from '../components/dash/KpiRow.vue'
@@ -29,7 +30,7 @@ import SessionList from '../components/dash/SessionList.vue'
 import CompositionCard from '../components/dash/CompositionCard.vue'
 import SkillLoads from '../components/dash/SkillLoads.vue'
 import ProgramRank from '../components/dash/ProgramRank.vue'
-import { PICK_QUERY, type PickKind, type Picks } from '../components/dash/picks'
+import { PICK_QUERY, type PickKind, type Picks } from '../lib/picks'
 import Segmented from '../components/Segmented.vue'
 import DashCard from '../components/dash/DashCard.vue'
 import AtomSpinner from '../components/AtomSpinner.vue'
@@ -213,8 +214,8 @@ async function load(force = false) {
     if (!picked && !force && baseSummary.value?.key === key) summary.value = baseSummary.value.s
     // 滚动窗口同时带 from 和精确起点 since，后端取两者中更晚的
     const [raw, rawBase] = await Promise.all([
-      api.summary(tz, r.from, r.to, filter.value, signal, r.since),
-      needBase ? api.summary(tz, b.from, b.to, filter.value, signal, b.since) : Promise.resolve(null),
+      api.summary({ tz, from: r.from, to: r.to, since: r.since, filter: filter.value }, signal),
+      needBase ? api.summary({ tz, from: b.from, to: b.to, since: b.since, filter: filter.value }, signal) : Promise.resolve(null),
     ])
     if (signal.aborted) return
     // 先用手里的目录（首次是内置快照）出图，不等 4 MB 的 models.dev；拉到了再重算一次

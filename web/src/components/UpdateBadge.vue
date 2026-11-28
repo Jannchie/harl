@@ -5,7 +5,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type VersionInfo } from '../api'
-import { describe } from '../lib/sessions'
+import { describe } from '../lib/errors'
 import AtomSpinner from './AtomSpinner.vue'
 
 /** 后端自己缓存 6 小时，这里只是让开着不关的页面也能看到 */

@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { elidedIn } from '../api'
 import { fmtBytes, fmtInt, prettyJson } from '../lib/format'
 import { restoreElided, SNAPSHOT_ID } from '../lib/elided'
-import { describe } from '../lib/sessions'
+import { describe } from '../lib/errors'
 
 const props = withDefaults(
   defineProps<{

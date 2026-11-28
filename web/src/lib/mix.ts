@@ -1,9 +1,9 @@
 // 上下文组成（Mix）→ 图上的段：类别顺序、配色、名字都跟上下文视图（lib/ctxView.ts）走，两边颜色对得上
-import type { Mix } from '../../api'
-import type { ChartTheme } from '../../lib/chartTheme'
-import { ALL_CATS, type Cat } from '../../lib/context'
-import { catColor, catLabel } from '../../lib/ctxView'
-import { fmtBig, fmtInt, fmtPct } from '../../lib/format'
+import type { Mix } from '../api'
+import type { ChartTheme } from './chartTheme'
+import { ALL_CATS, type Cat } from './context'
+import { catColor, catLabel } from './ctxView'
+import { fmtBig, fmtInt, fmtPct } from './format'
 
 export interface MixSeg {
   key: Cat

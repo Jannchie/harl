@@ -10,7 +10,7 @@ import { fmtAgo, fmtBig, fmtInt } from '../../lib/format'
 import { useSort, useTopN } from '../../lib/sort'
 import DashCard from './DashCard.vue'
 import SortTh from './SortTh.vue'
-import { withSelected } from './picks'
+import { withSelected } from '../../lib/picks'
 
 const props = defineProps<{
   skills: Record<string, UseAgg>

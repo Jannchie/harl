@@ -1,9 +1,9 @@
 // 会话列表（卡片 / 表格）共用的一行：会话本身 + 前端算出来的项目、计费 tokens、进行中、会话家族合计
-import type { SessionInfo } from '../../api'
-import { isRunning, RUNNING_MS, sessionTitle } from '../../lib/agents'
-import type { PricedSessionRow } from '../../lib/pricing'
-import { projectOf, type Project } from '../../lib/project'
-import { totalTokens } from '../../lib/summaryModel'
+import type { SessionInfo } from '../api'
+import { isRunning, RUNNING_MS, sessionTitle } from './agents'
+import type { PricedSessionRow } from './pricing'
+import { projectOf, type Project } from './project'
+import { totalTokens } from './summaryModel'
 
 export interface Family {
   /** 家族在当前范围里的会话数（含自己） */

@@ -6,10 +6,11 @@ import { api, type Event } from '../api'
 import { sessionTitle } from '../lib/agents'
 import { usePageTitle } from '../lib/title'
 import { SNAPSHOT_ID } from '../lib/elided'
-import { groupEvents, type Grouped } from '../lib/group'
+import { groupEvents, turnAnchorOf, type Grouped } from '../lib/group'
 import { fmtBytes, fmtDuration, tn, truncate } from '../lib/format'
 import { projectOf } from '../lib/project'
-import { bySession, describe, loadSessions, machineName, sessions, sessionsState } from '../lib/sessions'
+import { describe } from '../lib/errors'
+import { bySession, loadSessions, machineName, sessions, sessionsState } from '../lib/sessions'
 import EventRow from '../components/EventRow.vue'
 import ItemView from '../components/ItemView.vue'
 import ProviderTag from '../components/ProviderTag.vue'
@@ -184,7 +185,7 @@ async function revealHash(hash: string) {
   const id = decodeURIComponent(hash.slice(1))
   if (!document.getElementById(id) && filled.value < fillTotal.value) {
     const blocks = grouped.value.blocks
-    const at = view.value === 'chat' && id.startsWith('turn-') ? blocks.findIndex((b) => b.type === 'turn' && `turn-${b.turn.key}` === id) : -1
+    const at = view.value === 'chat' && id.startsWith('turn-') ? blocks.findIndex((b) => b.type === 'turn' && turnAnchorOf(b.turn.key) === id) : -1
     filled.value = at >= 0 ? Math.max(filled.value, at + 1) : fillTotal.value
     await nextTick()
   }
@@ -361,7 +362,7 @@ const metaOpen = ref(false)
           <a
             v-for="o in outline"
             :key="o.key"
-            :href="`#turn-${o.key}`"
+            :href="`#${turnAnchorOf(o.key)}`"
             class="flex gap-2 rounded-md px-2 py-1 ink-soft surface-hover hover:ink-strong kbd-ring"
             :title="o.text"
           >

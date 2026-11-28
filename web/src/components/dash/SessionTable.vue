@@ -7,7 +7,7 @@ import { useRouter } from 'vue-router'
 import { fmtAgo, fmtBig, fmtInt, fmtMoneyExact, fmtMs, tn } from '../../lib/format'
 import { providerDot, providerName } from '../../lib/providers'
 import { useSort, useTopN } from '../../lib/sort'
-import type { ListRow } from './listRow'
+import type { ListRow } from '../../lib/sessionRows'
 import SortTh from './SortTh.vue'
 
 const props = defineProps<{ rows: ListRow[] }>()

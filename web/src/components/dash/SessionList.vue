@@ -12,8 +12,8 @@ import Segmented from '../Segmented.vue'
 import DashCard from './DashCard.vue'
 import SessionCards from './SessionCards.vue'
 import SessionTable from './SessionTable.vue'
-import { buildRows, matchQuery, type ListRow } from './listRow'
-import { anyPick, matchPicks, type Picks } from './picks'
+import { buildRows, matchQuery, type ListRow } from '../../lib/sessionRows'
+import { anyPick, matchPicks, type Picks } from '../../lib/picks'
 
 const props = defineProps<{
   sessions: PricedSessionRow[]

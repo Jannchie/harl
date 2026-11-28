@@ -7,8 +7,8 @@ import { RouterLink } from 'vue-router'
 import { useChartTheme } from '../../lib/chartTheme'
 import { fmtAgo, fmtBig, fmtInt, fmtMoneyExact } from '../../lib/format'
 import { providerDot, providerName } from '../../lib/providers'
-import { mixAria, mixSegs, mixTotal } from './mix'
-import type { ListRow } from './listRow'
+import { mixAria, mixSegs, mixTotal } from '../../lib/mix'
+import type { ListRow } from '../../lib/sessionRows'
 
 const props = defineProps<{ rows: ListRow[] }>()
 const theme = useChartTheme()

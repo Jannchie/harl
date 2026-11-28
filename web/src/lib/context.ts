@@ -11,17 +11,19 @@
 
 import { toolFailed, type Event, type Tokens, type Usage } from '../api'
 import { prettyJson, truncate } from './format'
-import { outputText, safeJson } from './group'
+import { outputText, pairCalls, safeJson, type CallPairs } from './group'
 import { promptTokens } from './summaryModel'
 
 /** 七类和 dsh-context 一致；other 是 provider 报的 prompt 里日志没记到的部分 */
-export type Cat = 'system' | 'tools' | 'user' | 'inject' | 'skill' | 'assistant' | 'tool' | 'other'
-const CATS: Cat[] = ['system', 'tools', 'user', 'inject', 'skill', 'assistant', 'tool']
-export const ALL_CATS: Cat[] = [...CATS, 'other']
+export const ALL_CATS = ['system', 'tools', 'user', 'inject', 'skill', 'assistant', 'tool', 'other'] as const
+export type Cat = (typeof ALL_CATS)[number]
+/** 日志里记得到的七类（不含 other） */
+const CATS = ALL_CATS.filter((c) => c !== 'other')
 
+/** 和后端的 `Mix`（api.ts）是同一组键 */
 export type Parts = Record<Cat, number>
 export function zeroParts(): Parts {
-  return { system: 0, tools: 0, user: 0, inject: 0, skill: 0, assistant: 0, tool: 0, other: 0 }
+  return Object.fromEntries(ALL_CATS.map((c) => [c, 0])) as Parts
 }
 export function sumParts(p: Parts): number {
   let s = 0
@@ -353,7 +355,7 @@ export interface CtxFold {
   answers: number
   byTool: Record<string, ToolTime>
   /** call_id → 调用 / 结果 */
-  calls: Map<string, { call?: Event; result?: Event }>
+  calls: CallPairs
   /** 至少一个工具在跑的时长（各请求窗口里工具段的并集，不含等人） */
   toolBusyMs: number
   /** 有 dsh 的流式块时间（能拆思考 / 回答 / 工具参数） */
@@ -452,7 +454,7 @@ export function foldContext(events: Event[]): CtxFold {
   const turns: Turn[] = []
   const evs: CtxEvent[] = []
   const byTool: Record<string, ToolTime> = {}
-  const calls = new Map<string, { call?: Event; result?: Event }>()
+  const calls = pairCalls(events)
   const stepOfCall = new Map<string, StepRec>()
   /** step_completed 的时间（按 step 序号） */
   const stepDoneTs: (string | undefined)[] = []
@@ -493,14 +495,6 @@ export function foldContext(events: Event[]): CtxFold {
   let asstRaw: { key: string | null; raw: number | undefined } | null = null
   /** 下一个进上下文的节点（seq 是这个）排在 pos 上 */
   let placeNext: { seq: number; pos: number } | null = null
-
-  for (const ev of events) {
-    if (!ev.tool) continue
-    const slot = calls.get(ev.tool.call_id) ?? {}
-    if (ev.kind === 'tool_call' && !slot.call) slot.call = ev
-    else if (ev.kind === 'tool_result' && !slot.result) slot.result = ev
-    calls.set(ev.tool.call_id, slot)
-  }
 
   const stepIdx = () => steps.length
 

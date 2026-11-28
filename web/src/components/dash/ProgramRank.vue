@@ -10,7 +10,7 @@ import { categoryColor } from '../../lib/summaryModel'
 import { useSort, useTopN } from '../../lib/sort'
 import DashCard from './DashCard.vue'
 import SortTh from './SortTh.vue'
-import { withSelected } from './picks'
+import { withSelected } from '../../lib/picks'
 
 const props = defineProps<{
   programs: Record<string, UseAgg>
