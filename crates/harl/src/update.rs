@@ -334,10 +334,11 @@ impl Updater {
     /// 查失败时不丢掉之前查到的版本（页面上的提示不会因为一次断网就消失），只是早点重查
     async fn latest(&self, force: bool) -> Check {
         let mut cache = self.cache.lock().await;
-        if let Some(c) = &*cache {
-            if !force && c.at.elapsed() < c.ttl {
-                return c.check.clone();
-            }
+        if let Some(c) = &*cache
+            && !force
+            && c.at.elapsed() < c.ttl
+        {
+            return c.check.clone();
         }
         let (check, ttl) = match fetch_latest().await {
             Ok(Some(r)) => (Check::Found(r), FRESH),

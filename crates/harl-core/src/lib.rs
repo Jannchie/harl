@@ -2,6 +2,8 @@
 
 pub mod composition;
 pub mod event;
+#[cfg(test)]
+mod golden;
 pub mod hash;
 pub mod normalize;
 mod pack;

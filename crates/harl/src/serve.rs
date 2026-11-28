@@ -101,15 +101,17 @@ impl Bodies {
     }
 }
 
+/// /api/sessions 的响应体连同它的键 (manifest 版本, packs 行数, pack 总字节)：
+/// 列表只由各源的最新记录和它们的 head 决定，head 只取决于内容（chunk 晚到时 packs 会变）
+type SessionsBody = ((u64, u64, u64), Bytes);
+
 /// handler 共用的状态
 #[derive(Clone)]
 struct App {
     /// capture / 同步写入用的句柄；HTTP 只在重启前拿它（等 capture 写完）
     store: Arc<Mutex<Store>>,
     pool: Arc<Pool>,
-    /// /api/sessions 的响应体，键是 (manifest 版本, packs 行数, pack 总字节)：
-    /// 列表只由各源的最新记录和它们的 head 决定，head 只取决于内容（chunk 晚到时 packs 会变）
-    sessions: Arc<Mutex<Option<((u64, u64, u64), Bytes)>>>,
+    sessions: Arc<Mutex<Option<SessionsBody>>>,
     events: Arc<Mutex<Bodies>>,
 }
 

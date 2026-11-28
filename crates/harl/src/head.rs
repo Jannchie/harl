@@ -209,7 +209,7 @@ mod tests {
         let path = "/h/.claude/projects/p/s.jsonl";
         let cmd = json!({"type":"user","isMeta":true,"message":{"role":"user","content":"<command-name>/goal</command-name><command-args>扩展家具</command-args>"}});
         let real = json!({"type":"user","promptId":"p1","message":{"role":"user","content":"话说为啥还在匹配？"}});
-        let h = scan(&claude::PROVIDER, path, &lines(&[cmd.clone()]));
+        let h = scan(&claude::PROVIDER, path, &lines(std::slice::from_ref(&cmd)));
         assert_eq!(h.title.as_deref(), Some("/goal 扩展家具"));
         let h = scan(&claude::PROVIDER, path, &lines(&[cmd, real]));
         assert_eq!(h.title.as_deref(), Some("话说为啥还在匹配？"));

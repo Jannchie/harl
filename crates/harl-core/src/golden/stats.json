@@ -1,0 +1,779 @@
+{
+  "claude-code": {
+    "by_category": {
+      "meta": {
+        "calls": 1,
+        "category": "meta",
+        "failures": 0,
+        "last_ts": "2026-09-19T00:00:09Z",
+        "ms": 1000
+      },
+      "shell": {
+        "calls": 1,
+        "category": "shell",
+        "failures": 1,
+        "last_ts": "2026-09-19T00:00:06Z",
+        "ms": 2000
+      }
+    },
+    "by_model": {
+      "claude-haiku-5": {
+        "model_ms": 3000,
+        "steps": 1,
+        "tokens": {
+          "cache_read": 1400,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 30,
+          "output": 7,
+          "reasoning": 0
+        }
+      },
+      "claude-opus-5": {
+        "model_ms": 8000,
+        "steps": 3,
+        "tokens": {
+          "cache_read": 3800,
+          "cache_write": 200,
+          "cache_write_1h": 120,
+          "input": 160,
+          "output": 58,
+          "reasoning": 0
+        }
+      }
+    },
+    "by_tool": {
+      "Bash": {
+        "calls": 1,
+        "category": "shell",
+        "failures": 1,
+        "last_ts": "2026-09-19T00:00:06Z",
+        "ms": 2000
+      },
+      "Skill": {
+        "calls": 1,
+        "category": "meta",
+        "failures": 0,
+        "last_ts": "2026-09-19T00:00:09Z",
+        "ms": 1000
+      }
+    },
+    "composition": {
+      "assistant": 110,
+      "inject": 64,
+      "other": 5274,
+      "skill": 26,
+      "system": 0,
+      "tool": 39,
+      "tools": 0,
+      "user": 77
+    },
+    "ctx": {
+      "parts": {
+        "assistant": 55,
+        "inject": 32,
+        "other": 1407,
+        "skill": 13,
+        "system": 0,
+        "tool": 13,
+        "tools": 0,
+        "user": 29
+      },
+      "tokens": 1549
+    },
+    "first_ts": "2026-09-19T00:00:00Z",
+    "last_ts": "2026-09-19T00:05:02Z",
+    "last_user": "thanks, that is all",
+    "model_ms": 11000,
+    "programs": {
+      "cargo": {
+        "failures": 1,
+        "last_ts": "2026-09-19T00:00:04Z",
+        "n": 1
+      },
+      "tail": {
+        "failures": 1,
+        "last_ts": "2026-09-19T00:00:04Z",
+        "n": 1
+      }
+    },
+    "skills": {
+      "pdf": {
+        "last_ts": "2026-09-19T00:00:09Z",
+        "n": 1,
+        "path": "E:\\proj\\.claude\\skills\\pdf"
+      }
+    },
+    "steps": 4,
+    "tokens": {
+      "cache_read": 5200,
+      "cache_write": 200,
+      "cache_write_1h": 120,
+      "input": 190,
+      "output": 65,
+      "reasoning": 0
+    },
+    "tool_calls": 2,
+    "tool_failures": 1,
+    "tool_ms": 3000,
+    "turn_stats": [
+      {
+        "by_effort": {
+          "high": {
+            "claude-opus-5": {
+              "model_ms": 4000,
+              "steps": 1,
+              "tokens": {
+                "cache_read": 1000,
+                "cache_write": 200,
+                "cache_write_1h": 120,
+                "input": 100,
+                "output": 50,
+                "reasoning": 0
+              }
+            }
+          }
+        },
+        "by_model": {
+          "claude-haiku-5": {
+            "model_ms": 3000,
+            "steps": 1,
+            "tokens": {
+              "cache_read": 1400,
+              "cache_write": 0,
+              "cache_write_1h": 0,
+              "input": 30,
+              "output": 7,
+              "reasoning": 0
+            }
+          },
+          "claude-opus-5": {
+            "model_ms": 6000,
+            "steps": 2,
+            "tokens": {
+              "cache_read": 2300,
+              "cache_write": 200,
+              "cache_write_1h": 120,
+              "input": 120,
+              "output": 55,
+              "reasoning": 0
+            }
+          }
+        },
+        "by_tool": {
+          "Bash": {
+            "calls": 1,
+            "category": "shell",
+            "failures": 1,
+            "last_ts": "2026-09-19T00:00:06Z",
+            "ms": 2000
+          },
+          "Skill": {
+            "calls": 1,
+            "category": "meta",
+            "failures": 0,
+            "last_ts": "2026-09-19T00:00:09Z",
+            "ms": 1000
+          }
+        },
+        "composition": {
+          "assistant": 64,
+          "inject": 32,
+          "other": 3867,
+          "skill": 13,
+          "system": 0,
+          "tool": 26,
+          "tools": 0,
+          "user": 48
+        },
+        "hook_ms": 500,
+        "id": "p1",
+        "model_ms": 9000,
+        "peak_ctx": 1430,
+        "programs": {
+          "cargo": {
+            "failures": 1,
+            "last_ts": "2026-09-19T00:00:04Z",
+            "n": 1
+          },
+          "tail": {
+            "failures": 1,
+            "last_ts": "2026-09-19T00:00:04Z",
+            "n": 1
+          }
+        },
+        "skills": {
+          "pdf": {
+            "last_ts": "2026-09-19T00:00:09Z",
+            "n": 1,
+            "path": "E:\\proj\\.claude\\skills\\pdf"
+          }
+        },
+        "steps": 3,
+        "tokens": {
+          "cache_read": 3700,
+          "cache_write": 200,
+          "cache_write_1h": 120,
+          "input": 150,
+          "output": 62,
+          "reasoning": 0
+        },
+        "tool_calls": 2,
+        "tool_failures": 1,
+        "tool_ms": 3000,
+        "ts": "2026-09-19T00:00:00Z",
+        "wall_ms": 13000
+      },
+      {
+        "by_model": {
+          "claude-opus-5": {
+            "model_ms": 2000,
+            "steps": 1,
+            "tokens": {
+              "cache_read": 1500,
+              "cache_write": 0,
+              "cache_write_1h": 0,
+              "input": 40,
+              "output": 3,
+              "reasoning": 0
+            }
+          }
+        },
+        "by_tool": {},
+        "composition": {
+          "assistant": 46,
+          "inject": 32,
+          "other": 1407,
+          "skill": 13,
+          "system": 0,
+          "tool": 13,
+          "tools": 0,
+          "user": 29
+        },
+        "hook_ms": 0,
+        "id": "p2",
+        "model_ms": 2000,
+        "peak_ctx": 1540,
+        "steps": 1,
+        "tokens": {
+          "cache_read": 1500,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 40,
+          "output": 3,
+          "reasoning": 0
+        },
+        "tool_calls": 0,
+        "tool_failures": 0,
+        "tool_ms": 0,
+        "ts": "2026-09-19T00:05:00Z",
+        "wall_ms": 2000
+      }
+    ],
+    "turns": 2,
+    "wall_ms": 15000
+  },
+  "codex": {
+    "by_category": {
+      "shell": {
+        "calls": 1,
+        "category": "shell",
+        "failures": 1,
+        "last_ts": "2026-05-18T03:15:09Z",
+        "ms": 3000
+      }
+    },
+    "by_model": {
+      "gpt-5.5": {
+        "model_ms": 7000,
+        "steps": 2,
+        "tokens": {
+          "cache_read": 110,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 40,
+          "output": 40,
+          "reasoning": 5
+        }
+      }
+    },
+    "by_tool": {
+      "exec_command": {
+        "calls": 1,
+        "category": "shell",
+        "failures": 1,
+        "last_ts": "2026-05-18T03:15:09Z",
+        "ms": 3000
+      }
+    },
+    "composition": {
+      "assistant": 18,
+      "inject": 68,
+      "other": 27,
+      "skill": 0,
+      "system": 0,
+      "tool": 17,
+      "tools": 0,
+      "user": 20
+    },
+    "ctx": {
+      "parts": {
+        "assistant": 26,
+        "inject": 29,
+        "other": 0,
+        "skill": 0,
+        "system": 0,
+        "tool": 18,
+        "tools": 0,
+        "user": 8
+      },
+      "tokens": 81
+    },
+    "first_ts": "2026-05-18T03:15:00Z",
+    "last_ts": "2026-05-18T03:15:12Z",
+    "last_user": "look at the pod",
+    "model_ms": 7000,
+    "programs": {
+      "grep": {
+        "failures": 1,
+        "last_ts": "2026-05-18T03:15:06Z",
+        "n": 1
+      },
+      "kubectl": {
+        "failures": 1,
+        "last_ts": "2026-05-18T03:15:06Z",
+        "n": 1
+      }
+    },
+    "steps": 2,
+    "tokens": {
+      "cache_read": 110,
+      "cache_write": 0,
+      "cache_write_1h": 0,
+      "input": 40,
+      "output": 40,
+      "reasoning": 5
+    },
+    "tool_calls": 1,
+    "tool_failures": 1,
+    "tool_ms": 3000,
+    "turn_stats": [
+      {
+        "by_effort": {
+          "xhigh": {
+            "gpt-5.5": {
+              "model_ms": 7000,
+              "steps": 2,
+              "tokens": {
+                "cache_read": 110,
+                "cache_write": 0,
+                "cache_write_1h": 0,
+                "input": 40,
+                "output": 40,
+                "reasoning": 5
+              }
+            }
+          }
+        },
+        "by_model": {
+          "gpt-5.5": {
+            "model_ms": 7000,
+            "steps": 2,
+            "tokens": {
+              "cache_read": 110,
+              "cache_write": 0,
+              "cache_write_1h": 0,
+              "input": 40,
+              "output": 40,
+              "reasoning": 5
+            }
+          }
+        },
+        "by_tool": {
+          "exec_command": {
+            "calls": 1,
+            "category": "shell",
+            "failures": 1,
+            "last_ts": "2026-05-18T03:15:09Z",
+            "ms": 3000
+          }
+        },
+        "composition": {
+          "assistant": 18,
+          "inject": 68,
+          "other": 27,
+          "skill": 0,
+          "system": 0,
+          "tool": 17,
+          "tools": 0,
+          "user": 20
+        },
+        "hook_ms": 0,
+        "id": "t1",
+        "model_ms": 7000,
+        "peak_ctx": 80,
+        "programs": {
+          "grep": {
+            "failures": 1,
+            "last_ts": "2026-05-18T03:15:06Z",
+            "n": 1
+          },
+          "kubectl": {
+            "failures": 1,
+            "last_ts": "2026-05-18T03:15:06Z",
+            "n": 1
+          }
+        },
+        "steps": 2,
+        "tokens": {
+          "cache_read": 110,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 40,
+          "output": 40,
+          "reasoning": 5
+        },
+        "tool_calls": 1,
+        "tool_failures": 1,
+        "tool_ms": 3000,
+        "ts": "2026-05-18T03:15:01Z",
+        "wall_ms": 11000
+      }
+    ],
+    "turns": 1,
+    "wall_ms": 11000
+  },
+  "dsh": {
+    "by_category": {
+      "meta": {
+        "calls": 1,
+        "category": "meta",
+        "failures": 0,
+        "last_ts": "2026-08-16T13:08:11.002Z",
+        "ms": 1
+      },
+      "shell": {
+        "calls": 1,
+        "category": "shell",
+        "failures": 1,
+        "last_ts": "2026-08-16T13:08:11.900Z",
+        "ms": 897
+      }
+    },
+    "by_model": {
+      "deepseek-v4-pro": {
+        "model_ms": 1095,
+        "steps": 2,
+        "tokens": {
+          "cache_read": 280,
+          "cache_write": 64,
+          "cache_write_1h": 32,
+          "input": 1500,
+          "output": 138,
+          "reasoning": 0
+        }
+      }
+    },
+    "by_tool": {
+      "pwsh": {
+        "calls": 1,
+        "category": "shell",
+        "failures": 1,
+        "last_ts": "2026-08-16T13:08:11.900Z",
+        "ms": 897
+      },
+      "skill": {
+        "calls": 1,
+        "category": "meta",
+        "failures": 0,
+        "last_ts": "2026-08-16T13:08:11.002Z",
+        "ms": 1
+      }
+    },
+    "composition": {
+      "assistant": 175,
+      "inject": 0,
+      "other": 0,
+      "skill": 153,
+      "system": 365,
+      "tool": 50,
+      "tools": 621,
+      "user": 480
+    },
+    "ctx": {
+      "parts": {
+        "assistant": 207,
+        "inject": 0,
+        "other": 0,
+        "skill": 143,
+        "system": 42,
+        "tool": 46,
+        "tools": 72,
+        "user": 0
+      },
+      "tokens": 510
+    },
+    "first_ts": "2026-08-16T13:08:10Z",
+    "last_ts": "2026-08-16T13:08:12.100Z",
+    "last_user": "hello there, please review",
+    "model_ms": 1095,
+    "programs": {
+      "git": {
+        "failures": 1,
+        "last_ts": "2026-08-16T13:08:11.003Z",
+        "n": 1
+      },
+      "npm": {
+        "failures": 1,
+        "last_ts": "2026-08-16T13:08:11.003Z",
+        "n": 1
+      }
+    },
+    "skills": {
+      "pdf": {
+        "last_ts": "2026-08-16T13:08:11.002Z",
+        "n": 1
+      },
+      "review": {
+        "last_ts": "2026-08-16T13:08:11.903Z",
+        "n": 1,
+        "path": "/p/.dsh/skills/review"
+      }
+    },
+    "steps": 2,
+    "tokens": {
+      "cache_read": 280,
+      "cache_write": 64,
+      "cache_write_1h": 32,
+      "input": 1500,
+      "output": 138,
+      "reasoning": 0
+    },
+    "tool_calls": 2,
+    "tool_failures": 1,
+    "tool_ms": 898,
+    "turn_stats": [
+      {
+        "by_model": {
+          "deepseek-v4-pro": {
+            "model_ms": 1095,
+            "steps": 2,
+            "tokens": {
+              "cache_read": 280,
+              "cache_write": 64,
+              "cache_write_1h": 32,
+              "input": 1500,
+              "output": 138,
+              "reasoning": 0
+            }
+          }
+        },
+        "by_tool": {
+          "pwsh": {
+            "calls": 1,
+            "category": "shell",
+            "failures": 1,
+            "last_ts": "2026-08-16T13:08:11.900Z",
+            "ms": 897
+          },
+          "skill": {
+            "calls": 1,
+            "category": "meta",
+            "failures": 0,
+            "last_ts": "2026-08-16T13:08:11.002Z",
+            "ms": 1
+          }
+        },
+        "composition": {
+          "assistant": 175,
+          "inject": 0,
+          "other": 0,
+          "skill": 153,
+          "system": 365,
+          "tool": 50,
+          "tools": 621,
+          "user": 480
+        },
+        "hook_ms": 0,
+        "id": "1",
+        "model_ms": 1095,
+        "peak_ctx": 1344,
+        "programs": {
+          "git": {
+            "failures": 1,
+            "last_ts": "2026-08-16T13:08:11.003Z",
+            "n": 1
+          },
+          "npm": {
+            "failures": 1,
+            "last_ts": "2026-08-16T13:08:11.003Z",
+            "n": 1
+          }
+        },
+        "signals": {
+          "compactions": 1,
+          "interrupts": 0,
+          "steers": 0
+        },
+        "skills": {
+          "pdf": {
+            "last_ts": "2026-08-16T13:08:11.002Z",
+            "n": 1
+          },
+          "review": {
+            "last_ts": "2026-08-16T13:08:11.903Z",
+            "n": 1,
+            "path": "/p/.dsh/skills/review"
+          }
+        },
+        "steps": 2,
+        "tokens": {
+          "cache_read": 280,
+          "cache_write": 64,
+          "cache_write_1h": 32,
+          "input": 1500,
+          "output": 138,
+          "reasoning": 0
+        },
+        "tool_calls": 2,
+        "tool_failures": 1,
+        "tool_ms": 898,
+        "ts": "2026-08-16T13:08:10Z",
+        "wall_ms": 2100
+      }
+    ],
+    "turns": 1,
+    "wall_ms": 2100
+  },
+  "pfh": {
+    "by_category": {
+      "read": {
+        "calls": 1,
+        "category": "read",
+        "failures": 0,
+        "last_ts": "2026-09-19T01:00:03Z",
+        "ms": 1000
+      }
+    },
+    "by_model": {
+      "gpt-5.5": {
+        "model_ms": 6000,
+        "steps": 2,
+        "tokens": {
+          "cache_read": 13568,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 378,
+          "output": 52,
+          "reasoning": 0
+        }
+      }
+    },
+    "by_tool": {
+      "read": {
+        "calls": 1,
+        "category": "read",
+        "failures": 0,
+        "last_ts": "2026-09-19T01:00:03Z",
+        "ms": 1000
+      }
+    },
+    "composition": {
+      "assistant": 11,
+      "inject": 0,
+      "other": 13889,
+      "skill": 0,
+      "system": 0,
+      "tool": 14,
+      "tools": 0,
+      "user": 32
+    },
+    "ctx": {
+      "parts": {
+        "assistant": 29,
+        "inject": 0,
+        "other": 159,
+        "skill": 0,
+        "system": 0,
+        "tool": 14,
+        "tools": 0,
+        "user": 16
+      },
+      "tokens": 218
+    },
+    "first_ts": "2026-09-19T01:00:00Z",
+    "last_ts": "2026-09-19T01:00:06Z",
+    "last_user": "read the config and summarise it",
+    "model_ms": 6000,
+    "steps": 2,
+    "tokens": {
+      "cache_read": 13568,
+      "cache_write": 0,
+      "cache_write_1h": 0,
+      "input": 378,
+      "output": 52,
+      "reasoning": 0
+    },
+    "tool_calls": 1,
+    "tool_failures": 0,
+    "tool_ms": 1000,
+    "turn_stats": [
+      {
+        "by_model": {
+          "gpt-5.5": {
+            "model_ms": 6000,
+            "steps": 2,
+            "tokens": {
+              "cache_read": 13568,
+              "cache_write": 0,
+              "cache_write_1h": 0,
+              "input": 378,
+              "output": 52,
+              "reasoning": 0
+            }
+          }
+        },
+        "by_tool": {
+          "read": {
+            "calls": 1,
+            "category": "read",
+            "failures": 0,
+            "last_ts": "2026-09-19T01:00:03Z",
+            "ms": 1000
+          }
+        },
+        "composition": {
+          "assistant": 11,
+          "inject": 0,
+          "other": 13889,
+          "skill": 0,
+          "system": 0,
+          "tool": 14,
+          "tools": 0,
+          "user": 32
+        },
+        "hook_ms": 0,
+        "id": "t1",
+        "model_ms": 6000,
+        "peak_ctx": 13746,
+        "steps": 2,
+        "tokens": {
+          "cache_read": 13568,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 378,
+          "output": 52,
+          "reasoning": 0
+        },
+        "tool_calls": 1,
+        "tool_failures": 0,
+        "tool_ms": 1000,
+        "ts": "2026-09-19T01:00:00Z",
+        "wall_ms": 6000
+      }
+    ],
+    "turns": 1,
+    "wall_ms": 6000
+  },
+  "stats_version": 15
+}

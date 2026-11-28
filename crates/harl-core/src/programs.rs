@@ -803,12 +803,8 @@ fn program_pwsh(cmd: &[u8], vars: &mut Vars) -> String {
         return PWSH.into();
     }
     // `& "path\tool.exe"`、`. script.ps1`：调用运算符后面是命令
-    let mut call = false;
-    if n[0] == b'&' {
-        call = true;
-        n = trim_start(&n[1..]);
-    } else if n[0] == b'.' && n.get(1).is_some_and(|&b| is_ws(b)) {
-        call = true;
+    let call = n[0] == b'&' || (n[0] == b'.' && n.get(1).is_some_and(|&b| is_ws(b)));
+    if call {
         n = trim_start(&n[1..]);
     }
     if n.is_empty() {
