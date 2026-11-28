@@ -77,12 +77,12 @@
         "system": 0,
         "tool": 13,
         "tools": 0,
-        "user": 29
+        "user": 62
       },
-      "tokens": 1549
+      "tokens": 1582
     },
     "first_ts": "2026-09-19T00:00:00Z",
-    "last_ts": "2026-09-19T00:05:02Z",
+    "last_ts": "2026-09-19T00:06:00Z",
     "last_user": "thanks, that is all",
     "model_ms": 11000,
     "programs": {
@@ -268,13 +268,42 @@
         "tool_ms": 0,
         "ts": "2026-09-19T00:05:00Z",
         "wall_ms": 2000
+      },
+      {
+        "by_model": {},
+        "by_tool": {},
+        "hook_ms": 0,
+        "id": "u4",
+        "model_ms": 0,
+        "peak_ctx": 0,
+        "steps": 0,
+        "tokens": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 0,
+          "output": 0,
+          "reasoning": 0
+        },
+        "tool_calls": 0,
+        "tool_failures": 0,
+        "tool_ms": 0,
+        "ts": "2026-09-19T00:06:00Z",
+        "wall_ms": 0
       }
     ],
-    "turns": 2,
+    "turns": 3,
     "wall_ms": 15000
   },
   "codex": {
     "by_category": {
+      "edit": {
+        "calls": 1,
+        "category": "edit",
+        "failures": 0,
+        "last_ts": "2026-05-18T03:15:11Z",
+        "ms": 500
+      },
       "shell": {
         "calls": 1,
         "category": "shell",
@@ -298,6 +327,13 @@
       }
     },
     "by_tool": {
+      "apply_patch": {
+        "calls": 1,
+        "category": "edit",
+        "failures": 0,
+        "last_ts": "2026-05-18T03:15:11Z",
+        "ms": 500
+      },
       "exec_command": {
         "calls": 1,
         "category": "shell",
@@ -318,16 +354,16 @@
     },
     "ctx": {
       "parts": {
-        "assistant": 26,
-        "inject": 29,
+        "assistant": 71,
+        "inject": 33,
         "other": 0,
         "skill": 0,
         "system": 0,
-        "tool": 18,
+        "tool": 38,
         "tools": 0,
-        "user": 8
+        "user": 10
       },
-      "tokens": 81
+      "tokens": 152
     },
     "first_ts": "2026-05-18T03:15:00Z",
     "last_ts": "2026-05-18T03:15:12Z",
@@ -354,9 +390,9 @@
       "output": 40,
       "reasoning": 5
     },
-    "tool_calls": 1,
+    "tool_calls": 3,
     "tool_failures": 1,
-    "tool_ms": 3000,
+    "tool_ms": 3500,
     "turn_stats": [
       {
         "by_effort": {
@@ -390,6 +426,13 @@
           }
         },
         "by_tool": {
+          "apply_patch": {
+            "calls": 1,
+            "category": "edit",
+            "failures": 0,
+            "last_ts": "2026-05-18T03:15:11Z",
+            "ms": 500
+          },
           "exec_command": {
             "calls": 1,
             "category": "shell",
@@ -433,9 +476,9 @@
           "output": 40,
           "reasoning": 5
         },
-        "tool_calls": 1,
+        "tool_calls": 3,
         "tool_failures": 1,
-        "tool_ms": 3000,
+        "tool_ms": 3500,
         "ts": "2026-05-18T03:15:01Z",
         "wall_ms": 11000
       }
@@ -645,6 +688,7 @@
     "turns": 1,
     "wall_ms": 2100
   },
+  "fixtures": "7664839b98c5e0a0b6460895763f364995908745ffa707d3b6de6cfed9b0b006",
   "pfh": {
     "by_category": {
       "read": {
@@ -652,6 +696,13 @@
         "category": "read",
         "failures": 0,
         "last_ts": "2026-09-19T01:00:03Z",
+        "ms": 1000
+      },
+      "shell": {
+        "calls": 1,
+        "category": "shell",
+        "failures": 1,
+        "last_ts": "2026-09-19T01:00:05Z",
         "ms": 1000
       }
     },
@@ -670,6 +721,13 @@
       }
     },
     "by_tool": {
+      "bash": {
+        "calls": 1,
+        "category": "shell",
+        "failures": 1,
+        "last_ts": "2026-09-19T01:00:05Z",
+        "ms": 1000
+      },
       "read": {
         "calls": 1,
         "category": "read",
@@ -690,21 +748,33 @@
     },
     "ctx": {
       "parts": {
-        "assistant": 29,
+        "assistant": 43,
         "inject": 0,
         "other": 159,
         "skill": 0,
         "system": 0,
-        "tool": 14,
+        "tool": 27,
         "tools": 0,
         "user": 16
       },
-      "tokens": 218
+      "tokens": 245
     },
     "first_ts": "2026-09-19T01:00:00Z",
     "last_ts": "2026-09-19T01:00:06Z",
     "last_user": "read the config and summarise it",
     "model_ms": 6000,
+    "programs": {
+      "cargo": {
+        "failures": 1,
+        "last_ts": "2026-09-19T01:00:04Z",
+        "n": 1
+      },
+      "tail": {
+        "failures": 1,
+        "last_ts": "2026-09-19T01:00:04Z",
+        "n": 1
+      }
+    },
     "steps": 2,
     "tokens": {
       "cache_read": 13568,
@@ -714,9 +784,9 @@
       "output": 52,
       "reasoning": 0
     },
-    "tool_calls": 1,
-    "tool_failures": 0,
-    "tool_ms": 1000,
+    "tool_calls": 2,
+    "tool_failures": 1,
+    "tool_ms": 2000,
     "turn_stats": [
       {
         "by_model": {
@@ -734,6 +804,13 @@
           }
         },
         "by_tool": {
+          "bash": {
+            "calls": 1,
+            "category": "shell",
+            "failures": 1,
+            "last_ts": "2026-09-19T01:00:05Z",
+            "ms": 1000
+          },
           "read": {
             "calls": 1,
             "category": "read",
@@ -756,6 +833,18 @@
         "id": "t1",
         "model_ms": 6000,
         "peak_ctx": 13746,
+        "programs": {
+          "cargo": {
+            "failures": 1,
+            "last_ts": "2026-09-19T01:00:04Z",
+            "n": 1
+          },
+          "tail": {
+            "failures": 1,
+            "last_ts": "2026-09-19T01:00:04Z",
+            "n": 1
+          }
+        },
         "steps": 2,
         "tokens": {
           "cache_read": 13568,
@@ -765,9 +854,9 @@
           "output": 52,
           "reasoning": 0
         },
-        "tool_calls": 1,
-        "tool_failures": 0,
-        "tool_ms": 1000,
+        "tool_calls": 2,
+        "tool_failures": 1,
+        "tool_ms": 2000,
         "ts": "2026-09-19T01:00:00Z",
         "wall_ms": 6000
       }

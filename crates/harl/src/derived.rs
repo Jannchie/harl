@@ -105,26 +105,20 @@ pub fn snapshots(store: &Store) -> Result<Vec<Snapshot>> {
     let mut recs = normalize::live(store.latest()?.into_values());
     recs.retain(|r| normalize::by_name(&r.provider).is_some());
     let have = memo.get_or_insert_default();
+    // 只留还活着的快照。先淘汰再算：哪怕下面有快照一直算不出来，被取代的旧条目也不会越攒越多
+    let live: HashSet<Key> = recs.iter().map(key_of).collect();
+    have.retain(|k, _| live.contains(k));
     let todo: Vec<&Record> = recs.iter().filter(|r| !have.contains_key(&key_of(r))).collect();
     for (r, v) in parse_many(store, todo, true)? {
         have.insert(key_of(r), v?);
     }
     // 两台机器上同一路径、同一内容的快照 key 相同，共用一份
-    let mut live = HashMap::with_capacity(recs.len());
-    let out = recs
-        .into_iter()
+    recs.into_iter()
         .map(|rec| {
-            let key = key_of(&rec);
-            let (stats, head) = match have.get(&key) {
-                Some(v) => v.clone(),
-                None => parse(store, &mut store.reader(), &rec)?,
-            };
-            live.insert(key, (stats.clone(), head.clone()));
+            let (stats, head) = have.get(&key_of(&rec)).cloned().expect("每个活着的快照上面都取到或算好了");
             Ok(Snapshot { rec, stats, head })
         })
-        .collect::<Result<Vec<_>>>()?;
-    *memo = Some(live);
-    Ok(out)
+        .collect()
 }
 
 /// 后台预热：算好（或从 index.db 读出）这些快照的 stats 和 head，并放进进程内缓存，第一次打开仪表盘也不用等。

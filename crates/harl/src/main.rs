@@ -351,10 +351,12 @@ fn main() -> Result<()> {
     i18n::init();
     let cli = Cli::from_arg_matches(&command().get_matches()).unwrap_or_else(|e| e.exit());
     update::cleanup();
-    let data_dir = common::data_dir(cli.data_dir.as_deref()).context(t!("main.no_home"))?;
+    let data_dir = common::data_dir(cli.data_dir.as_deref());
+    // 更新不需要数据目录：连 home 都没有的环境（容器、服务账号）里也要能更新
     if let Cmd::Update { check } = &cli.cmd {
-        return update::cli(*check, &data_dir);
+        return update::cli(*check, data_dir.as_deref());
     }
+    let data_dir = data_dir.context(t!("main.no_home"))?;
     if let Cmd::Service { action } = &cli.cmd {
         return match action {
             ServiceCmd::Install { agent, port } => {

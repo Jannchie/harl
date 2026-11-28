@@ -452,7 +452,8 @@ pub async fn auto(up: &Updater) -> String {
 }
 
 /// `harl update`
-pub fn cli(check_only: bool, data_dir: &Path) -> Result<()> {
+/// `data_dir` 只用来看后台服务是不是还在跑旧版本；解析不出来（None）就不提示
+pub fn cli(check_only: bool, data_dir: Option<&Path>) -> Result<()> {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let up = Updater::new(true);
     let info = rt.block_on(up.info(true));
@@ -475,7 +476,7 @@ pub fn cli(check_only: bool, data_dir: &Path) -> Result<()> {
     // 上面 info(true) 刚查过，用缓存
     let v = rt.block_on(up.update(false))?;
     println!("{}", t!("update.updated", version = v));
-    if crate::service::is_running(data_dir) {
+    if data_dir.is_some_and(crate::service::is_running) {
         println!("{}", t!("update.service_stale"));
     }
     Ok(())

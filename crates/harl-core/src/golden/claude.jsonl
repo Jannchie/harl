@@ -10,3 +10,4 @@
 {"type":"system","subtype":"turn_duration","durationMs":13000,"timestamp":"2026-09-19T00:00:13Z"}
 {"type":"user","uuid":"u3","promptId":"p2","timestamp":"2026-09-19T00:05:00Z","message":{"role":"user","content":"thanks,\nthat is all"}}
 {"type":"assistant","requestId":"r4","timestamp":"2026-09-19T00:05:02Z","message":{"role":"assistant","model":"claude-opus-5","usage":{"input_tokens":40,"output_tokens":3,"cache_read_input_tokens":1500},"content":[{"type":"text","text":"bye"}]}}
+{"type":"user","uuid":"u4","isCompactSummary":true,"timestamp":"2026-09-19T00:06:00Z","message":{"role":"user","content":"This session is being continued from a previous conversation. Summary: the failing test was fixed."}}

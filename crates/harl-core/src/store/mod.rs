@@ -916,21 +916,41 @@ fn machine_file(root: &Path, id: &str) -> PathBuf {
 /// 内容不像 id 也报错：manifest 按 id 命名，不合格式的那份写得进、读不出
 fn machine_id(root: &Path) -> Result<String> {
     let path = root.join(MACHINE_ID);
-    match fs::read_to_string(&path) {
-        Ok(s) if !s.trim().is_empty() => {
-            let id = s.trim();
-            if !is_machine_id(id) {
-                bail!("{} holds {id:?}, which is not a valid machine id (letters, digits, '-' and '_', at most 64)", path.display());
+    let existing = || -> Result<Option<String>> {
+        match fs::read_to_string(&path) {
+            Ok(s) if !s.trim().is_empty() => {
+                let id = s.trim();
+                if !is_machine_id(id) {
+                    bail!("{} holds {id:?}, which is not a valid machine id (letters, digits, '-' and '_', at most 64)", path.display());
+                }
+                Ok(Some(id.to_string()))
             }
-            return Ok(id.to_string());
+            Ok(_) => Ok(None),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("read {}", path.display())),
         }
-        Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e).with_context(|| format!("read {}", path.display())),
+    };
+    if let Some(id) = existing()? {
+        return Ok(id);
     }
     let id = new_machine_id();
-    write_atomic(&path, id.as_bytes())?;
-    Ok(id)
+    // 独占创建：两个进程同时第一次打开时只有一个建得出来，另一个用它写下的那个 id
+    match OpenOptions::new().write(true).create_new(true).open(&path) {
+        Ok(mut f) => {
+            f.write_all(id.as_bytes())?;
+            f.sync_all()?;
+            Ok(id)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => match existing()? {
+            Some(theirs) => Ok(theirs),
+            // 已经有文件但是空的：上次没写完留下的（或者对方刚建出来还没写——极小的窗口，和以前一样后写的赢）
+            None => {
+                fs::write(&path, &id).with_context(|| format!("write {}", path.display()))?;
+                Ok(id)
+            }
+        },
+        Err(e) => Err(e).with_context(|| format!("create {}", path.display())),
+    }
 }
 
 fn hostname() -> String {

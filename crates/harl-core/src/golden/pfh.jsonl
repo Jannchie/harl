@@ -4,6 +4,8 @@
 {"type":"tool_call_finished","timestamp":"2026-09-19T01:00:03Z","turnId":"t1","stepId":"s1","toolCallId":"c1","toolName":"read","output":"[remote]\nurl = \"s3://x\"","status":"ok"}
 {"type":"step_completed","timestamp":"2026-09-19T01:00:04Z","turnId":"t1","turn":1,"stepId":"s1","step":1,"modelId":"gpt-5.5","usage":{"inputTokens":13746,"noCacheInputTokens":178,"outputTokens":40,"cacheReadTokens":13568,"reasoningTokens":7}}
 {"type":"step_started","timestamp":"2026-09-19T01:00:04Z","turnId":"t1","turn":1,"stepId":"s2","step":2,"modelId":"gpt-5.5"}
+{"type":"tool_call_started","timestamp":"2026-09-19T01:00:04Z","turnId":"t1","stepId":"s2","toolCallId":"c2","toolName":"bash","input":{"command":"cargo test | tail -3"}}
+{"type":"tool_call_finished","timestamp":"2026-09-19T01:00:05Z","turnId":"t1","stepId":"s2","toolCallId":"c2","toolName":"bash","output":{"error":"exit 101"},"status":"error"}
 {"type":"message_committed","timestamp":"2026-09-19T01:00:06Z","turnId":"t1","stepId":"s2","message":{"role":"assistant","content":[{"type":"reasoning","text":"short"},{"type":"text","text":"It syncs to s3."}]}}
 {"type":"step_completed","timestamp":"2026-09-19T01:00:06Z","turnId":"t1","turn":1,"stepId":"s2","step":2,"modelId":"gpt-5.5","usage":{"inputTokens":200,"outputTokens":12,"cacheReadTokens":0}}
 {"type":"turn_completed","timestamp":"2026-09-19T01:00:06Z","turnId":"t1","turn":1}
