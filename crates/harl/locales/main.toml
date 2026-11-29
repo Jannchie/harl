@@ -64,3 +64,18 @@ ja = "空きページは今後の書き込みで再利用されます。ファ�
 en = "vacuumed index.db: %{before} → %{after}"
 zh-CN = "已 VACUUM index.db：%{before} → %{after}"
 ja = "index.db を VACUUM しました：%{before} → %{after}"
+
+["main.cloud_empty"]
+en = "nothing to upload: no session has a timestamped turn yet"
+zh-CN = "没有可上传的内容：还没有哪个会话有带时间的 turn"
+ja = "アップロードする内容はありません：時刻のある turn を持つセッションがまだありません"
+
+["main.cloud_scope"]
+en = "Only numbers leave this machine, keyed by machine id, UTC hour, provider and model. No project names, paths, session ids, prompts, tool names or arguments, or skill names. harl cloud preview --json prints the exact request body."
+zh-CN = "离开这台机器的只有数字，按机器 id、UTC 小时、provider 和模型分行。没有项目名、路径、会话 id、提示词、工具名与参数、skill 名。harl cloud preview --json 打印原样的请求体。"
+ja = "このマシンから出ていくのは数値だけで、マシン id・UTC の時間・provider・モデルごとの行になります。プロジェクト名、パス、セッション id、プロンプト、ツール名と引数、skill 名は含まれません。harl cloud preview --json でリクエストボディをそのまま出力できます。"
+
+["main.cloud_not_sent"]
+en = "Nothing has been sent: this version of harl cannot upload yet."
+zh-CN = "什么都没有发出去：这个版本的 harl 还不会上传。"
+ja = "何も送信していません：このバージョンの harl はまだアップロードできません。"

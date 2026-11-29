@@ -1,6 +1,7 @@
 //! harl CLI：capture / 查看 / 校验，以及 `serve` 起本地 web。
 
 mod capture;
+mod cloud;
 mod common;
 mod config;
 mod daemon;
@@ -17,6 +18,7 @@ mod term;
 mod testkit;
 mod update;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 
@@ -24,9 +26,10 @@ use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use rust_i18n::t;
 
+use harl_core::stats::ModelAgg;
 use harl_core::store::{Record, Store, Verified};
 
-use term::{human_bytes, warn};
+use term::{human_bytes, human_count, warn};
 
 rust_i18n::i18n!("locales", fallback = "en");
 
@@ -96,6 +99,11 @@ enum Cmd {
         #[arg(long)]
         check: bool,
     },
+    // harl cloud：把统计汇总上传到云服务（登录和上传还没做，现在只能看会上传什么）
+    Cloud {
+        #[command(subcommand)]
+        action: CloudCmd,
+    },
     // 开机自启：登录后在后台运行 harl serve（或 agent），挂了自动拉起
     Service {
         #[command(subcommand)]
@@ -116,6 +124,16 @@ enum Cmd {
         // 监听并 capture 的根目录，可重复；默认是各 provider 的标准位置
         #[arg(long = "root")]
         roots: Vec<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum CloudCmd {
+    // 看登录后会上传什么：只读本地数据，不联网
+    Preview {
+        // 原样打印请求体（JSON），而不是摘要
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -303,6 +321,91 @@ fn gc(store: &Store, vacuum: bool) -> Result<()> {
     Ok(())
 }
 
+/// 前 `text` 列左对齐，其余（数字）右对齐；列宽按内容定
+fn print_table(text: usize, head: &[&str], rows: &[Vec<String>]) {
+    let width = |i: usize| rows.iter().map(|r| r[i].chars().count()).chain([head[i].len()]).max().unwrap_or(0);
+    let widths: Vec<usize> = (0..head.len()).map(width).collect();
+    let line = |cells: Vec<&str>| {
+        let cols = cells.iter().zip(&widths).enumerate();
+        let cols = cols.map(|(i, (c, w))| if i < text { format!("{c:<w$}") } else { format!("{c:>w$}") });
+        println!("{}", cols.collect::<Vec<_>>().join("  ").trim_end());
+    };
+    line(head.to_vec());
+    for r in rows {
+        line(r.iter().map(String::as_str).collect());
+    }
+}
+
+/// `harl cloud preview`：登录后会上传什么（`cloud::rollup`）。--json 是原样的请求体，否则按机器、按模型各列一张摘要
+fn cloud_preview(store: &Store, json: bool) -> Result<()> {
+    let up = cloud::rollup(&derived::snapshots(store)?);
+    if json {
+        let mut out = BufWriter::new(std::io::stdout().lock());
+        serde_json::to_writer_pretty(&mut out, &up)?;
+        out.write_all(b"\n")?;
+        out.flush()?;
+        return Ok(());
+    }
+    let hours: BTreeSet<_> = up.activity.iter().map(|a| (&a.machine, a.hour)).collect();
+    let span = (up.activity.iter().map(|a| a.hour).min(), up.activity.iter().map(|a| a.hour).max());
+    let (Some(first), Some(last)) = span else {
+        println!("{}", t!("main.cloud_empty"));
+        return Ok(());
+    };
+    println!("schema   {}  (stats v{})", up.schema, up.stats_v);
+    let fmt = "%Y-%m-%d %H:00";
+    println!("hours    {}  ({} .. {} UTC)", hours.len(), first.format(fmt), last.format(fmt));
+    println!("rows     {} usage + {} activity", up.usage.len(), up.activity.len());
+
+    // 每台机器：会话、turn、工具调用、墙钟时间、tokens
+    let mut machines: BTreeMap<&str, (cloud::Activity, u64)> = BTreeMap::new();
+    for a in &up.activity {
+        let (m, _) = machines.entry(&a.machine).or_default();
+        m.sessions_started += a.counts.sessions_started;
+        m.turns += a.counts.turns;
+        m.tool_calls += a.counts.tool_calls;
+        m.wall_ms += a.counts.wall_ms;
+    }
+    let mut models: BTreeMap<(&str, &str), ModelAgg> = BTreeMap::new();
+    for u in &up.usage {
+        machines.entry(&u.machine).or_default().1 += u.agg.tokens.prompt() + u.agg.tokens.output;
+        models.entry((&u.provider, &u.model)).or_default().add(&u.agg);
+    }
+    let known = store.machines()?;
+    let rows: Vec<Vec<String>> = machines
+        .iter()
+        .map(|(id, (a, tokens))| {
+            let host = known.get(*id).map(|m| m.hostname.as_str()).unwrap_or("?");
+            vec![
+                cloud::machine_name(id),
+                if *id == store.machine() { format!("{host} *") } else { host.to_string() },
+                a.sessions_started.to_string(),
+                a.turns.to_string(),
+                a.tool_calls.to_string(),
+                format!("{:.1}", a.wall_ms as f64 / 3_600_000.0),
+                human_count(*tokens),
+            ]
+        })
+        .collect();
+    println!();
+    print_table(2, &["machine", "host (stays local)", "sessions", "turns", "tool calls", "hours", "tokens"], &rows);
+    let rows: Vec<Vec<String>> = models
+        .iter()
+        .map(|((provider, model), a)| {
+            let t = &a.tokens;
+            let mut row = vec![provider.to_string(), model.to_string(), a.steps.to_string()];
+            row.extend([t.input, t.output, t.cache_read, t.cache_write].map(human_count));
+            row
+        })
+        .collect();
+    println!();
+    print_table(2, &["provider", "model", "steps", "input", "output", "cache read", "cache write"], &rows);
+    println!();
+    println!("{}", t!("main.cloud_scope"));
+    println!("{}", t!("main.cloud_not_sent"));
+    Ok(())
+}
+
 fn main() -> Result<()> {
     i18n::init();
     let cli = Cli::from_arg_matches(&command().get_matches()).unwrap_or_else(|e| e.exit());
@@ -390,6 +493,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         Cmd::Gc { vacuum } => gc(&store, *vacuum),
+        Cmd::Cloud { action: CloudCmd::Preview { json } } => cloud_preview(&store, *json),
     }
 }
 

@@ -112,6 +112,21 @@ en = "Check only, don't install"
 zh-CN = "只检查，不安装"
 ja = "確認のみ（インストールしない）"
 
+["cli.cloud.about"]
+en = "harl cloud: upload usage totals to the cloud service (login and upload are not built yet; preview shows what would be sent)"
+zh-CN = "harl cloud：把统计汇总上传到云服务（登录和上传还没做；preview 可以看会上传什么）"
+ja = "harl cloud：利用統計の集計をクラウドサービスにアップロード（ログインとアップロードは未実装。preview で送信内容を確認できます）"
+
+["cli.cloud.preview.about"]
+en = "Show what would be uploaded after login: reads local data only, sends nothing"
+zh-CN = "看登录后会上传什么：只读本地数据，不联网"
+ja = "ログイン後にアップロードされる内容を表示：ローカルのデータを読むだけで、何も送信しません"
+
+["cli.cloud.preview.json"]
+en = "Print the exact request body (JSON) instead of a summary"
+zh-CN = "原样打印请求体（JSON），而不是摘要"
+ja = "要約ではなく、リクエストボディ（JSON）をそのまま出力"
+
 ["cli.service.about"]
 en = "Autostart: run harl serve (or agent) in the background after login, restarting it if it dies"
 zh-CN = "开机自启：登录后在后台运行 harl serve（或 agent），挂了自动拉起"

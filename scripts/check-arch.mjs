@@ -46,15 +46,17 @@ const RUST = [
       head: [],
       derived: ['head'],
       summary: ['derived'],
+      cloud: ['derived'],
       sync: ['config', 'term'],
       service: ['common'],
       update: ['common', 'service', 'term'],
       serve: ['common', 'derived', 'events', 'head', 'summary', 'update'],
       daemon: ['capture', 'config', 'derived', 'serve', 'sync', 'term', 'update'],
     },
-    // 别的 crate 里不许碰的路径：summary 是纯聚合，不碰存储
+    // 别的 crate 里不许碰的路径：summary 和 cloud 是纯聚合，不碰存储
     forbid: {
       summary: ['harl_core::store', 'harl_core::resume'],
+      cloud: ['harl_core::store', 'harl_core::resume'],
       term: ['harl_core'],
       common: ['harl_core'],
     },
