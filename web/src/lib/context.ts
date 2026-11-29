@@ -968,7 +968,7 @@ export function foldContext(events: Event[]): CtxFold {
         rec.usage = tokensOf(ev.usage)
         rec.prompt = promptTokens(rec.usage)
         const u = ev.usage
-        const r = u.reasoning ?? u.reasoningTokens ?? u.reasoning_tokens
+        const r = u.reasoning
         reportedReasoning[rec.idx] = typeof r === 'number' ? r : undefined
       }
     }

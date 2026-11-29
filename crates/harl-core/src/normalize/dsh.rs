@@ -335,7 +335,8 @@ mod tests {
         assert_eq!(ev.model.as_deref(), Some("deepseek-v4-pro"));
         let u = ev.usage.expect("usage");
         assert_eq!((u.input, u.output, u.cache_read, u.cache_write), (Some(8700), Some(118), Some(1280), None));
-        assert_eq!(u.ext, json!({"reasoningTokens":72}).as_object().unwrap().clone());
+        assert_eq!(u.reasoning, Some(72));
+        assert!(u.ext.is_empty());
         assert_eq!(
             ev.ext["data"]["message"],
             json!({"role":"assistant","content":[{"type":"tool-call","id":"c1","name":"skill","arguments":"{}"}],

@@ -513,7 +513,7 @@
           "cache_write_1h": 32,
           "input": 1500,
           "output": 138,
-          "reasoning": 0
+          "reasoning": 72
         }
       }
     },
@@ -590,7 +590,7 @@
       "cache_write_1h": 32,
       "input": 1500,
       "output": 138,
-      "reasoning": 0
+      "reasoning": 72
     },
     "tool_calls": 2,
     "tool_failures": 1,
@@ -607,7 +607,7 @@
               "cache_write_1h": 32,
               "input": 1500,
               "output": 138,
-              "reasoning": 0
+              "reasoning": 72
             }
           }
         },
@@ -676,7 +676,7 @@
           "cache_write_1h": 32,
           "input": 1500,
           "output": 138,
-          "reasoning": 0
+          "reasoning": 72
         },
         "tool_calls": 2,
         "tool_failures": 1,
@@ -716,7 +716,7 @@
           "cache_write_1h": 0,
           "input": 378,
           "output": 52,
-          "reasoning": 0
+          "reasoning": 7
         }
       }
     },
@@ -782,7 +782,7 @@
       "cache_write_1h": 0,
       "input": 378,
       "output": 52,
-      "reasoning": 0
+      "reasoning": 7
     },
     "tool_calls": 2,
     "tool_failures": 1,
@@ -799,7 +799,7 @@
               "cache_write_1h": 0,
               "input": 378,
               "output": 52,
-              "reasoning": 0
+              "reasoning": 7
             }
           }
         },
@@ -852,7 +852,7 @@
           "cache_write_1h": 0,
           "input": 378,
           "output": 52,
-          "reasoning": 0
+          "reasoning": 7
         },
         "tool_calls": 2,
         "tool_failures": 1,
@@ -864,5 +864,5 @@
     "turns": 1,
     "wall_ms": 6000
   },
-  "stats_version": 15
+  "stats_version": 16
 }

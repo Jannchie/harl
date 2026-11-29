@@ -172,7 +172,7 @@ mod tests {
     fn usage_keeps_unknown_fields_in_ext() {
         let line = json!({"type":"step_completed","version":1,"sessionId":"s","runId":"r","turnId":"t1","turn":1,
             "stepId":"s1","step":2,"modelId":"m","usage":{"inputTokens":10,"outputTokens":5,"cacheReadTokens":2,
-            "cacheWriteTokens":3,"reasoningTokens":7}})
+            "cacheWriteTokens":3,"reasoningTokens":7,"reasoningTokensEstimated":true}})
         .to_string();
         let ev = run(&[&line]).remove(0);
         assert_eq!(ev.kind, Kind::StepCompleted);
@@ -181,7 +181,9 @@ mod tests {
         assert_eq!(ev.model.as_deref(), Some("m"));
         let u = ev.usage.expect("usage should be parsed");
         assert_eq!((u.input, u.output, u.cache_read, u.cache_write), (Some(10), Some(5), Some(2), Some(3)));
-        assert_eq!(u.ext, json!({"reasoningTokens":7}).as_object().unwrap().clone());
+        // 推理是 output 的子集：估出来的 7 截到 output 的 5
+        assert_eq!(u.reasoning, Some(5));
+        assert_eq!(u.ext, json!({"reasoningTokensEstimated":true}).as_object().unwrap().clone());
         assert_eq!(ev.ext, json!({"type":"step_completed"}).as_object().unwrap().clone());
     }
 

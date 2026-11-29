@@ -383,6 +383,10 @@ fn take_usage(obj: &mut Map<String, Value>, key: &str) -> Option<Usage> {
     let mut u: Usage = take(obj, key)?;
     // 1h 那份是 cache_write 的子集；报错了也不能比总数多
     u.cache_write_1h = u.cache_write_1h.map(|h| h.min(u.cache_write.unwrap_or(0)));
+    // 推理是 output 的子集；估出来的（pfh 的 reasoningTokensEstimated）偶尔比 output 大一点
+    if let (Some(r), Some(out)) = (u.reasoning, u.output) {
+        u.reasoning = Some(r.min(out));
+    }
     Some(u)
 }
 

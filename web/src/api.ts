@@ -105,6 +105,10 @@ export interface Usage {
   output?: number
   cache_read?: number
   cache_write?: number
+  /** cache_write 里按 1 小时 TTL 写的部分 */
+  cache_write_1h?: number
+  /** output 里的推理部分（Codex、dsh、pfh 会报），不超过 output */
+  reasoning?: number
   /** 没映射的 usage 键（cache_creation、service_tier……）flatten 在这一层 */
   [k: string]: unknown
 }

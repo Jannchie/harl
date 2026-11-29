@@ -28,6 +28,8 @@ const TABLE: &[(&str, ToolCategory)] = &[
     ("read_file", Read),
     ("notebookread", Read),
     ("view_image", Read),
+    ("read_image", Read),
+    ("view", Read),
     // 改文件
     ("edit", Edit),
     ("multiedit", Edit),
@@ -36,10 +38,20 @@ const TABLE: &[(&str, ToolCategory)] = &[
     ("edit_file", Edit),
     ("apply_patch", Edit),
     ("write_file", Edit),
+    ("create_file", Edit),
+    // 也能只读（command: view），按名字只能归一类；web 的文件活动会再看参数
+    ("str_replace_editor", Edit),
+    ("str_replace_based_edit_tool", Edit),
     // 搜索
     ("grep", Search),
     ("glob", Search),
     ("lsp", Search),
+    ("search", Search),
+    ("find", Search),
+    ("list_dir", Search),
+    ("ls", Search),
+    ("file_search", Search),
+    ("grep_search", Search),
     // 网络
     ("webfetch", Web),
     ("websearch", Web),
@@ -113,6 +125,8 @@ mod tests {
         assert_eq!(categorize("PowerShell"), Shell);
         assert_eq!(categorize("Read"), Read);
         assert_eq!(categorize("read_file"), Read);
+        assert_eq!(categorize("str_replace_editor"), Edit);
+        assert_eq!(categorize("list_dir"), Search);
         assert_eq!(categorize("Agent"), Agent);
         assert_eq!(categorize("run_subagent"), Agent);
         assert_eq!(categorize("mcp__claude-in-chrome__navigate"), Mcp);

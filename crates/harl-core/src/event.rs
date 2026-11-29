@@ -123,8 +123,9 @@ pub struct Usage {
     /// Claude Code 由 normalizer 从 cache_creation 拆出，DSH 的 adapter 直接报 cacheWrite1hTokens
     #[serde(default, alias = "cacheWrite1hTokens", skip_serializing_if = "Option::is_none")]
     pub cache_write_1h: Option<u64>,
-    /// output 里的推理 token（OpenAI 的 reasoning_output_tokens）；由 normalizer 填
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// output 里的推理 token，是 output 的子集。Codex 的 `reasoning_output_tokens` 由 normalizer 填；
+    /// dsh / pfh 报的是 AI SDK 的 `reasoningTokens`（pfh 有时是估的，会略大于 output，取的时候截到 output）
+    #[serde(default, alias = "reasoningTokens", skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<u64>,
     #[serde(flatten, skip_serializing_if = "Map::is_empty")]
     pub ext: Map<String, Value>,
