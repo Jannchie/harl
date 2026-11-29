@@ -740,7 +740,22 @@ export function parseExecStatus(text: string, toolStatus?: string | null): ExecS
   if (/(?:^|\n)\[sandbox: file access denied under [^\]\n]+\](?=\n|$)/.test(text)) flags.denied = true
   if (/(?:^|\n)\[output truncated; /.test(text)) flags.truncated = true
   if (/(?:^|\n)\[stderr\]\n/.test(text)) flags.stderr = true
+  // 末尾的 `[status: killed …]` / `[status: failed …]`：没有退出码、信号这些更具体的标记时按它定
+  const tail = exit == null && flags.signal == null && !flags.stopped ? /(?:^|\n)\[status: (killed|failed)[^\]\n]*\]\s*$/.exec(text) : null
+  if (tail) return { status: tail[1] as 'killed' | 'failed', exitInferred: false, flags }
   return { ...settle(flags, exit, failed), flags }
+}
+
+/** 算失败的状态：非零退出、被杀、被停下 */
+const FAILED: ReadonlySet<CmdStatus> = new Set(['failed', 'killed', 'stopped'])
+
+/**
+ * 一次 shell 调用的结果算不算失败：工具自己报的 status，加上输出里的退出标记（`[exit code: 1]`、Codex 的
+ * `Process exited with code 1`、被信号杀掉……见 parseExecStatus）。上下文视图的概况、浏览器红标和命令执行卡都用这一个口径；
+ * 仪表盘的失败数只看 status（后端 `Tool::failed`），不解析输出，两边的数可以不一样
+ */
+export function resultFailed(text: string, status?: string | null): boolean {
+  return FAILED.has(parseExecStatus(text, status).status)
 }
 
 function settle(flags: ExecFlags, exit: number | undefined, failed: boolean): Omit<ExecStatus, 'flags'> {
@@ -1242,7 +1257,7 @@ export type CmdFilter = 'all' | 'failed' | 'slow' | 'background'
 export type CmdSort = 'latest' | 'slowest'
 
 export function isFailed(r: CmdRow): boolean {
-  return r.status === 'failed' || r.status === 'killed' || r.status === 'stopped'
+  return FAILED.has(r.status)
 }
 
 export function matchFilter(r: CmdRow, f: CmdFilter): boolean {

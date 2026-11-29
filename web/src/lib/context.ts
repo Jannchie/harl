@@ -10,6 +10,7 @@
 //   记不全（老版 Claude Code、Codex 不记工具 schema）时差额单列成「未记录」，不把它摊进别的类别。
 
 import { toolFailed, type Event, type Tokens, type Usage } from '../api'
+import { resultFailed } from './commands'
 import { prettyJson, truncate } from './text'
 import { outputText, pairCalls, safeJson, type CallPairs } from './group'
 import { promptTokens } from './tokens'
@@ -825,7 +826,8 @@ export function foldContext(events: Event[]): CtxFold {
         const output = tool.output ?? dshResultContent(ev)
         const text = contentText(output)
         const images = imagesIn(output)
-        const err = toolFailed(tool.status) || tailFailed(text)
+        // 退出标记只对 shell 类工具有意义：别的工具的输出里恰好有一行 `[exit code: 1]` 不算失败
+        const err = toolFailed(tool.status) || ((tool.category ?? call?.tool?.category) === 'shell' && resultFailed(text, tool.status))
         const m = SKILL_TOOLS.has(name) || !call ? SKILL_RE.exec(text) : null
         // dsh 的 skill 工具参数是 {name}，Claude Code 的 Skill 是 {skill}（口径同 harl-core 的 composition.rs）
         const skillArgs = obj(call?.tool?.input)
@@ -1375,14 +1377,6 @@ function rawSeqOf(ev: Event): number | undefined {
   if (ev.provider !== 'dsh') return undefined
   const s = (ev.ext as Record<string, unknown>).seq
   return typeof s === 'number' ? s : undefined
-}
-
-/** 结果文本末尾的退出标记：`[exit code: 1]`、`[shell killed by signal …]` */
-function tailFailed(text: string): boolean {
-  const tail = text.slice(-200)
-  const m = /\[(?:exit code|shell exited: code):?\s*(-?\d+)\]\s*$/.exec(tail)
-  if (m) return m[1] !== '0'
-  return /\[(?:shell )?killed by signal[^\]]*\]\s*$|\[status: (?:killed|failed)[^\]]*\]\s*$/.test(tail)
 }
 
 /**
