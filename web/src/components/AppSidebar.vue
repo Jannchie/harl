@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import type { SessionInfo } from '../api'
-import { groupAgents, newestFirst, rootOf, RUNNING_MS, sessionTitle, type AgentGroup } from '../lib/agents'
+import { forest, groupAgents, RUNNING_MS, sessionTitle, type AgentGroup } from '../lib/agents'
 import { fmtBytes, fmtInt, tn } from '../lib/format'
 import { RECENCY, recencyOf, startOfDay, useNow } from '../lib/now'
 import { usePref } from '../lib/prefs'
@@ -101,19 +101,7 @@ const NO_AGENTS: ReturnType<typeof groupAgents> = { plain: [], runs: [] }
  * 只留 bySession 选中的那份。父会话不在列表里的子会话当根会话。
  * 不搜索时的分组和解析好的 mtime 也在这里算，只在会话列表刷新时重算 */
 const tree = computed(() => {
-  const pick = bySession.value
-  const list = (sessions.value ?? []).filter((s) => pick.get(s.session) === s).sort(newestFirst)
-  const kids = new Map<string, SessionInfo[]>()
-  const top: SessionInfo[] = []
-  for (const s of list) {
-    const root = rootOf(s, pick)
-    if (root === s) top.push(s)
-    else {
-      const k = kids.get(root.id)
-      if (k) k.push(s)
-      else kids.set(root.id, [s])
-    }
-  }
+  const { list, top, kids } = forest(sessions.value ?? [], bySession.value)
   const grouped = new Map([...kids].map(([id, k]) => [id, groupAgents(k)] as const))
   const stamps = list.map((s) => [s.id, Date.parse(s.mtime)] as const)
   return { top, kids, grouped, stamps }

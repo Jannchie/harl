@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { fmtBytes, fmtInt, fmtPct, tn } from '../lib/format'
 import { projectOf } from '../lib/project'
 import { providerDot, providerName } from '../lib/providers'
-import { loadSessions, machineName, sessions, sessionsError, status, statusError } from '../lib/sessions'
+import { forest } from '../lib/agents'
+import { bySession, loadSessions, machineName, sessions, sessionsError, status, statusError } from '../lib/sessions'
 import AtomSpinner from '../components/AtomSpinner.vue'
 import TimeStamp from '../components/TimeStamp.vue'
 
@@ -40,12 +41,8 @@ const byProvider = computed(() => {
   return [...m.entries()].sort((a, b) => b[1] - a[1])
 })
 
-const recent = computed(() =>
-  [...(sessions.value ?? [])]
-    .filter((s) => !s.parent_session)
-    .sort((a, b) => (a.mtime < b.mtime ? 1 : -1))
-    .slice(0, 8),
-)
+/** 最近的根会话，和侧栏同一口径（`forest`）：副本只算一份，父会话不在列表里的子 agent 也算根 */
+const recent = computed(() => forest(sessions.value ?? [], bySession.value).top.slice(0, 8))
 </script>
 
 <template>

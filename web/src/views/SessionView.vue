@@ -38,7 +38,9 @@ onMounted(() => loadSessions())
 const info = computed(() => sessions.value?.find((s) => s.id === props.id) ?? null)
 const parent = computed(() => (info.value?.parent_session ? (bySession.value.get(info.value.parent_session) ?? null) : null))
 const children = computed(() =>
-  info.value ? (sessions.value ?? []).filter((s) => s.parent_session === info.value!.session && s.id !== props.id) : [],
+  info.value
+    ? (sessions.value ?? []).filter((s) => s.parent_session === info.value!.session && s.id !== props.id && bySession.value.get(s.session) === s)
+    : [],
 )
 
 // 路由 id 是快照哈希，每次 capture 都会换：列表是 capture 之前拉的就找不到当前 id。

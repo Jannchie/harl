@@ -3,7 +3,7 @@
 // 各 provider 的日志里能拿到什么协作记录见 fleetScan.ts。
 import { markRaw, reactive } from 'vue'
 import type { Event, SessionInfo } from '../api'
-import { isRunning, sessionTitle } from './agents'
+import { ancestryOf, isRunning, sessionTitle } from './agents'
 import { fleetCache } from './ctxView'
 import { PARENT_ALIASES, scanCollab, type CollabDigest, type CollabRecord, type Delegation, type Settle, type TaskRev } from './fleetScan'
 import type { FleetJob, FleetJobResult } from './fleetJob'
@@ -21,16 +21,8 @@ export interface FamilyCard {
 /** 父会话链 + 当前 + 子孙（深度优先，同级按 mtime） */
 export function familyCards(info: SessionInfo, bySession: Map<string, SessionInfo>): FamilyCard[] {
   const out: FamilyCard[] = []
-  const parents: SessionInfo[] = []
-  let p = info.parent_session
-  const seen = new Set<string>([info.session])
-  while (p && !seen.has(p)) {
-    seen.add(p)
-    const s = bySession.get(p)
-    if (!s) break
-    parents.unshift(s)
-    p = s.parent_session
-  }
+  const parents = ancestryOf(info, bySession).chain
+  const seen = new Set<string>([info.session, ...parents.map((s) => s.session)])
   parents.forEach((s, i) => out.push({ info: s, depth: i, role: 'parent', parent: i ? parents[i - 1]!.session : null }))
   out.push({ info, depth: parents.length, role: 'current', parent: parents.at(-1)?.session ?? null })
   const kids = new Map<string, SessionInfo[]>()

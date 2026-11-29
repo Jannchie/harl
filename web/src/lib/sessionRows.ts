@@ -1,6 +1,6 @@
 // 会话列表（卡片 / 表格）共用的一行：会话本身 + 前端算出来的项目、计费 tokens、进行中、会话家族合计
 import type { SessionInfo } from '../api'
-import { isRunning, RUNNING_MS, sessionTitle } from './agents'
+import { ancestryOf, isRunning, RUNNING_MS, sessionTitle } from './agents'
 import type { PricedSessionRow } from './pricing'
 import { projectOf, type Project } from './project'
 import { totalTokens } from './tokens'
@@ -26,21 +26,14 @@ export interface ListRow {
 }
 
 /**
- * 会话家族的键：沿 parent_session 一路往上找到根会话。
+ * 会话家族的键（`ancestryOf` 的 familyKey：父链最顶上的会话，缺失的父也算）。
  * SessionRow 不带自己的会话 id，要靠会话列表（/api/sessions）把快照 id 对到会话 id；
  * 列表还没到或对不上时退回到直接父会话（同一个父的子 agent 仍能归在一起）
  */
 function familyKey(s: PricedSessionRow, byId: Map<string, SessionInfo>, bySession: Map<string, SessionInfo>): string {
   const info = byId.get(s.id)
   if (!info) return s.parent_session ? `s:${s.parent_session}` : `id:${s.id}`
-  let cur = info.session
-  let parent = info.parent_session
-  // 防环：最多爬 32 层
-  for (let i = 0; parent && i < 32; i++) {
-    cur = parent
-    parent = bySession.get(parent)?.parent_session ?? null
-  }
-  return `s:${cur}`
+  return `s:${ancestryOf(info, bySession).familyKey}`
 }
 
 export function buildRows(

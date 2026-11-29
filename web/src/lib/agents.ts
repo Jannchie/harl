@@ -16,17 +16,55 @@ export function sessionTitle(s: { title?: string | null; label?: string | null }
   return s.label || s.title || null
 }
 
-/** 父链一直往上找到列表里最顶上的那个；父会话不在列表里就停在那一层。成环（不该有）时停在回到起点之前 */
-export function rootOf(s: SessionInfo, bySession: Map<string, SessionInfo>): SessionInfo {
-  let cur = s
+/** 一个会话的父链。根会话、会话家族都从这里来，别处不要自己再走一遍 parent_session */
+export interface Ancestry {
+  /** 列表里有的祖先，从最顶上到直接父；自己就是根时是空的 */
+  chain: SessionInfo[]
+  /** 家族键：父链最顶上那个会话的 id。父会话不在列表里（没采集到、被删了）时就是那个缺失的父，
+   * 所以同一个缺失的父下面的孤儿兄弟仍是一家——合计用它；要显示根会话用 rootOf（只能是列表里有的） */
+  familyKey: string
+}
+
+/** 沿 parent_session 往上走到头。成环（不该有）时停在回到已走过的会话之前 */
+export function ancestryOf(s: Pick<SessionInfo, 'session' | 'parent_session'>, bySession: Map<string, SessionInfo>): Ancestry {
+  const chain: SessionInfo[] = []
   const seen = new Set([s.session])
-  for (let p = s.parent_session; p && !seen.has(p); p = cur.parent_session) {
+  let familyKey = s.session
+  for (let p = s.parent_session; p && !seen.has(p); ) {
     seen.add(p)
+    familyKey = p
     const up = bySession.get(p)
     if (!up) break
-    cur = up
+    chain.unshift(up)
+    p = up.parent_session
   }
-  return cur
+  return { chain, familyKey }
+}
+
+/** 根会话：父链上列表里最顶上的那个；父会话不在列表里的子 agent 自己当根（总得有一行能显示） */
+export function rootOf(s: SessionInfo, bySession: Map<string, SessionInfo>): SessionInfo {
+  return ancestryOf(s, bySession).chain[0] ?? s
+}
+
+/** 会话列表拆成根会话和各自的全部后代（父链拉平，不论隔几层），都按 mtime 从新到旧。
+ * 同一个会话的几份副本（多机器、Claude Desktop 的 ssh 镜像）只留 bySession 选中的那份 */
+export function forest(
+  sessions: readonly SessionInfo[],
+  bySession: Map<string, SessionInfo>,
+): { list: SessionInfo[]; top: SessionInfo[]; kids: Map<string, SessionInfo[]> } {
+  const list = sessions.filter((s) => bySession.get(s.session) === s).sort(newestFirst)
+  const top: SessionInfo[] = []
+  const kids = new Map<string, SessionInfo[]>()
+  for (const s of list) {
+    const root = rootOf(s, bySession)
+    if (root === s) top.push(s)
+    else {
+      const k = kids.get(root.id)
+      if (k) k.push(s)
+      else kids.set(root.id, [s])
+    }
+  }
+  return { list, top, kids }
 }
 
 /** 一次 workflow 运行的子 agent */
