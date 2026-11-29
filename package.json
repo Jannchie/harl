@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:sample": "node scripts/dev.mjs --sample",
     "check": "node scripts/check-arch.mjs",
     "dev:api": "cargo run -p harl -- serve",
     "capture": "cargo run -p harl -- capture",

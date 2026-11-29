@@ -12,9 +12,20 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const isWin = process.platform === 'win32'
 const env = { ...process.env, FORCE_COLOR: '1', CARGO_TERM_COLOR: 'always' }
 
+// `--sample`（pnpm dev:sample）：不碰真实数据，起一份只有样例会话的后端（scripts/sample.mjs 现造，每次重来）。
+// 端口也错开，可以和自己常开着的 harl serve 并存；vite 的 /api 代理跟着指过去
+const SAMPLE_PORT = '7463'
+let serve = ['serve']
+if (process.argv.includes('--sample')) {
+  const { generate } = await import('./sample.mjs')
+  const { home, data } = generate()
+  serve = ['--data-dir', data, 'serve', '--port', SAMPLE_PORT, '--root', home]
+  env.HARL_API = `http://127.0.0.1:${SAMPLE_PORT}`
+}
+
 // 和根目录 package.json 的 dev:api、web/package.json 的 dev 是同一条命令，改一边记得改另一边
 const tasks = [
-  { name: 'api', color: 34, cmd: 'cargo', args: ['run', '-p', 'harl', '--', 'serve'], cwd: root },
+  { name: 'api', color: 34, cmd: 'cargo', args: ['run', '-p', 'harl', '--', ...serve], cwd: root },
   { name: 'web', color: 32, cmd: process.execPath, args: [path.join(root, 'web/node_modules/vite/bin/vite.js')], cwd: path.join(root, 'web') },
 ]
 
