@@ -14,7 +14,8 @@ use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
 use super::{
-    Agent, AgentKind, LineNormalizer, Provider, dir_name, parse_json_string, split_parts, take, take_content_texts, take_str, take_u64, take_usage, tools,
+    Agent, AgentKind, LineNormalizer, Provider, dir_name, parse_json_string, split_parts, take, take_content_texts,
+    take_str, take_u64, take_usage, tools,
 };
 use crate::event::{Event, Kind, Prov, Role, Scope, Signal, Tool};
 
@@ -381,7 +382,10 @@ mod tests {
         assert_eq!(t.category, Some(crate::event::ToolCategory::Shell));
         let t = evs[1].tool.as_ref().unwrap();
         assert_eq!((evs[1].kind, evs[1].role), (Kind::ToolResult, Some(Role::Tool)));
-        assert_eq!((t.call_id.as_str(), t.output.as_ref(), t.status.as_deref()), ("c1", Some(&json!("a\nb")), Some("ok")));
+        assert_eq!(
+            (t.call_id.as_str(), t.output.as_ref(), t.status.as_deref()),
+            ("c1", Some(&json!("a\nb")), Some("ok"))
+        );
         assert_eq!(evs[1].ext["data"]["message"], json!({"source":{"kind":"tool","callId":"c1"}}));
         let t = evs[2].tool.as_ref().unwrap();
         assert_eq!((t.call_id.as_str(), t.status.as_deref()), ("c2", Some("error")));
@@ -409,7 +413,10 @@ mod tests {
         ]);
         let t = evs[0].tool.as_ref().unwrap();
         assert_eq!((evs[0].kind, evs[0].role), (Kind::ToolResult, Some(Role::Tool)));
-        assert_eq!((t.call_id.as_str(), t.output.as_ref(), t.status.as_deref()), ("c1", Some(&json!("a\nb")), Some("ok")));
+        assert_eq!(
+            (t.call_id.as_str(), t.output.as_ref(), t.status.as_deref()),
+            ("c1", Some(&json!("a\nb")), Some("ok"))
+        );
         assert_eq!(
             evs[0].ext["data"]["message"],
             json!({"role":"tool","source":{"kind":"tool","callId":"c1"},"id":"r1"})
@@ -420,7 +427,10 @@ mod tests {
         assert_eq!(t.output.as_ref().and_then(Value::as_array).map(Vec::len), Some(2));
         assert_eq!(t.output.as_ref().unwrap()[1]["type"], json!("image"));
         let t = evs[2].tool.as_ref().unwrap();
-        assert_eq!((t.call_id.as_str(), t.output.as_ref(), t.status.as_deref()), ("c3", Some(&json!("denied")), Some("error")));
+        assert_eq!(
+            (t.call_id.as_str(), t.output.as_ref(), t.status.as_deref()),
+            ("c3", Some(&json!("denied")), Some("error"))
+        );
     }
 
     // 压缩记录带 signal；developer/message 是注入的上下文
@@ -443,11 +453,16 @@ mod tests {
     #[test]
     fn subagent_parent_from_header() {
         let path = "/home/me/.dsh/sessions/--E-p--/63ca/session.jsonl.zstd";
-        let evs = super::super::run(&PROVIDER, path, &[
-            &json!({"type":"session","version":0,"id":"63ca","createdAt":1786636196469i64,
-                "parentSession":"session-cecd","origin":"subagent","delegationDepth":1}).to_string(),
-            &json!({"type":"turn/start","seq":0,"time":1,"data":{"turn":1}}).to_string(),
-        ]);
+        let evs = super::super::run(
+            &PROVIDER,
+            path,
+            &[
+                &json!({"type":"session","version":0,"id":"63ca","createdAt":1786636196469i64,
+                "parentSession":"session-cecd","origin":"subagent","delegationDepth":1})
+                .to_string(),
+                &json!({"type":"turn/start","seq":0,"time":1,"data":{"turn":1}}).to_string(),
+            ],
+        );
         assert_eq!(evs[0].session, "63ca");
         assert_eq!(evs[0].ts, DateTime::from_timestamp_millis(1786636196469));
         assert_eq!(evs[0].parent_session.as_deref(), Some("session-cecd"));
@@ -459,7 +474,10 @@ mod tests {
     fn superseded_by_newer_versions() {
         let d = "/h/.dsh/sessions/--E--/session-a";
         let f = |v: &str| format!("{d}/{v}");
-        assert_eq!((PROVIDER.superseded_by)(&f("session.jsonl.zstd")), vec![f("session.v4.jsonl.zstd"), f("session.v3.jsonl.zstd")]);
+        assert_eq!(
+            (PROVIDER.superseded_by)(&f("session.jsonl.zstd")),
+            vec![f("session.v4.jsonl.zstd"), f("session.v3.jsonl.zstd")]
+        );
         assert_eq!((PROVIDER.superseded_by)(&f("session.v3.jsonl.zstd")), vec![f("session.v4.jsonl.zstd")]);
         assert!((PROVIDER.superseded_by)(&f("session.v4.jsonl.zstd")).is_empty());
         assert!((PROVIDER.superseded_by)(&f("other.jsonl.zstd")).is_empty());

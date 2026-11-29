@@ -384,7 +384,8 @@ impl Composer {
         if let Some(op) = obj(ext.get("surfaceOp"))
             && op.get("op").and_then(Value::as_str) == Some("replace")
             && !self.compaction_pending
-            && let (Some(a), Some(b)) = (op.get("startSeq").and_then(Value::as_u64), op.get("endSeq").and_then(Value::as_u64))
+            && let (Some(a), Some(b)) =
+                (op.get("startSeq").and_then(Value::as_u64), op.get("endSeq").and_then(Value::as_u64))
         {
             let hit: Vec<u64> = self.by_raw.keys().copied().filter(|k| (a..=b).contains(k)).collect();
             for k in hit {
@@ -415,12 +416,17 @@ impl Composer {
             Kind::ToolResult => {
                 if let Some(tool) = &ev.tool {
                     let call = self.calls.remove(&tool.call_id);
-                    let name = if tool.name.is_empty() { call.as_ref().map_or("", |c| c.0.as_str()) } else { tool.name.as_str() };
+                    let name = if tool.name.is_empty() {
+                        call.as_ref().map_or("", |c| c.0.as_str())
+                    } else {
+                        tool.name.as_str()
+                    };
                     let (c, found) = output_chars(tool.output.as_ref());
                     let skill_tool = SKILL_TOOLS.contains(&name);
                     let m = if skill_tool || call.is_none() { found } else { None };
-                    let skill = (skill_tool || m.is_some())
-                        .then(|| m.or_else(|| call.as_ref().and_then(|c| c.1.clone())).unwrap_or_else(|| name.to_string()));
+                    let skill = (skill_tool || m.is_some()).then(|| {
+                        m.or_else(|| call.as_ref().and_then(|c| c.1.clone())).unwrap_or_else(|| name.to_string())
+                    });
                     self.add(if skill.is_some() { Cat::Skill } else { Cat::Tool }, c.block() + 4, raw);
                     let failed = tool.failed();
                     if let Some(s) = skill
@@ -437,7 +443,11 @@ impl Composer {
                 let text = ev.text.as_deref().unwrap_or("");
                 if ev.compact_summary() {
                     self.inject(chars_of(text), Cat::Inject, raw);
-                } else if self.turn_prompt.as_ref().is_some_and(|(t, p)| *t == ev.turn.as_ref().map(|s| s.id.clone()) && p == text) {
+                } else if self
+                    .turn_prompt
+                    .as_ref()
+                    .is_some_and(|(t, p)| *t == ev.turn.as_ref().map(|s| s.id.clone()) && p == text)
+                {
                     self.turn_prompt = None;
                 } else {
                     self.add_user(text, raw);
@@ -482,7 +492,13 @@ impl Composer {
         load
     }
 
-    fn header(&mut self, ev: &Event, ty: &str, data: Option<&Map<String, Value>>, raw: Option<u64>) -> Option<SkillLoad> {
+    fn header(
+        &mut self,
+        ev: &Event,
+        ty: &str,
+        data: Option<&Map<String, Value>>,
+        raw: Option<u64>,
+    ) -> Option<SkillLoad> {
         let ext = &ev.ext;
         match ev.provider {
             "dsh" => match ty {
@@ -514,7 +530,11 @@ impl Composer {
                     if kind == Some("skill-invocation")
                         && let Some(name) = str_at(src, "name")
                     {
-                        return Some(SkillLoad { name: name.to_string(), path: str_at(src, "path").map(String::from), count: true });
+                        return Some(SkillLoad {
+                            name: name.to_string(),
+                            path: str_at(src, "path").map(String::from),
+                            count: true,
+                        });
                     }
                 }
                 _ => {}
@@ -559,7 +579,8 @@ impl Composer {
                             return Some(match self.awaiting_path.take() {
                                 Some(name) => SkillLoad { name, path: Some(path), count: false },
                                 None => {
-                                    let name = path.rsplit(['/', '\\']).find(|s| !s.is_empty()).unwrap_or(&path).to_string();
+                                    let name =
+                                        path.rsplit(['/', '\\']).find(|s| !s.is_empty()).unwrap_or(&path).to_string();
                                     SkillLoad { name, path: Some(path), count: true }
                                 }
                             });
@@ -576,7 +597,11 @@ impl Composer {
                     if t.starts_with("<skill>")
                         && let Some(name) = xml_tag(t, "name")
                     {
-                        return Some(SkillLoad { name: name.to_string(), path: xml_tag(t, "path").map(String::from), count: true });
+                        return Some(SkillLoad {
+                            name: name.to_string(),
+                            path: xml_tag(t, "path").map(String::from),
+                            count: true,
+                        });
                     }
                 }
             }
@@ -732,7 +757,10 @@ mod tests {
         assert_eq!(block(Some("")), 0);
         let mut c = Chars::default();
         c.json(&serde_json::json!({"a": [1, "x\n"], "b": null}));
-        assert_eq!(c.ascii as usize, serde_json::to_string(&serde_json::json!({"a": [1, "x\n"], "b": null})).unwrap().len());
+        assert_eq!(
+            c.ascii as usize,
+            serde_json::to_string(&serde_json::json!({"a": [1, "x\n"], "b": null})).unwrap().len()
+        );
     }
 
     #[test]

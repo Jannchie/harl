@@ -40,10 +40,13 @@ use crate::pack::{self, Finished, Loc};
 mod derived;
 mod manifest;
 
-pub use derived::DerivedGc;
 use derived::DERIVED_SCHEMA;
+pub use derived::DerivedGc;
 pub use manifest::{Latest, Record};
-use manifest::{MANIFEST_VERSION, Manifests, append_records, latest_of, manifest_path, migrate_legacy_manifest, parse_line, read_manifest};
+use manifest::{
+    MANIFEST_VERSION, Manifests, append_records, latest_of, manifest_path, migrate_legacy_manifest, parse_line,
+    read_manifest,
+};
 
 /// 数据目录下的布局（见模块注释）
 const PACKS_DIR: &str = "raw/packs";
@@ -136,7 +139,12 @@ impl Store {
     /// WAL 下多条连接可以同时读、读也不挡写，serve 靠它让并发的读请求不用排队拿一把锁。
     /// 读句柄也会写派生缓存（`put_cached`），和 capture 撞上时等对方的事务提交
     pub fn reopen(&self) -> Result<Self> {
-        Ok(Self { root: self.root.clone(), machine: self.machine.clone(), db: connect(&self.root)?, cache: self.cache.clone() })
+        Ok(Self {
+            root: self.root.clone(),
+            machine: self.machine.clone(),
+            db: connect(&self.root)?,
+            cache: self.cache.clone(),
+        })
     }
 
     pub fn root(&self) -> &Path {
@@ -334,10 +342,7 @@ impl Store {
             .db
             .prepare_cached("SELECT pack, frame_off, inner_off, len FROM chunks WHERE hash=?1")?
             .query_row(params![&hash[..]], |r| {
-                Ok((
-                    r.get(0)?,
-                    Loc { frame_off: r.get::<_, i64>(1)? as u64, inner_off: r.get(2)?, len: r.get(3)? },
-                ))
+                Ok((r.get(0)?, Loc { frame_off: r.get::<_, i64>(1)? as u64, inner_off: r.get(2)?, len: r.get(3)? }))
             })
             .optional()?)
     }
@@ -806,7 +811,9 @@ impl Tree<'_> {
         self.lines
             .chunks(BLOCK_LINES)
             .zip(&self.blocks)
-            .flat_map(|(lines, (bh, bb))| lines.iter().map(|(h, l)| (*h, *l)).chain(std::iter::once((*bh, bb.as_slice()))))
+            .flat_map(|(lines, (bh, bb))| {
+                lines.iter().map(|(h, l)| (*h, *l)).chain(std::iter::once((*bh, bb.as_slice())))
+            })
             .chain(std::iter::once((self.root.0, self.root.1.as_slice())))
     }
 }
@@ -921,7 +928,10 @@ fn machine_id(root: &Path) -> Result<String> {
             Ok(s) if !s.trim().is_empty() => {
                 let id = s.trim();
                 if !is_machine_id(id) {
-                    bail!("{} holds {id:?}, which is not a valid machine id (letters, digits, '-' and '_', at most 64)", path.display());
+                    bail!(
+                        "{} holds {id:?}, which is not a valid machine id (letters, digits, '-' and '_', at most 64)",
+                        path.display()
+                    );
                 }
                 Ok(Some(id.to_string()))
             }
@@ -977,12 +987,8 @@ fn register_machine(root: &Path, id: &str) -> Result<()> {
 }
 
 fn new_machine_id() -> String {
-    let seed = format!(
-        "{}|{}|{}",
-        hostname(),
-        std::process::id(),
-        Utc::now().timestamp_nanos_opt().unwrap_or_default()
-    );
+    let seed =
+        format!("{}|{}|{}", hostname(), std::process::id(), Utc::now().timestamp_nanos_opt().unwrap_or_default());
     hex(&hash(seed.as_bytes()))[..32].to_string()
 }
 
@@ -1099,7 +1105,10 @@ mod tests {
         assert!(matches!(batch.put_snapshot(P, src1, now, bytes1.len() as u64, bytes1).unwrap(), Outcome::Unchanged));
         let mut grown = samples[3].1.clone();
         grown.extend_from_slice(b"{\"z\":1}\n");
-        assert!(matches!(batch.put_snapshot(P, samples[3].0, now, grown.len() as u64, &grown).unwrap(), Outcome::Changed));
+        assert!(matches!(
+            batch.put_snapshot(P, samples[3].0, now, grown.len() as u64, &grown).unwrap(),
+            Outcome::Changed
+        ));
         let done = batch.commit().unwrap();
         assert_eq!(done.new_chunks, 3);
         assert_reconstructs(&store, &[(samples[3].0, grown)]);
@@ -1515,7 +1524,9 @@ mod tests {
     fn chunk_count_cache_stays_exact() {
         let t = TempDir::new("store-chunk-count");
         let mut store = Store::open(t.0.clone()).unwrap();
-        let count = |s: &Store| -> u64 { s.db.query_row("SELECT COUNT(*) FROM chunks", [], |r| r.get::<_, i64>(0)).unwrap() as u64 };
+        let count = |s: &Store| -> u64 {
+            s.db.query_row("SELECT COUNT(*) FROM chunks", [], |r| r.get::<_, i64>(0)).unwrap() as u64
+        };
         let samples = samples();
         assert_eq!(store.stats().unwrap().chunks, 0);
         capture_all(&mut store, &samples[..2]);
@@ -1570,7 +1581,8 @@ mod tests {
             let sizes: Vec<usize> = blocks.iter().map(|b| reader.block_lines(b).unwrap().len()).collect();
             assert_eq!(sizes.iter().sum::<usize>(), all.len(), "{source}");
             // 头两块、最后两块和越过末尾（big 有一百多块，每块都试一遍太慢）
-            let mut starts: Vec<usize> = [0, 1, blocks.len().saturating_sub(2), blocks.len().saturating_sub(1), blocks.len()].into();
+            let mut starts: Vec<usize> =
+                [0, 1, blocks.len().saturating_sub(2), blocks.len().saturating_sub(1), blocks.len()].into();
             starts.retain(|&b| b <= blocks.len());
             starts.sort_unstable();
             starts.dedup();
@@ -1585,7 +1597,8 @@ mod tests {
                         .unwrap();
                     let start: usize = sizes[..b].iter().sum::<usize>() + sizes.get(b).map_or(0, |&n| skip.min(n));
                     assert_eq!(got, all[start..], "{source} block {b} skip {skip}");
-                    let want_last = if b < blocks.len() { reader.block_lines(blocks.last().unwrap()).unwrap() } else { Vec::new() };
+                    let want_last =
+                        if b < blocks.len() { reader.block_lines(blocks.last().unwrap()).unwrap() } else { Vec::new() };
                     assert_eq!(last, want_last);
                 }
             }
@@ -1629,8 +1642,10 @@ mod tests {
             capture_all(&mut store, &samples);
             let (src, mut grown) = samples[3].clone();
             let old_tree = rec(&store.latest().unwrap(), &store, src).tree.clone();
-            grown.extend_from_slice(b"{\"tail\":1}
-");
+            grown.extend_from_slice(
+                b"{\"tail\":1}
+",
+            );
             capture_all(&mut store, &[(src, grown)]);
             let live = rec(&store.latest().unwrap(), &store, src).tree.clone();
             drop(store);
@@ -1638,20 +1653,26 @@ mod tests {
             // 造一个旧库：旧主键，旧版本写的行（含被取代的 tree）
             let db = Connection::open(t.0.join("index.db")).unwrap();
             db.execute_batch(&format!("DROP TABLE derived; {OLD_SCHEMA}{shape};")).unwrap();
-            for (kind, tree, v) in [("stats", &live, 14), ("head", &live, 2), ("stats", &old_tree, 14), ("head", &old_tree, 2)] {
+            for (kind, tree, v) in
+                [("stats", &live, 14), ("head", &live, 2), ("stats", &old_tree, 14), ("head", &old_tree, 2)]
+            {
                 db.execute(OLD_PUT, params![kind, tree, v, "\"old\""]).unwrap();
             }
             drop(db);
 
             let store = Store::open(t.0.clone()).unwrap();
             assert_eq!(derived_key_columns(&store.db).unwrap(), 3);
-            assert_eq!(derived_rows(&store.db, "derived"), [("head".into(), live.clone(), 2), ("stats".into(), live.clone(), 14)]);
+            assert_eq!(
+                derived_rows(&store.db, "derived"),
+                [("head".into(), live.clone(), 2), ("stats".into(), live.clone(), 14)]
+            );
             assert_eq!(derived_rows(&store.db, "derived_legacy").len(), 4);
             assert_eq!(store.cached::<String>("stats", 14, &live).unwrap().as_deref(), Some("old"));
 
             // 旧版本二进制打开迁移后的库：建表语句是空操作，它写自己的版本，不覆盖新版本的行
             let old = Connection::open(t.0.join("index.db")).unwrap();
-            old.execute_batch(&format!("PRAGMA journal_mode=WAL; DROP TABLE IF EXISTS session_stats; {OLD_SCHEMA};")).unwrap();
+            old.execute_batch(&format!("PRAGMA journal_mode=WAL; DROP TABLE IF EXISTS session_stats; {OLD_SCHEMA};"))
+                .unwrap();
             store.put_cached("stats", 15, &live, &"new").unwrap();
             old.execute(OLD_PUT, params!["stats", &live, 13, "\"older\""]).unwrap();
             let got: String = old.query_row(OLD_GET, params!["stats", &live, 13], |r| r.get(0)).unwrap();
@@ -1664,13 +1685,19 @@ mod tests {
                 store.put_cached("head", 2, &format!("gone{i}"), &i).unwrap();
             }
 
-            let gc = store.gc_derived(&[("stats", 15), ("head", 2)], |l| l.values().map(|r| r.tree.clone()).collect()).unwrap();
+            let gc = store
+                .gc_derived(&[("stats", 15), ("head", 2)], |l| l.values().map(|r| r.tree.clone()).collect())
+                .unwrap();
             assert_eq!(gc.legacy, 4);
             assert!(!table_exists(&store.db, "derived_legacy").unwrap());
-            assert_eq!(derived_rows(&store.db, "derived"), [("head".into(), live.clone(), 2), ("stats".into(), live.clone(), 15)]);
+            assert_eq!(
+                derived_rows(&store.db, "derived"),
+                [("head".into(), live.clone(), 2), ("stats".into(), live.clone(), 15)]
+            );
             assert_eq!((gc.kept, gc.deleted, gc.scanned), (2, GC_BATCH * 2 + 7 + 4, GC_BATCH * 2 + 7 + 6));
             // 被删了的旧版本行：旧二进制读到没有，重算再写，照常
-            let gone: Option<String> = old.query_row(OLD_GET, params!["stats", &live, 13], |r| r.get(0)).optional().unwrap();
+            let gone: Option<String> =
+                old.query_row(OLD_GET, params!["stats", &live, 13], |r| r.get(0)).optional().unwrap();
             assert_eq!(gone, None);
             old.execute(OLD_PUT, params!["stats", &live, 13, "\"again\""]).unwrap();
             drop(old);
@@ -1679,7 +1706,9 @@ mod tests {
             // 再打开不再迁移，行都在；再 GC 一次幂等（删掉旧版本刚写回的那行）
             let store = Store::open(t.0.clone()).unwrap();
             assert_eq!(derived_rows(&store.db, "derived").len(), 3);
-            let gc = store.gc_derived(&[("stats", 15), ("head", 2)], |l| l.values().map(|r| r.tree.clone()).collect()).unwrap();
+            let gc = store
+                .gc_derived(&[("stats", 15), ("head", 2)], |l| l.values().map(|r| r.tree.clone()).collect())
+                .unwrap();
             assert_eq!((gc.legacy, gc.deleted, gc.kept), (0, 1, 2));
             store.vacuum().unwrap();
             assert_eq!(store.db_space().unwrap().1, 0);

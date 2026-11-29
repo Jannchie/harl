@@ -91,7 +91,11 @@ impl std::fmt::Display for Captured {
             self.done
                 .pack
                 .as_ref()
-                .map(|(name, bytes)| format!("{name} ({} of {} logical)", human_bytes(*bytes), human_bytes(self.done.logical)))
+                .map(|(name, bytes)| format!(
+                    "{name} ({} of {} logical)",
+                    human_bytes(*bytes),
+                    human_bytes(self.done.logical)
+                ))
                 .unwrap_or_else(|| "-".into())
         )
     }
@@ -150,9 +154,11 @@ impl Changes {
     /// 单个根监听不了只警告；监听器本身建不起来才是错误
     pub fn watch(roots: &[PathBuf]) -> Result<Self> {
         let (tx, rx) = mpsc::channel();
-        let watchers = notify::recommended_watcher(on_change(tx.clone()))
-            .and_then(|n| Ok((n, notify::PollWatcher::new(on_change(tx), notify::Config::default().with_poll_interval(POLL))?)));
-        let (mut native, mut poller) = watchers.map_err(|e| anyhow::anyhow!("{}", t!("serve.watcher_failed", error = e)))?;
+        let watchers = notify::recommended_watcher(on_change(tx.clone())).and_then(|n| {
+            Ok((n, notify::PollWatcher::new(on_change(tx), notify::Config::default().with_poll_interval(POLL))?))
+        });
+        let (mut native, mut poller) =
+            watchers.map_err(|e| anyhow::anyhow!("{}", t!("serve.watcher_failed", error = e)))?;
         for r in roots.iter().filter(|r| r.is_dir()) {
             let w: &mut dyn Watcher = if homes::is_foreign(r) { &mut poller } else { &mut native };
             if let Err(e) = w.watch(r, RecursiveMode::Recursive) {
@@ -180,7 +186,8 @@ fn on_change(tx: mpsc::Sender<()>) -> impl notify::EventHandler {
         if matches!(ev.kind, EventKind::Access(_)) {
             return;
         }
-        let relevant = ev.paths.iter().any(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(store::is_session_file));
+        let relevant =
+            ev.paths.iter().any(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(store::is_session_file));
         if relevant {
             let _ = tx.send(());
         }

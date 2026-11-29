@@ -114,12 +114,7 @@ async fn fetch_latest() -> Result<Option<GhRelease>> {
 }
 
 async fn download(url: &str) -> Result<Vec<u8>> {
-    let resp = client()?
-        .get(url)
-        .send()
-        .await?
-        .error_for_status()
-        .with_context(|| t!("update.download", url = url))?;
+    let resp = client()?.get(url).send().await?.error_for_status().with_context(|| t!("update.download", url = url))?;
     Ok(resp.bytes().await?.to_vec())
 }
 
@@ -187,8 +182,7 @@ fn replace(dir: &Path, files: &[(&str, Vec<u8>)]) -> Result<()> {
                 let ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
                 old = with_suffix(&target, &format!(".old-{ms}"));
             }
-            std::fs::rename(&target, &old)
-                .with_context(|| t!("update.move_aside", path = target.display()))?;
+            std::fs::rename(&target, &old).with_context(|| t!("update.move_aside", path = target.display()))?;
         }
         std::fs::rename(&new, &target).with_context(|| t!("update.swap_in", path = target.display()))?;
     }
@@ -216,8 +210,8 @@ async fn install(rel: &GhRelease, dir: &Path) -> Result<String> {
     let name = asset_name();
     let find = |n: &str| rel.assets.iter().find(|a| a.name == n).map(|a| a.browser_download_url.clone());
     let url = find(&name).with_context(|| t!("update.no_asset", tag = rel.tag_name, name = name))?;
-    let sum_url = find(&format!("{name}.sha256"))
-        .with_context(|| t!("update.no_checksum", tag = rel.tag_name, name = name))?;
+    let sum_url =
+        find(&format!("{name}.sha256")).with_context(|| t!("update.no_checksum", tag = rel.tag_name, name = name))?;
     let archive = download(&url).await?;
     let want = String::from_utf8(download(&sum_url).await?)?;
     let want = want.split_whitespace().next().unwrap_or_default().to_ascii_lowercase();
@@ -504,7 +498,9 @@ mod tests {
         let archive = if cfg!(windows) {
             let mut buf = Cursor::new(Vec::new());
             let mut zip = zip::ZipWriter::new(&mut buf);
-            for (name, body) in [(exe("harl"), b"new-harl".as_slice()), (exe("harlw"), b"new-harlw"), ("README.md".into(), b"x")] {
+            for (name, body) in
+                [(exe("harl"), b"new-harl".as_slice()), (exe("harlw"), b"new-harlw"), ("README.md".into(), b"x")]
+            {
                 zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
                 zip.write_all(body).unwrap();
             }

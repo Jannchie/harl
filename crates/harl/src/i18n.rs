@@ -27,10 +27,7 @@ fn detect() -> &'static str {
         // 显式设了但不认识（比如 fr_FR），就用英文，不再往下看系统语言
         return normalize(&v).unwrap_or(LOCALES[0]);
     }
-    sys_locale::get_locale()
-        .as_deref()
-        .and_then(normalize)
-        .unwrap_or(LOCALES[0])
+    sys_locale::get_locale().as_deref().and_then(normalize).unwrap_or(LOCALES[0])
 }
 
 /// 进程启动时调用一次。被守护运行（harlw / launchd / systemd 拉起、输出写进日志）时固定英文：
@@ -72,36 +69,21 @@ mod tests {
                 continue;
             }
             let file = path.file_name().unwrap().to_string_lossy().into_owned();
-            let table: toml::Table =
-                toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-            assert_eq!(
-                table.get("_version").and_then(|v| v.as_integer()),
-                Some(2),
-                "{file}: 缺 _version = 2"
-            );
+            let table: toml::Table = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(table.get("_version").and_then(|v| v.as_integer()), Some(2), "{file}: 缺 _version = 2");
             for (key, value) in table.iter().filter(|(k, _)| *k != "_version") {
                 if let Some(prev) = seen.insert(key.clone(), file.clone()) {
                     panic!("{key} 在 {prev} 和 {file} 里重复定义");
                 }
-                let tr = value
-                    .as_table()
-                    .unwrap_or_else(|| panic!("{file}: {key} 不是表"));
+                let tr = value.as_table().unwrap_or_else(|| panic!("{file}: {key} 不是表"));
                 let texts: Vec<&str> = LOCALES
                     .iter()
-                    .map(|l| {
-                        tr.get(*l)
-                            .and_then(|v| v.as_str())
-                            .unwrap_or_else(|| panic!("{file}: {key} 缺 {l}"))
-                    })
+                    .map(|l| tr.get(*l).and_then(|v| v.as_str()).unwrap_or_else(|| panic!("{file}: {key} 缺 {l}")))
                     .collect();
                 assert_eq!(tr.len(), LOCALES.len(), "{file}: {key} 有多余的语言");
                 let want = placeholders(texts[0]);
                 for (l, text) in LOCALES.iter().zip(&texts).skip(1) {
-                    assert_eq!(
-                        placeholders(text),
-                        want,
-                        "{file}: {key} 的 {l} 占位符和 en 不一致"
-                    );
+                    assert_eq!(placeholders(text), want, "{file}: {key} 的 {l} 占位符和 en 不一致");
                 }
             }
         }
@@ -113,19 +95,11 @@ mod tests {
             let code = std::fs::read_to_string(&path).unwrap();
             for (i, _) in code.match_indices("t!(\"") {
                 // format!( / print!( 之类的结尾也是 t!(
-                if code[..i]
-                    .chars()
-                    .next_back()
-                    .is_some_and(|c| c.is_alphanumeric() || c == '_')
-                {
+                if code[..i].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_') {
                     continue;
                 }
                 let key = code[i + 4..].split('"').next().unwrap();
-                assert!(
-                    seen.contains_key(key),
-                    "{}: t!(\"{key}\") 没有译文",
-                    path.display()
-                );
+                assert!(seen.contains_key(key), "{}: t!(\"{key}\") 没有译文", path.display());
             }
         }
     }

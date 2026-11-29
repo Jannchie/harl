@@ -31,8 +31,8 @@ use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
 use super::{
-    Agent, AgentKind, LineNormalizer, Provider, Title, clip, file_stem, first_line, join_texts, parse_json_string, take, take_content_texts, take_str, take_text_part, take_ts,
-    tools, xml_tag,
+    Agent, AgentKind, LineNormalizer, Provider, Title, clip, file_stem, first_line, join_texts, parse_json_string,
+    take, take_content_texts, take_str, take_text_part, take_ts, tools, xml_tag,
 };
 use crate::event::{Event, Kind, Link, Prov, Role, Scope, Signal, Tool, Usage};
 
@@ -147,11 +147,17 @@ impl Normalizer {
 /// `source.subagent`：`"review"` 这类字符串是 Codex 自己起的子任务；`thread_spawn` 是 spawn_agent 起的，
 /// 带 agent 路径（`/root/web_audit`）、昵称和角色
 fn agent_of(sub: Option<&Value>) -> Agent {
-    let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let s = |v: &Value, k: &str| {
+        v.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+    };
     match sub {
-        Some(Value::String(kind)) => Agent { kind: kind.as_str().into(), label: Some(format!("/{kind}")), ..Default::default() },
+        Some(Value::String(kind)) => {
+            Agent { kind: kind.as_str().into(), label: Some(format!("/{kind}")), ..Default::default() }
+        }
         Some(v) => {
-            let Some(spawn) = v.get("thread_spawn") else { return Agent { kind: AgentKind::Subagent, ..Default::default() } };
+            let Some(spawn) = v.get("thread_spawn") else {
+                return Agent { kind: AgentKind::Subagent, ..Default::default() };
+            };
             let path = s(spawn, "agent_path").and_then(|p| p.rsplit('/').find(|x| !x.is_empty()).map(str::to_string));
             let name = path.or_else(|| s(spawn, "agent_nickname"));
             let label = match (name, s(spawn, "agent_role")) {
@@ -176,7 +182,8 @@ pub fn wrapper_title(t: &str) -> Option<Title> {
         let req = rest.split_once("## My request for Codex:").and_then(|(_, req)| first_line(req));
         return Some(req.map_or(Title::Skip, Title::Real));
     }
-    t.starts_with("<user_action>").then(|| xml_tag(t, "action").map_or(Title::Skip, |a| Title::Fallback(format!("/{a}"))))
+    t.starts_with("<user_action>")
+        .then(|| xml_tag(t, "action").map_or(Title::Skip, |a| Title::Fallback(format!("/{a}"))))
 }
 
 impl LineNormalizer for Normalizer {
@@ -218,14 +225,8 @@ impl LineNormalizer for Normalizer {
         };
         let ty = p.get("type").and_then(Value::as_str).unwrap_or("").to_string();
 
-        let mut ev = Event {
-            provider: PROVIDER.name,
-            session: self.session.clone(),
-            seq,
-            ts,
-            prov,
-            ..Default::default()
-        };
+        let mut ev =
+            Event { provider: PROVIDER.name, session: self.session.clone(), seq, ts, prov, ..Default::default() };
 
         if outer == "session_meta" {
             let is_own = !self.seen_meta || p.get("id").and_then(Value::as_str) == Some(self.session.as_str());
@@ -279,7 +280,8 @@ impl LineNormalizer for Normalizer {
                     self.model = Some(m.to_string());
                 }
                 // 老的写在顶层 `effort`，新的在 `collaboration_mode.settings.reasoning_effort`
-                let effort = p.get("effort").or_else(|| p.get("collaboration_mode")?.get("settings")?.get("reasoning_effort"));
+                let effort =
+                    p.get("effort").or_else(|| p.get("collaboration_mode")?.get("settings")?.get("reasoning_effort"));
                 if let Some(e) = effort.and_then(Value::as_str) {
                     self.effort = Some(e.to_string());
                 }
@@ -295,7 +297,8 @@ impl LineNormalizer for Normalizer {
             }
             ("event_msg", "token_count") => {
                 if let Some(Value::Object(info)) = p.get_mut("info") {
-                    let total = info.get("total_token_usage").and_then(|t| t.get("total_tokens")).and_then(Value::as_u64);
+                    let total =
+                        info.get("total_token_usage").and_then(|t| t.get("total_tokens")).and_then(Value::as_u64);
                     let fresh = total.is_some() && total != self.last_total;
                     self.last_total = total.or(self.last_total);
                     if fresh && !self.has_records {
@@ -312,8 +315,10 @@ impl LineNormalizer for Normalizer {
                 }
                 Some("user") => {
                     ev.text = take_texts(&mut p);
-                    let injected =
-                        ev.text.as_deref().is_some_and(|t| INJECTED_PREFIXES.iter().any(|x| t.trim_start().starts_with(x)));
+                    let injected = ev
+                        .text
+                        .as_deref()
+                        .is_some_and(|t| INJECTED_PREFIXES.iter().any(|x| t.trim_start().starts_with(x)));
                     if injected {
                         ev.kind = Kind::RequestHeader;
                     } else {
@@ -471,7 +476,6 @@ fn take_reasoning(m: &mut Map<String, Value>) -> Option<String> {
     join_texts(texts)
 }
 
-
 /// 工具输出和是否失败。三种形状：
 /// - 老版本：JSON 字符串 `{"output": "...", "metadata": {"exit_code": n}}`
 /// - 现在：纯文本，命令类的带 `Process exited with code n` 头
@@ -529,10 +533,14 @@ mod tests {
     }
 
     fn token_count(s: u32, total: u64, input: u64, cached: u64, output: u64) -> Value {
-        line(s, "event_msg", json!({"type":"token_count","info":{
+        line(
+            s,
+            "event_msg",
+            json!({"type":"token_count","info":{
             "total_token_usage":{"total_tokens":total},
             "last_token_usage":{"input_tokens":input,"cached_input_tokens":cached,"output_tokens":output,
-                "reasoning_output_tokens":1,"total_tokens":input+output}}}))
+                "reasoning_output_tokens":1,"total_tokens":input+output}}}),
+        )
     }
 
     /// 一个典型 turn：注入的上下文、用户消息、两次模型调用（中间一次工具），token_count 重复一次
@@ -540,16 +548,44 @@ mod tests {
         vec![
             line(0, "session_meta", json!({"id":UUID,"timestamp":at(0),"cwd":"E:\\proj","originator":"codex-tui"})),
             line(1, "event_msg", json!({"type":"task_started","turn_id":"t1","started_at":1})),
-            line(1, "response_item", json!({"type":"message","role":"developer","content":[{"type":"input_text","text":"<permissions>"}]})),
-            line(1, "response_item", json!({"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for E:\\proj"}]})),
+            line(
+                1,
+                "response_item",
+                json!({"type":"message","role":"developer","content":[{"type":"input_text","text":"<permissions>"}]}),
+            ),
+            line(
+                1,
+                "response_item",
+                json!({"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for E:\\proj"}]}),
+            ),
             line(1, "turn_context", json!({"turn_id":"t1","cwd":"E:\\proj","model":"gpt-5.5","effort":"xhigh"})),
-            line(1, "response_item", json!({"type":"message","role":"user","content":[{"type":"input_text","text":"看下 pod"}]})),
+            line(
+                1,
+                "response_item",
+                json!({"type":"message","role":"user","content":[{"type":"input_text","text":"看下 pod"}]}),
+            ),
             line(2, "event_msg", json!({"type":"token_count","info":null})),
-            line(5, "response_item", json!({"type":"reasoning","summary":[{"type":"summary_text","text":"想"}],"content":null,"encrypted_content":"x"})),
-            line(6, "response_item", json!({"type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"kubectl\"}","call_id":"c1"})),
+            line(
+                5,
+                "response_item",
+                json!({"type":"reasoning","summary":[{"type":"summary_text","text":"想"}],"content":null,"encrypted_content":"x"}),
+            ),
+            line(
+                6,
+                "response_item",
+                json!({"type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"kubectl\"}","call_id":"c1"}),
+            ),
             token_count(6, 100, 80, 50, 20),
-            line(9, "response_item", json!({"type":"function_call_output","call_id":"c1","output":"Chunk ID: 1\nWall time: 1 seconds\nProcess exited with code 1\nOutput:\nboom"})),
-            line(12, "response_item", json!({"type":"message","role":"assistant","content":[{"type":"output_text","text":"查不到"}]})),
+            line(
+                9,
+                "response_item",
+                json!({"type":"function_call_output","call_id":"c1","output":"Chunk ID: 1\nWall time: 1 seconds\nProcess exited with code 1\nOutput:\nboom"}),
+            ),
+            line(
+                12,
+                "response_item",
+                json!({"type":"message","role":"assistant","content":[{"type":"output_text","text":"查不到"}]}),
+            ),
             token_count(12, 190, 70, 60, 20),
             line(12, "event_msg", json!({"type":"task_complete","turn_id":"t1"})),
             // 下一轮开头重报一次同样的累计值：不是新的一步
@@ -631,18 +667,34 @@ mod tests {
     #[test]
     fn usage_records_win_over_token_count() {
         let rec = |s: u32, input: u64| {
-            line(s, "token_usage_record", json!({"turn_id":"t1","response_id":format!("r{s}"),
-                "usage":{"input_tokens":input,"cached_input_tokens":0,"output_tokens":1,"total_tokens":input+1}}))
+            line(
+                s,
+                "token_usage_record",
+                json!({"turn_id":"t1","response_id":format!("r{s}"),
+                "usage":{"input_tokens":input,"cached_input_tokens":0,"output_tokens":1,"total_tokens":input+1}}),
+            )
         };
         let s = session_stats(&run(&[
             line(0, "event_msg", json!({"type":"task_started","turn_id":"t1","started_at":0})),
             line(0, "turn_context", json!({"model":"gpt-6"})),
-            line(1, "response_item", json!({"type":"custom_tool_call","name":"apply_patch","input":"*** Begin Patch","call_id":"c1"})),
+            line(
+                1,
+                "response_item",
+                json!({"type":"custom_tool_call","name":"apply_patch","input":"*** Begin Patch","call_id":"c1"}),
+            ),
             rec(1, 10),
-            line(2, "response_item", json!({"type":"custom_tool_call_output","call_id":"c1",
-                "output":"{\"output\":\"Success\",\"metadata\":{\"exit_code\":0}}"})),
+            line(
+                2,
+                "response_item",
+                json!({"type":"custom_tool_call_output","call_id":"c1",
+                "output":"{\"output\":\"Success\",\"metadata\":{\"exit_code\":0}}"}),
+            ),
             token_count(2, 11, 10, 0, 1),
-            line(3, "response_item", json!({"type":"message","role":"assistant","content":[{"type":"output_text","text":"好"}]})),
+            line(
+                3,
+                "response_item",
+                json!({"type":"message","role":"assistant","content":[{"type":"output_text","text":"好"}]}),
+            ),
             rec(3, 20),
             token_count(3, 32, 20, 0, 1),
         ]));
@@ -661,9 +713,13 @@ mod tests {
             super::super::line_event(&mut n, 0, &[0; 32], l.to_string().as_bytes());
             n.agent()
         };
-        let a = meta(json!({"subagent":{"thread_spawn":{"parent_thread_id":"p","depth":1,"agent_path":"/root/web_audit","agent_nickname":"Arendt","agent_role":null}}}));
+        let a = meta(
+            json!({"subagent":{"thread_spawn":{"parent_thread_id":"p","depth":1,"agent_path":"/root/web_audit","agent_nickname":"Arendt","agent_role":null}}}),
+        );
         assert_eq!((a.kind, a.label.as_deref()), (AgentKind::Subagent, Some("web_audit")));
-        let a = meta(json!({"subagent":{"thread_spawn":{"parent_thread_id":"p","agent_nickname":"Rawls","agent_role":"explorer"}}}));
+        let a = meta(
+            json!({"subagent":{"thread_spawn":{"parent_thread_id":"p","agent_nickname":"Rawls","agent_role":"explorer"}}}),
+        );
         assert_eq!(a.label.as_deref(), Some("Rawls · explorer"));
         let a = meta(json!({"subagent":"review"}));
         assert_eq!((a.kind, a.label.as_deref()), (AgentKind::Other("review".into()), Some("/review")));

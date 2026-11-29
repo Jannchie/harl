@@ -716,7 +716,10 @@ mod tests {
         ]);
         assert_eq!(s.turns, 2);
         assert_eq!(s.by_model["gpt-x"].steps, 2);
-        assert_eq!(s.by_model["gpt-x"].tokens, Tokens { input: 2, output: 2, cache_read: 0, cache_write: 0, ..Default::default() });
+        assert_eq!(
+            s.by_model["gpt-x"].tokens,
+            Tokens { input: 2, output: 2, cache_read: 0, cache_write: 0, ..Default::default() }
+        );
         // 没有显式时长：turn 内首尾之差
         assert_eq!(s.turn_stats[0].wall_ms, 1000);
         assert_eq!(s.turn_stats[1].wall_ms, 5000);
@@ -858,7 +861,9 @@ mod tests {
     #[test]
     fn last_user_is_one_line_and_truncated() {
         let long = "字".repeat(LAST_USER_CHARS + 10);
-        let line = format!(r#"{{"type":"user","uuid":"u1","promptId":"p1","timestamp":"2026-09-19T00:00:00Z","message":{{"role":"user","content":"{long}"}}}}"#);
+        let line = format!(
+            r#"{{"type":"user","uuid":"u1","promptId":"p1","timestamp":"2026-09-19T00:00:00Z","message":{{"role":"user","content":"{long}"}}}}"#
+        );
         let s = stats_of(&[&line]);
         let got = s.last_user.unwrap();
         assert_eq!(got.chars().count(), LAST_USER_CHARS + 1);
@@ -870,10 +875,25 @@ mod tests {
     #[test]
     fn use_tables_merge() {
         let t = |s: &str| Some(s.parse::<DateTime<Utc>>().unwrap());
-        let mut a = UseTable::from([("x".into(), UseAgg { n: 1, last_ts: t("2026-01-01T00:00:00Z"), path: Some("old".into()), ..Default::default() })]);
-        let b = UseTable::from([("x".into(), UseAgg { n: 2, failures: 1, last_ts: t("2026-02-01T00:00:00Z"), path: Some("new".into()), ..Default::default() })]);
+        let mut a = UseTable::from([(
+            "x".into(),
+            UseAgg { n: 1, last_ts: t("2026-01-01T00:00:00Z"), path: Some("old".into()), ..Default::default() },
+        )]);
+        let b = UseTable::from([(
+            "x".into(),
+            UseAgg {
+                n: 2,
+                failures: 1,
+                last_ts: t("2026-02-01T00:00:00Z"),
+                path: Some("new".into()),
+                ..Default::default()
+            },
+        )]);
         merge_uses(&mut a, &b);
-        assert_eq!((a["x"].n, a["x"].failures, a["x"].last_ts, a["x"].path.as_deref()), (3, 1, t("2026-02-01T00:00:00Z"), Some("new")));
+        assert_eq!(
+            (a["x"].n, a["x"].failures, a["x"].last_ts, a["x"].path.as_deref()),
+            (3, 1, t("2026-02-01T00:00:00Z"), Some("new"))
+        );
     }
 
     // 插话留在当前 turn；打断标记和压缩行不带 turn，也记到当前 turn 上

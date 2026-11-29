@@ -23,8 +23,9 @@
 use serde_json::{Map, Value};
 
 use super::{
-    Agent, AgentKind, LineNormalizer, PathAgent, Provider, Run, RunSource, TITLE_LEN, Title, clip, dir_name, file_stem, first_line,
-    join_texts, keep_rest, slashed, take_str, take_text_part, take_ts, take_u64, take_usage, tools, xml_tag,
+    Agent, AgentKind, LineNormalizer, PathAgent, Provider, Run, RunSource, TITLE_LEN, Title, clip, dir_name, file_stem,
+    first_line, join_texts, keep_rest, slashed, take_str, take_text_part, take_ts, take_u64, take_usage, tools,
+    xml_tag,
 };
 use crate::event::{Event, Kind, Link, Prov, Review, Role, Scope, Signal, Tool, Usage, Verdict};
 use crate::hash::{hash, hex};
@@ -286,7 +287,10 @@ impl Normalizer {
                         // 没有转述的退一步按父会话发起它的那个 prompt 分（比 run 目录弱，见 `RunSource`）
                         if request && a.run.as_ref().is_none_or(|r| r.source < RunSource::Request) {
                             let body = body.trim();
-                            a.run = Some(Run { source: RunSource::Request, key: hex(&hash(body.as_bytes()))[..12].to_string() });
+                            a.run = Some(Run {
+                                source: RunSource::Request,
+                                key: hex(&hash(body.as_bytes()))[..12].to_string(),
+                            });
                             a.run_title = first_line(body).map(|l| clip(&l, TITLE_LEN));
                         } else if a.run.is_none() {
                             a.run = str_of("promptId").map(|p| Run { source: RunSource::Prompt, key: p.to_string() });

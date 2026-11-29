@@ -60,7 +60,9 @@ enum Cmd {
         all: bool,
     },
     // 还原一个快照到 stdout（参数是 tree hash，或源文件路径）
-    Cat { what: String },
+    Cat {
+        what: String,
+    },
     // 从 packs 重建 index.db
     Reindex,
     // 清掉 index.db 里用不上的派生缓存（旧口径版本、被新快照取代的会话）
@@ -70,7 +72,9 @@ enum Cmd {
         vacuum: bool,
     },
     // 把一个会话归一化成 canonical 事件流（NDJSON）。参数匹配源文件路径的任意子串
-    Events { needle: String },
+    Events {
+        needle: String,
+    },
     // 只采集不起 UI：监听会话目录、增量 capture，配了远端就定时推上去。装在需要采集的远程机器上
     Agent {
         // 监听并 capture 的根目录，可重复；默认是各 provider 的标准位置
@@ -200,45 +204,23 @@ fn status(store: &Store) -> Result<()> {
     let logical = s.logical_bytes;
     println!("data dir   {}", store.root().display());
     let machines = store.machines()?;
-    let host = machines
-        .get(store.machine())
-        .map(|m| m.hostname.as_str())
-        .unwrap_or("?");
+    let host = machines.get(store.machine()).map(|m| m.hostname.as_str()).unwrap_or("?");
     println!("machine    {}  ({host})", store.machine());
     if machines.len() > 1 {
-        println!(
-            "machines   {}",
-            machines
-                .values()
-                .map(|m| m.hostname.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
+        println!("machines   {}", machines.values().map(|m| m.hostname.as_str()).collect::<Vec<_>>().join(", "));
     }
     println!("sources    {}   ({} records)", s.sources, s.records);
     println!("logical    {}   (latest snapshots)", human_bytes(logical));
-    println!(
-        "packs      {}   {}   {} chunks",
-        s.packs,
-        human_bytes(s.pack_bytes),
-        s.chunks
-    );
+    println!("packs      {}   {}   {} chunks", s.packs, human_bytes(s.pack_bytes), s.chunks);
     println!("index.db   {}", human_bytes(s.index_bytes));
     if logical > 0 {
-        println!(
-            "ratio      {:.1}%  (packs / logical)",
-            s.pack_bytes as f64 * 100.0 / logical as f64
-        );
+        println!("ratio      {:.1}%  (packs / logical)", s.pack_bytes as f64 * 100.0 / logical as f64);
     }
     Ok(())
 }
 
 fn check(store: &Store, all: bool) -> Result<()> {
-    let records: Vec<Record> = if all {
-        store.records()?
-    } else {
-        store.latest()?.into_values().collect()
-    };
+    let records: Vec<Record> = if all { store.records()? } else { store.latest()?.into_values().collect() };
     let mut reader = store.reader();
     let (mut ok, mut bad) = (0usize, 0usize);
     for rec in &records {
@@ -246,10 +228,7 @@ fn check(store: &Store, all: bool) -> Result<()> {
             Ok(Verified::Ok) => ok += 1,
             Ok(Verified::Mismatch { got_len }) => {
                 bad += 1;
-                eprintln!(
-                    "MISMATCH {}  got {got_len} bytes, want {}",
-                    rec.source, rec.size
-                );
+                eprintln!("MISMATCH {}  got {got_len} bytes, want {}", rec.source, rec.size);
             }
             Err(e) => {
                 bad += 1;
@@ -267,10 +246,7 @@ fn check(store: &Store, all: bool) -> Result<()> {
 /// 按路径子串找唯一一个最新快照
 fn find_one(store: &Store, needle: &str) -> Result<Record> {
     let latest = store.latest()?;
-    let hits: Vec<&Record> = latest
-        .values()
-        .filter(|r| r.source.contains(needle))
-        .collect();
+    let hits: Vec<&Record> = latest.values().filter(|r| r.source.contains(needle)).collect();
     match hits.as_slice() {
         [one] => Ok((*one).clone()),
         [] => bail!(t!("main.no_match", needle = needle : {:?})),
@@ -281,10 +257,7 @@ fn find_one(store: &Store, needle: &str) -> Result<Record> {
                 needle = needle : {:?},
                 n = many.len()
             ),
-            many.iter()
-                .map(|r| format!("  {}", r.source))
-                .collect::<Vec<_>>()
-                .join("\n")
+            many.iter().map(|r| format!("  {}", r.source)).collect::<Vec<_>>().join("\n")
         ),
     }
 }
@@ -293,9 +266,7 @@ fn cat(store: &Store, what: &str) -> Result<()> {
     // 64 位 hex 当 tree hash；tree 的编码由记录版本决定，所以也得先找到引用它的记录（哪台机器的都行）
     let is_hash = what.len() == 64 && what.bytes().all(|b| b.is_ascii_hexdigit());
     let rec = if is_hash {
-        store
-            .record_by_tree(what)?
-            .with_context(|| t!("main.no_tree_record", tree = what))?
+        store.record_by_tree(what)?.with_context(|| t!("main.no_tree_record", tree = what))?
     } else {
         find_one(store, what)?
     };
@@ -320,27 +291,12 @@ fn print_events(store: &Store, needle: &str) -> Result<()> {
 fn gc(store: &Store, vacuum: bool) -> Result<()> {
     let gc = derived::gc(store)?;
     let (_, free) = store.db_space()?;
-    println!(
-        "{}",
-        t!(
-            "main.gc_done",
-            removed = gc.deleted + gc.legacy,
-            kept = gc.kept,
-            free = human_bytes(free)
-        )
-    );
+    println!("{}", t!("main.gc_done", removed = gc.deleted + gc.legacy, kept = gc.kept, free = human_bytes(free)));
     if vacuum {
         let before = store.stats()?.index_bytes;
         store.vacuum()?;
         let after = store.stats()?.index_bytes;
-        println!(
-            "{}",
-            t!(
-                "main.gc_vacuumed",
-                before = human_bytes(before),
-                after = human_bytes(after)
-            )
-        );
+        println!("{}", t!("main.gc_vacuumed", before = human_bytes(before), after = human_bytes(after)));
     } else if free > 0 {
         println!("{}", t!("main.gc_vacuum_hint"));
     }
@@ -393,41 +349,16 @@ fn main() -> Result<()> {
         Cmd::Check { all } => check(&store, *all),
         Cmd::Cat { what } => cat(&store, what),
         Cmd::Events { needle } => print_events(&store, needle),
-        Cmd::Serve {
-            host,
-            port,
-            open,
-            no_watch,
-            roots,
-        } => {
-            let roots = if *no_watch {
-                None
-            } else {
-                Some(capture::roots_or_default(roots)?)
-            };
+        Cmd::Serve { host, port, open, no_watch, roots } => {
+            let roots = if *no_watch { None } else { Some(capture::roots_or_default(roots)?) };
             let remote = config.remote.as_ref().map(sync::Remote::new).transpose()?;
-            let http = Some(serve::Http {
-                host: host.clone(),
-                port: *port,
-                open: *open,
-            });
-            daemon::run(
-                store,
-                daemon::Options {
-                    http,
-                    watch_roots: roots,
-                    remote,
-                    update: config.update.clone(),
-                },
-            )
+            let http = Some(serve::Http { host: host.clone(), port: *port, open: *open });
+            daemon::run(store, daemon::Options { http, watch_roots: roots, remote, update: config.update.clone() })
         }
         Cmd::Agent { roots } => {
             let remote = config.remote.as_ref().map(sync::Remote::new).transpose()?;
             if remote.is_none() {
-                eprintln!(
-                    "note: {}",
-                    t!("main.no_remote", path = config::path(&data_dir).display())
-                );
+                eprintln!("note: {}", t!("main.no_remote", path = config::path(&data_dir).display()));
             }
             println!("harl agent  data {}", data_dir.display());
             daemon::run(
@@ -440,15 +371,10 @@ fn main() -> Result<()> {
                 },
             )
         }
-        Cmd::Sync {
-            push_only,
-            pull_only,
-        } => {
+        Cmd::Sync { push_only, pull_only } => {
             let remote = sync::require(config.remote.as_ref(), &config::path(&data_dir))?;
             let store = std::sync::Mutex::new(store);
-            let rt = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()?;
+            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
             let (push, pull) = sync::directions(*push_only, *pull_only, remote.pull);
             let synced = rt.block_on(remote.sync(&store, push, pull))?;
             println!("{synced}");
@@ -474,11 +400,7 @@ mod tests {
     /// 拿不到译文时 t! 原样返回 key，所以帮助里不该出现 `cli.` 开头的文字
     fn assert_localized(cmd: &clap::Command, locale: &str) {
         let about = cmd.get_about().map(|s| s.to_string()).unwrap_or_default();
-        assert!(
-            !about.is_empty() && !about.contains("cli."),
-            "{locale}: {} 缺 about：{about:?}",
-            cmd.get_name()
-        );
+        assert!(!about.is_empty() && !about.contains("cli."), "{locale}: {} 缺 about：{about:?}", cmd.get_name());
         for a in cmd.get_arguments() {
             let help = a.get_help().map(|s| s.to_string()).unwrap_or_default();
             assert!(

@@ -40,7 +40,12 @@ impl Checkpoint {
 
 /// 算一个快照的统计。`prev` 是同一个源文件旧快照的检查点：新快照是它的追加时接着算，否则从头算。
 /// 返回统计和这个快照的检查点（v3 记录才有：v≤2 的平铺 tree 没有块，判断不了追加）。
-pub fn stats(reader: &mut Reader<'_>, provider: &Provider, rec: &Record, prev: Option<Checkpoint>) -> Result<(SessionStats, Option<Checkpoint>)> {
+pub fn stats(
+    reader: &mut Reader<'_>,
+    provider: &Provider,
+    rec: &Record,
+    prev: Option<Checkpoint>,
+) -> Result<(SessionStats, Option<Checkpoint>)> {
     if rec.flat_tree() {
         let lines = reader.lines(rec)?;
         let mut folder = Folder::default();
@@ -113,7 +118,11 @@ mod tests {
     use serde_json::{Value, json};
 
     fn temp_store(tag: &str) -> (std::path::PathBuf, Store) {
-        let dir = std::env::temp_dir().join(format!("harl-resume-{tag}-{}-{:?}", std::process::id(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!(
+            "harl-resume-{tag}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         (dir.clone(), Store::open(dir).unwrap())
     }
@@ -153,7 +162,9 @@ mod tests {
                 out.push("{not json".into());
             }
             out.push(json!({"type":"assistant","requestId":format!("r{t}b"),"timestamp":ts(8),"message":{"role":"assistant","model":"claude-opus-5","usage":{"input_tokens":5,"output_tokens":5,"cache_creation_input_tokens":40},"content":[{"type":"text","text":"done"}]}}).to_string());
-            out.push(json!({"type":"system","subtype":"turn_duration","durationMs":9000+t,"timestamp":ts(9)}).to_string());
+            out.push(
+                json!({"type":"system","subtype":"turn_duration","durationMs":9000+t,"timestamp":ts(9)}).to_string(),
+            );
         }
         out
     }
@@ -169,7 +180,10 @@ mod tests {
         for t in 1..=n_turns {
             out.push(line("turn/start", json!({"turn":t})));
             out.push(line("request/header", json!({"turn":t,"header":{"system":"You are a coding agent.","tools":[{"name":"bash","description":"run","parameters":{}}]}})));
-            out.push(line("user/message", json!({"turn":t,"source":{"kind":"user"},"content":[{"type":"text","text":format!("please {t}")}]})));
+            out.push(line(
+                "user/message",
+                json!({"turn":t,"source":{"kind":"user"},"content":[{"type":"text","text":format!("please {t}")}]}),
+            ));
             out.push(line("step/start", json!({"turn":t,"step":1})));
             out.push(line("assistant/message", json!({"turn":t,"step":1,"message":{"role":"assistant","content":[],"id":format!("m{t}")},"usage":{"inputTokens":1000+t}})));
             out.push(line("tool/call", json!({"turn":t,"step":1,"callId":format!("c{t}"),"name":"bash","arguments":"{\"command\": \"git status\"}"})));
@@ -238,7 +252,8 @@ mod tests {
     #[test]
     fn resumed_equals_full_claude() {
         let file = bytes(&claude_lines(260));
-        let (resumed, fell_back) = check_growth("claude-code", "/h/.claude/projects/p/s.jsonl", &file, &cuts(&file, 97));
+        let (resumed, fell_back) =
+            check_growth("claude-code", "/h/.claude/projects/p/s.jsonl", &file, &cuts(&file, 97));
         // 只有两个半行之后的那次退回从头算
         assert!(resumed > 10 && fell_back == 2, "resumed {resumed}, fell back {fell_back}");
     }
@@ -246,7 +261,8 @@ mod tests {
     #[test]
     fn resumed_equals_full_dsh() {
         let file = bytes(&dsh_lines(330));
-        let (resumed, fell_back) = check_growth("dsh", "/h/.dsh/sessions/--p--/s1/session.v3.jsonl.zstd", &file, &cuts(&file, 131));
+        let (resumed, fell_back) =
+            check_growth("dsh", "/h/.dsh/sessions/--p--/s1/session.v3.jsonl.zstd", &file, &cuts(&file, 131));
         assert!(resumed > 10 && fell_back == 2, "resumed {resumed}, fell back {fell_back}");
     }
 
@@ -295,7 +311,9 @@ mod tests {
             let got: Vec<String> = lines
                 .iter()
                 .enumerate()
-                .map(|(i, (h, l))| serde_json::to_string(&normalize::line_event(norm.as_mut(), i as u32, h, l)).unwrap())
+                .map(|(i, (h, l))| {
+                    serde_json::to_string(&normalize::line_event(norm.as_mut(), i as u32, h, l)).unwrap()
+                })
                 .collect();
             assert_eq!(got, want, "{}", p.name);
         }

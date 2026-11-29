@@ -27,16 +27,47 @@ type Vars = HashMap<String, Option<String>>;
 const MAX_CMD: usize = 4096;
 
 /// 包装命令：真正的程序在它们后面
-const WRAPPERS: &[&str] =
-    &["env", "sudo", "doas", "command", "exec", "time", "nohup", "nice", "stdbuf", "timeout", "caffeinate", "noglob", "nocorrect"];
+const WRAPPERS: &[&str] = &[
+    "env",
+    "sudo",
+    "doas",
+    "command",
+    "exec",
+    "time",
+    "nohup",
+    "nice",
+    "stdbuf",
+    "timeout",
+    "caffeinate",
+    "noglob",
+    "nocorrect",
+];
 
 /// 包装命令里带一个参数的选项（`sudo -u root`）
 fn takes_arg(wrapper: &str, flag: &str) -> bool {
     let list: &[&str] = match wrapper {
         "env" => &["-u", "--unset", "-C", "--chdir", "-S", "--split-string"],
         "sudo" => &[
-            "-u", "--user", "-g", "--group", "-p", "--prompt", "-C", "--close-from", "-D", "--chdir", "-h", "--host", "-r",
-            "--role", "-t", "--type", "-U", "--other-user", "-R", "--chroot",
+            "-u",
+            "--user",
+            "-g",
+            "--group",
+            "-p",
+            "--prompt",
+            "-C",
+            "--close-from",
+            "-D",
+            "--chdir",
+            "-h",
+            "--host",
+            "-r",
+            "--role",
+            "-t",
+            "--type",
+            "-U",
+            "--other-user",
+            "-R",
+            "--chroot",
         ],
         "doas" => &["-u", "-C"],
         "nice" => &["-n", "--adjustment"],
@@ -65,12 +96,15 @@ fn short_takes_arg(wrapper: &str) -> Option<&'static [u8]> {
     })
 }
 
-const SH_KEYWORDS: &[&str] =
-    &["[", "[[", "for", "if", "while", "until", "case", "do", "then", "else", "elif", "function", "select", "coproc", "done", "fi", "esac"];
+const SH_KEYWORDS: &[&str] = &[
+    "[", "[[", "for", "if", "while", "until", "case", "do", "then", "else", "elif", "function", "select", "coproc",
+    "done", "fi", "esac",
+];
 const DECLARE: &[&str] = &["export", "local", "declare", "readonly", "typeset"];
 const PS_KEYWORDS: &[&str] = &[
-    "if", "elseif", "else", "for", "foreach", "while", "do", "switch", "function", "filter", "param", "begin", "process", "end",
-    "try", "catch", "finally", "trap", "return", "throw", "break", "continue", "using", "class", "enum",
+    "if", "elseif", "else", "for", "foreach", "while", "do", "switch", "function", "filter", "param", "begin",
+    "process", "end", "try", "catch", "finally", "trap", "return", "throw", "break", "continue", "using", "class",
+    "enum",
 ];
 
 fn is_ws(b: u8) -> bool {
@@ -199,7 +233,11 @@ fn quoted(s: &[u8], at: usize, escape: u8) -> (Vec<u8>, usize) {
     let mut t = at + 1;
     let mut n = Vec::new();
     while t < s.len() && s[t] != q {
-        let esc = if escape == b'\\' { s[t] == b'\\' && t + 1 < s.len() && dq_escapable(s[t + 1]) } else { s[t] == escape && t + 1 < s.len() };
+        let esc = if escape == b'\\' {
+            s[t] == b'\\' && t + 1 < s.len() && dq_escapable(s[t + 1])
+        } else {
+            s[t] == escape && t + 1 < s.len()
+        };
         if q == b'"' && esc {
             t += 1;
         }
@@ -372,7 +410,9 @@ fn starts_with_ci(s: &[u8], p: &str) -> bool {
 
 /// `cd X; rest` / `Set-Location -Path X; rest` → rest（PowerShell）
 fn strip_cd_pwsh(s: &[u8]) -> Option<&[u8]> {
-    let kw = ["Set-Location", "cd", "sl"].into_iter().find(|k| starts_with_ci(s, k) && !s.get(k.len()).is_some_and(|&b| is_ident(b)))?;
+    let kw = ["Set-Location", "cd", "sl"]
+        .into_iter()
+        .find(|k| starts_with_ci(s, k) && !s.get(k.len()).is_some_and(|&b| is_ident(b)))?;
     let n = &s[kw.len() + blanks(&s[kw.len()..])..];
     let mut r = 0;
     for _ in 0..8 {
@@ -380,7 +420,8 @@ fn strip_cd_pwsh(s: &[u8]) -> Option<&[u8]> {
         if rest.first() != Some(&b'-') {
             break;
         }
-        let named = ["-Path", "-LiteralPath"].into_iter().find(|p| starts_with_ci(rest, p) && blanks(&rest[p.len()..]) > 0);
+        let named =
+            ["-Path", "-LiteralPath"].into_iter().find(|p| starts_with_ci(rest, p) && blanks(&rest[p.len()..]) > 0);
         if let Some(p) = named {
             r += p.len() + blanks(&rest[p.len()..]);
             continue;
@@ -463,7 +504,9 @@ fn strip_wrapper(s: &[u8]) -> Option<&[u8]> {
             let flag = lossy(&o[..flag_len]);
             let long = dashes == 2;
             let mut takes = !has_eq && takes_arg(&name, &flag);
-            if !long && flag_len != 2 && !has_eq
+            if !long
+                && flag_len != 2
+                && !has_eq
                 && let Some(letters) = short
             {
                 let chars = &flag.as_bytes()[1..];
@@ -479,7 +522,8 @@ fn strip_wrapper(s: &[u8]) -> Option<&[u8]> {
             }
         } else {
             // timeout 的第一个位置参数是时长
-            if name == "timeout" && !duration
+            if name == "timeout"
+                && !duration
                 && let Some((_, e)) = word(o)
             {
                 i += e;
@@ -501,7 +545,11 @@ fn var_ref(w: &[u8], pwsh: bool, scopes: usize) -> Option<(String, usize)> {
     if w.get(1) == Some(&b'{') {
         let close = find_byte(w, 2, b'}')?;
         let inner = &w[2..close];
-        let ok = if pwsh { !inner.is_empty() } else { !inner.is_empty() && is_ident_start(inner[0]) && inner.iter().all(|&b| is_ident(b)) };
+        let ok = if pwsh {
+            !inner.is_empty()
+        } else {
+            !inner.is_empty() && is_ident_start(inner[0]) && inner.iter().all(|&b| is_ident(b))
+        };
         return ok.then(|| (lossy(inner).trim_start_matches('$').to_string(), close + 1));
     }
     if !w.get(1).is_some_and(|&b| is_ident_start(b)) {
@@ -726,9 +774,12 @@ fn program_bash(cmd: &[u8], vars: &mut Vars) -> String {
     let Some((w, end)) = word(n) else { return SHELL.into() };
     let rest = &n[end..];
     // 函数定义 `f() {` / `f ()`
-    let fn_word = w.last() == Some(&b'(') && is_ident_start(w[0]) && w[..w.len() - 1].iter().all(|&b| is_ident(b) || b == b'-');
+    let fn_word =
+        w.last() == Some(&b'(') && is_ident_start(w[0]) && w[..w.len() - 1].iter().all(|&b| is_ident(b) || b == b'-');
     let rest_t = trim_start(rest);
-    if (fn_word && rest.first() == Some(&b')')) || (rest_t.first() == Some(&b'(') && trim_start(&rest_t[1..]).first() == Some(&b')')) {
+    if (fn_word && rest.first() == Some(&b')'))
+        || (rest_t.first() == Some(&b'(') && trim_start(&rest_t[1..]).first() == Some(&b')'))
+    {
         return SHELL.into();
     }
     let Some(i) = resolve(&w, vars, false).filter(|s| !s.is_empty()) else { return SHELL.into() };
@@ -815,7 +866,9 @@ fn program_pwsh(cmd: &[u8], vars: &mut Vars) -> String {
     if matches!(w[0], b'(' | b'[' | b'{' | b'@') {
         return PWSH.into();
     }
-    let operator = ["-not", "-join", "-split"].iter().any(|op| starts_with_ci(&w, op) && !w.get(op.len()).is_some_and(|&b| is_ident(b)));
+    let operator = ["-not", "-join", "-split"]
+        .iter()
+        .any(|op| starts_with_ci(&w, op) && !w.get(op.len()).is_some_and(|&b| is_ident(b)));
     if !call && (quoted || w[0] == b'$' || w[0] == b'!' || is_number_word(&w) || operator) {
         return PWSH.into();
     }
@@ -863,7 +916,14 @@ fn skip_heredocs(s: &[u8], at: usize, docs: &[(Vec<u8>, bool)]) -> usize {
 }
 
 /// 收一段：[start, end) 不空就记下，下一段从 next 开始
-fn cut<'a>(s: &'a [u8], out: &mut Vec<(&'a [u8], &'static str)>, start: &mut usize, end: usize, sep: &'static str, next: usize) {
+fn cut<'a>(
+    s: &'a [u8],
+    out: &mut Vec<(&'a [u8], &'static str)>,
+    start: &mut usize,
+    end: usize,
+    sep: &'static str,
+    next: usize,
+) {
     let seg = &s[*start..end.min(s.len())];
     if !is_blank(seg) {
         out.push((seg, sep));
@@ -1072,7 +1132,8 @@ pub fn programs_of_call(tool: &str, input: Option<&Value>) -> Vec<String> {
 
 /// argv 形式（Codex 老版 `shell`）：`bash -lc "<script>"`、`powershell -Command "<script>"` 解析脚本，否则 argv[0] 就是程序
 fn argv_programs(input: &Value) -> Vec<String> {
-    let argv: Vec<&str> = input.get("command").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+    let argv: Vec<&str> =
+        input.get("command").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
     let Some(first) = argv.first() else { return Vec::new() };
     let exe = basename(first).to_ascii_lowercase();
     let script_after = |flags: &[&str]| {
@@ -1142,11 +1203,10 @@ mod tests {
 
     #[test]
     fn powershell_pipeline() {
-        assert_eq!(pwsh("Get-ChildItem -Recurse | Where-Object { $_.Length -gt 1kb } | Select-Object -First 5"), [
-            "Get-ChildItem",
-            "Where-Object",
-            "Select-Object"
-        ]);
+        assert_eq!(
+            pwsh("Get-ChildItem -Recurse | Where-Object { $_.Length -gt 1kb } | Select-Object -First 5"),
+            ["Get-ChildItem", "Where-Object", "Select-Object"]
+        );
         assert_eq!(pwsh("Set-Location -Path E:\\code; cargo test --workspace"), ["cargo"]);
         assert_eq!(pwsh("$exe = 'C:\\bin\\rg.exe'; & $exe -n foo"), ["rg"]);
         assert_eq!(pwsh("& \"C:\\Program Files\\Git\\bin\\git.exe\" status"), ["git"]);
@@ -1161,11 +1221,15 @@ mod tests {
     fn tool_shapes() {
         assert_eq!(programs_of_call("Bash", Some(&json!({"command": "ls | grep a | grep b"}))), ["ls", "grep"]);
         assert_eq!(programs_of_call("PowerShell", Some(&json!({"command": "git status"}))), ["git"]);
-        assert_eq!(programs_of_call("shell", Some(&json!({"command": ["bash", "-lc", "ls -la && rg -n x || true"]}))), [
-            "ls", "rg", "true"
-        ]);
+        assert_eq!(
+            programs_of_call("shell", Some(&json!({"command": ["bash", "-lc", "ls -la && rg -n x || true"]}))),
+            ["ls", "rg", "true"]
+        );
         assert_eq!(programs_of_call("shell", Some(&json!({"command": ["/usr/bin/git", "status"]}))), ["git"]);
-        assert_eq!(programs_of_call("exec_command", Some(&json!({"cmd": "uv add x", "workdir": "E:\\code\\p"}))), ["uv"]);
+        assert_eq!(
+            programs_of_call("exec_command", Some(&json!({"cmd": "uv add x", "workdir": "E:\\code\\p"}))),
+            ["uv"]
+        );
         assert_eq!(programs_of_call("bash", Some(&json!(r#"{"command": "make"}"#))), ["make"]);
         assert_eq!(programs_of_call("run_code", None), ["run_code"]);
         assert!(programs_of_call("Read", Some(&json!({"file_path": "x"}))).is_empty());

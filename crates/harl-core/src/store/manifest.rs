@@ -55,11 +55,7 @@ pub type Latest = BTreeMap<(String, String), Record>;
 /// 只动带盘符的路径：Linux 的文件名里 `\` 是合法字符
 pub(super) fn legacy_source(s: String) -> String {
     let b = s.as_bytes();
-    if b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
-        s.replace('\\', "/")
-    } else {
-        s
-    }
+    if b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' { s.replace('\\', "/") } else { s }
 }
 
 /// "最新"的规则，只此一处：按 captured_at 取最新，而不是按行序——manifest 是集合，拼接、合并别的机器的记录都不改变结果；
@@ -100,7 +96,10 @@ pub(super) fn manifest_files(root: &Path) -> Result<Vec<PathBuf>> {
     let mut out: Vec<PathBuf> = dir
         .filter_map(Result::ok)
         .map(|e| e.path())
-        .filter(|p| p.file_stem().and_then(|s| s.to_str()).is_some_and(is_machine_id) && p.extension().is_some_and(|x| x == "jsonl"))
+        .filter(|p| {
+            p.file_stem().and_then(|s| s.to_str()).is_some_and(is_machine_id)
+                && p.extension().is_some_and(|x| x == "jsonl")
+        })
         .collect();
     out.sort();
     Ok(out)

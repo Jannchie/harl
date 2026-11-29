@@ -151,7 +151,11 @@ pub fn prime(store: &Store, recs: &[Record]) -> Result<Vec<(String, anyhow::Erro
 /// 并行取或算这些快照的 (stats, head)，每个快照各自的结果。冷启动时几千个会话每个都要查一次 index.db、反序列化一份 JSON，
 /// 新快照要读 pack、归一化，单线程要好几秒。每个线程一条自己的 SQLite 连接（`reopen`）；大的先算，免得最后剩一个大文件拖着。
 /// `stop_on_error` 时第一个出错后其余线程不再领新活，结果里只有已经做完的
-fn parse_many<'r>(store: &Store, mut todo: Vec<&'r Record>, stop_on_error: bool) -> Result<Vec<(&'r Record, Result<Parsed>)>> {
+fn parse_many<'r>(
+    store: &Store,
+    mut todo: Vec<&'r Record>,
+    stop_on_error: bool,
+) -> Result<Vec<(&'r Record, Result<Parsed>)>> {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(PARSE_THREADS).min(todo.len());
     if threads <= 1 {
         let mut reader = store.reader();
@@ -298,8 +302,16 @@ mod tests {
     fn snapshots_cover_live_records() {
         let (dir, mut store) = two_sessions();
         let mut batch = store.batch().unwrap();
-        batch.put_snapshot("future-harness", "/h/.future/s3.jsonl", Utc::now(), 3, b"{}
-").unwrap();
+        batch
+            .put_snapshot(
+                "future-harness",
+                "/h/.future/s3.jsonl",
+                Utc::now(),
+                3,
+                b"{}
+",
+            )
+            .unwrap();
         batch.commit().unwrap();
         assert_eq!(store.latest().unwrap().len(), 3);
         let got = snapshots(&store).unwrap();

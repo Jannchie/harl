@@ -273,7 +273,11 @@ fn session_list(store: &Store, latest: &store::Latest) -> Vec<Session> {
             // 标题拿不到（chunk 缺失等）不影响列表
             let row = match normalize::by_name(&r.provider) {
                 Some(p) => head::row_for(store, &mut reader, p, &r),
-                None => head::ListRow { session: normalize::file_stem(&r.source).to_string(), head: Default::default(), dir: None },
+                None => head::ListRow {
+                    session: normalize::file_stem(&r.source).to_string(),
+                    head: Default::default(),
+                    dir: None,
+                },
             };
             (r, row)
         })
@@ -380,7 +384,9 @@ async fn events(
     let body = match hit {
         Some(b) => b,
         None => {
-            let body = Bytes::from(with_store(&app, move |store| Ok(crate::events::json(store, &find(store, &id)?, slim)?)).await?);
+            let body = Bytes::from(
+                with_store(&app, move |store| Ok(crate::events::json(store, &find(store, &id)?, slim)?)).await?,
+            );
             app.events.lock().unwrap_or_else(|p| p.into_inner()).put(cache_key, body.clone());
             body
         }

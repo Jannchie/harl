@@ -484,7 +484,8 @@ impl Filter {
             sum.add(a);
         }
         let prompt = Tokens::prompt;
-        let composition = if prompt(&t.tokens) == 0 { Mix::default() } else { t.composition.scaled_to(prompt(&sum.tokens)) };
+        let composition =
+            if prompt(&t.tokens) == 0 { Mix::default() } else { t.composition.scaled_to(prompt(&sum.tokens)) };
         Some(Cow::Owned(TurnStat {
             steps: sum.steps,
             tokens: sum.tokens,
@@ -620,7 +621,12 @@ mod tests {
 
         // 只看 9-19：npm 不在了
         let d = |s: &str| Some(s.parse::<NaiveDate>().unwrap());
-        let s = build(&derived::snapshots(&store).unwrap(), 0, Range { from: d("2026-09-19"), to: d("2026-09-19"), since: None }, Filter::default());
+        let s = build(
+            &derived::snapshots(&store).unwrap(),
+            0,
+            Range { from: d("2026-09-19"), to: d("2026-09-19"), since: None },
+            Filter::default(),
+        );
         assert!(!s.programs.contains_key("npm"));
         assert_eq!(s.programs["git"].sessions, 1);
         assert_eq!(s.composition.sum(), 300);

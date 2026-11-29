@@ -1,0 +1,5 @@
+# 格式由 rustfmt 定，CI 里 `cargo fmt --all --check`。两个偏离默认的选项是照着原有写法挑的：
+# 行宽 120（注释和长字面量本来就宽），能放在一行的调用、结构体、链式调用就放一行（Max）。
+max_width = 120
+use_small_heuristics = "Max"
+style_edition = "2024"

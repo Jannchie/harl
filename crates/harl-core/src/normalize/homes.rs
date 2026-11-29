@@ -56,7 +56,10 @@ fn running_distros() -> Vec<String> {
     } else {
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
-    text.lines().map(|l| l.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}').to_string()).filter(|l| !l.is_empty()).collect()
+    text.lines()
+        .map(|l| l.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}').to_string())
+        .filter(|l| !l.is_empty())
+        .collect()
 }
 
 fn in_wsl() -> bool {

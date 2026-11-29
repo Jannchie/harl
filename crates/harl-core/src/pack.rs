@@ -235,9 +235,11 @@ pub fn scan(dir: &Path, pack: &str) -> Result<Finished> {
         let before = locs.len();
         locs.extend(locs_for(
             pos,
-            entries.as_chunks::<ENTRY_LEN>().0.iter().map(|e| {
-                (e[..32].try_into().unwrap(), u32::from_le_bytes(e[32..].try_into().unwrap()))
-            }),
+            entries
+                .as_chunks::<ENTRY_LEN>()
+                .0
+                .iter()
+                .map(|e| (e[..32].try_into().unwrap(), u32::from_le_bytes(e[32..].try_into().unwrap()))),
         ));
         let sum: u64 = locs[before..].iter().map(|(_, l)| l.len as u64).sum();
         if sum != h.ulen as u64 {

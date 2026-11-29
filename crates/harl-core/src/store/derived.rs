@@ -69,7 +69,9 @@ impl Store {
                  ALTER TABLE derived RENAME TO derived_legacy;",
             )?;
             tx.execute_batch(DERIVED_SCHEMA)?;
-            tx.execute_batch("CREATE TEMP TABLE IF NOT EXISTS live_trees(tree TEXT PRIMARY KEY); DELETE FROM temp.live_trees;")?;
+            tx.execute_batch(
+                "CREATE TEMP TABLE IF NOT EXISTS live_trees(tree TEXT PRIMARY KEY); DELETE FROM temp.live_trees;",
+            )?;
             {
                 let mut ins = tx.prepare("INSERT OR IGNORE INTO temp.live_trees(tree) VALUES(?1)")?;
                 for t in &live {

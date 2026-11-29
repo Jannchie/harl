@@ -173,8 +173,7 @@ fn connect(url: &str, options: &BTreeMap<String, String>) -> Result<(std::sync::
             opts.entry(k).or_insert(v);
         }
     }
-    let (os, prefix) =
-        object_store::parse_url_opts(&parsed, opts).with_context(|| t!("sync.connect", url = url))?;
+    let (os, prefix) = object_store::parse_url_opts(&parsed, opts).with_context(|| t!("sync.connect", url = url))?;
     Ok((os.into(), prefix))
 }
 
@@ -196,17 +195,12 @@ impl Remote {
     }
 
     async fn list(&self, prefix: &ObjPath) -> Result<Vec<ObjectMeta>> {
-        self.os
-            .list(Some(prefix))
-            .try_collect()
-            .await
-            .with_context(|| t!("sync.list_remote", prefix = prefix))
+        self.os.list(Some(prefix)).try_collect().await.with_context(|| t!("sync.list_remote", prefix = prefix))
     }
 
     /// 本地文件流式传上去；大文件自动分段上传
     async fn upload_file(&self, src: &Path, key: ObjPath) -> Result<u64> {
-        let mut f =
-            tokio::fs::File::open(src).await.with_context(|| t!("sync.open", path = src.display()))?;
+        let mut f = tokio::fs::File::open(src).await.with_context(|| t!("sync.open", path = src.display()))?;
         let mut w = BufWriter::new(self.os.clone(), key);
         let n = tokio::io::copy(&mut f, &mut w).await?;
         w.shutdown().await?;
@@ -240,12 +234,8 @@ impl Remote {
         {
             let from = l.mark_ms.saturating_sub(PACK_SKEW_MS);
             let offset = dir.clone().join(format!("{from:013}"));
-            let metas: Vec<ObjectMeta> = self
-                .os
-                .list_with_offset(Some(&dir), &offset)
-                .try_collect()
-                .await
-                .context(t!("sync.list_packs"))?;
+            let metas: Vec<ObjectMeta> =
+                self.os.list_with_offset(Some(&dir), &offset).try_collect().await.context(t!("sync.list_packs"))?;
             return Ok(l.absorb(metas));
         }
         let metas = self.list(&dir).await?;
@@ -341,7 +331,8 @@ impl Remote {
                 continue;
             }
             let ms = now_ms();
-            out.bytes += self.upload_file(&packs_dir.join(&name), self.path(&["packs", &format!("{ms:013}-{name}")])).await?;
+            out.bytes +=
+                self.upload_file(&packs_dir.join(&name), self.path(&["packs", &format!("{ms:013}-{name}")])).await?;
             out.packs += 1;
             known.insert(name, ms);
         }
@@ -412,7 +403,8 @@ impl Remote {
         let me = with(store, |s| Ok(s.machine().to_string()))?;
         let mut out = Pulled::default();
 
-        let listing = self.os.list_with_delimiter(Some(&self.path(&["manifest"]))).await.context(t!("sync.list_manifests"))?;
+        let listing =
+            self.os.list_with_delimiter(Some(&self.path(&["manifest"]))).await.context(t!("sync.list_manifests"))?;
         let mut fresh = Vec::new();
         for dir in listing.common_prefixes {
             let Some(id) = dir.filename().map(str::to_string) else { continue };
@@ -439,9 +431,8 @@ impl Remote {
             let (n, b) = self.fetch_packs(store, listed).await?;
             (out.packs, out.bytes) = (n, b);
             // 新记录引用的 tree 有不在本地的：增量列表漏了 pack（时钟偏差），完整列一次
-            let missing = |s: &mut Store| {
-                Ok(fresh.iter().flat_map(|(_, _, b)| Store::parse_records(b)).any(|r| !s.has_tree(&r)))
-            };
+            let missing =
+                |s: &mut Store| Ok(fresh.iter().flat_map(|(_, _, b)| Store::parse_records(b)).any(|r| !s.has_tree(&r)));
             if !full_due && with(store, missing)? {
                 let listed = self.list_packs(&mut st.packs, true).await?;
                 let (n, b) = self.fetch_packs(store, listed).await?;
@@ -532,7 +523,14 @@ impl fmt::Display for Synced {
         let hb = human_bytes;
         write!(f, "push  {} packs ({})  manifest +{}", p.packs, hb(p.bytes), hb(p.manifest_bytes))?;
         if let Some(p) = &self.pulled {
-            write!(f, "  |  pull  {} packs ({})  {} manifests (+{})", p.packs, hb(p.bytes), p.manifests, hb(p.manifest_bytes))?;
+            write!(
+                f,
+                "  |  pull  {} packs ({})  {} manifests (+{})",
+                p.packs,
+                hb(p.bytes),
+                p.manifests,
+                hb(p.manifest_bytes)
+            )?;
         }
         Ok(())
     }
@@ -545,7 +543,8 @@ pub fn run_loop(remote: Remote, store: std::sync::Arc<Mutex<Store>>, kick: mpsc:
         Err(e) => return warn(t!("sync.thread_failed", error = e)),
     };
     let secs = remote.interval.as_secs();
-    let mode = if remote.pull { t!("sync.loop_push_pull", secs = secs) } else { t!("sync.loop_push_only", secs = secs) };
+    let mode =
+        if remote.pull { t!("sync.loop_push_pull", secs = secs) } else { t!("sync.loop_push_only", secs = secs) };
     println!("sync  {}  {mode}", remote.url);
     loop {
         match rt.block_on(remote.sync(&store, true, remote.pull)) {
@@ -605,7 +604,8 @@ mod tests {
     }
 
     fn remote(dir: &Path, pull: bool) -> Remote {
-        let cfg = RemoteConfig { url: dir.to_string_lossy().into_owned(), pull, interval: 60, options: Default::default() };
+        let cfg =
+            RemoteConfig { url: dir.to_string_lossy().into_owned(), pull, interval: 60, options: Default::default() };
         Remote::new(&cfg).unwrap()
     }
 
@@ -623,8 +623,13 @@ mod tests {
         let a_id = sa.lock().unwrap().machine().to_string();
 
         for i in 0..11 {
-            content.extend_from_slice(format!("{{\"i\":{i}}}
-").as_bytes());
+            content.extend_from_slice(
+                format!(
+                    "{{\"i\":{i}}}
+"
+                )
+                .as_bytes(),
+            );
             {
                 let mut s = sa.lock().unwrap();
                 let mut batch = s.batch().unwrap();

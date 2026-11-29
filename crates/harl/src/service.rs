@@ -98,7 +98,10 @@ mod imp {
         if !harlw.is_file() {
             bail!(t!("service.harlw_missing", path = harlw.display()));
         }
-        let line = std::iter::once(quote(&harlw.to_string_lossy())).chain(spec.args.iter().map(|a| quote(a))).collect::<Vec<_>>().join(" ");
+        let line = std::iter::once(quote(&harlw.to_string_lossy()))
+            .chain(spec.args.iter().map(|a| quote(a)))
+            .collect::<Vec<_>>()
+            .join(" ");
         run(Command::new("reg").args(["add", RUN_KEY, "/v", VALUE, "/t", "REG_SZ", "/d", &line, "/f"]))?;
         // 换了参数要重启才生效
         stop(&spec.data_dir)?;
@@ -152,7 +155,9 @@ mod imp {
 
     /// harlw 运行期间一直锁着 harlw.lock，拿不到锁就是在跑
     pub fn running(data_dir: &Path) -> Result<bool> {
-        let Ok(f) = OpenOptions::new().write(true).open(common::supervisor_lock_path(data_dir)) else { return Ok(false) };
+        let Ok(f) = OpenOptions::new().write(true).open(common::supervisor_lock_path(data_dir)) else {
+            return Ok(false);
+        };
         Ok(f.try_lock().is_err())
     }
 
@@ -174,10 +179,7 @@ mod imp {
     const LABEL: &str = "com.jannchie.harl";
 
     fn plist() -> Result<PathBuf> {
-        Ok(dirs::home_dir()
-            .context(t!("main.no_home"))?
-            .join("Library/LaunchAgents")
-            .join(format!("{LABEL}.plist")))
+        Ok(dirs::home_dir().context(t!("main.no_home"))?.join("Library/LaunchAgents").join(format!("{LABEL}.plist")))
     }
 
     fn domain() -> Result<String> {
@@ -270,7 +272,10 @@ mod imp {
 
     pub fn install(spec: &Spec) -> Result<()> {
         let exe = std::env::current_exe()?;
-        let line = std::iter::once(quote(&exe.to_string_lossy())).chain(spec.args.iter().map(|a| quote(a))).collect::<Vec<_>>().join(" ");
+        let line = std::iter::once(quote(&exe.to_string_lossy()))
+            .chain(spec.args.iter().map(|a| quote(a)))
+            .collect::<Vec<_>>()
+            .join(" ");
         let body = format!(
             "[Unit]\nDescription=harl: archive coding-agent sessions\nAfter=network-online.target\n\n\
              [Service]\nExecStart={line}\nEnvironment={SUPERVISED_ENV}=1\nRestart=always\nRestartSec=3\n\n\

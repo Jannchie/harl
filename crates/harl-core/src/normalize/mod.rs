@@ -276,7 +276,8 @@ pub fn prompt_title(text: &str, wrapper: &dyn Fn(&str) -> Option<Title>) -> Titl
 
 /// 开头是一整块 `<name …>…</name>` 时，返回它后面的部分
 fn strip_block(t: &str) -> Option<&str> {
-    let name: String = t.strip_prefix('<')?.chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).collect();
+    let name: String =
+        t.strip_prefix('<')?.chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).collect();
     if name.is_empty() {
         return None;
     }
@@ -456,8 +457,10 @@ fn join_texts(mut v: Vec<String>) -> Option<String> {
     match v.len() {
         0 => None,
         1 => v.pop(),
-        _ => Some(v.join("
-")),
+        _ => Some(v.join(
+            "
+",
+        )),
     }
 }
 
@@ -536,7 +539,8 @@ mod tests {
     #[test]
     fn supersession_is_per_machine_and_dir() {
         let other_dir = rec("dsh", "m", &format!("/h/.dsh/sessions/--E--/session-b/{V4}"));
-        let recs = vec![dsh("m", V0), dsh("n", V4), other_dir, rec("claude-code", "m", "/h/.claude/projects/p/s.jsonl")];
+        let recs =
+            vec![dsh("m", V0), dsh("n", V4), other_dir, rec("claude-code", "m", "/h/.claude/projects/p/s.jsonl")];
         assert_eq!(live(recs).len(), 4);
     }
 
@@ -572,7 +576,10 @@ mod tests {
         assert_eq!(clean(clear), Title::Skip);
         let goal = "<command-name>/goal</command-name>\n<command-message>goal</command-message>\n<command-args>继续整理</command-args>";
         assert_eq!(clean(goal), fallback("/goal 继续整理"));
-        assert_eq!(clean("<command-message>simplify</command-message>\n<command-name>/simplify</command-name>"), fallback("/simplify"));
+        assert_eq!(
+            clean("<command-message>simplify</command-message>\n<command-name>/simplify</command-name>"),
+            fallback("/simplify")
+        );
         let review = "<user_action>\n  <context>User initiated a review task.</context>\n  <action>review</action>\n</user_action>";
         assert_eq!(clean(review), fallback("/review"));
     }
@@ -581,7 +588,10 @@ mod tests {
     fn blocks_and_pastes() {
         assert_eq!(clean("<system-reminder>\nx\n</system-reminder>\n真正的问题"), real("真正的问题"));
         assert_eq!(clean("<system-reminder>x</system-reminder>"), Title::Skip);
-        assert_eq!(clean("\n\n<pasted_content id=\"4c04\">\n题目 1/14\n选项 A\n</pasted_content id=\"4c04\">\n"), real("题目 1/14"));
+        assert_eq!(
+            clean("\n\n<pasted_content id=\"4c04\">\n题目 1/14\n选项 A\n</pasted_content id=\"4c04\">\n"),
+            real("题目 1/14")
+        );
         let hist = "<conversation_history>\nThis conversation began before this session.\n\n<user>\n制作 ppt\n</user>\n</conversation_history>";
         assert_eq!(clean(hist), real("制作 ppt"));
         assert_eq!(clean("[Image #1]\n看看这个"), real("看看这个"));

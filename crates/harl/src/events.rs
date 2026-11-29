@@ -125,7 +125,9 @@ fn is_slot(o: &serde_json::Map<String, Value>, key: &str) -> bool {
     match key {
         "base64" => true,
         "data" => matches!(ty, Some("base64" | "image")) || o.contains_key("media_type") || o.contains_key("mimeType"),
-        "result" => ty == Some("image_generation_call") || o.contains_key("revisedPrompt") || o.contains_key("revised_prompt"),
+        "result" => {
+            ty == Some("image_generation_call") || o.contains_key("revisedPrompt") || o.contains_key("revised_prompt")
+        }
         _ => false,
     }
 }

@@ -49,7 +49,9 @@ fn scan(provider: &Provider, path: &str, lines: &[(Hash, Vec<u8>)]) -> Head {
         if cwd.is_none() {
             cwd = ev.ext.get("cwd").and_then(Value::as_str).map(normalize::slashed);
         }
-        let Some(text) = ev.text.as_deref().filter(|_| title.is_none() && ev.role == Some(Role::User)) else { continue };
+        let Some(text) = ev.text.as_deref().filter(|_| title.is_none() && ev.role == Some(Role::User)) else {
+            continue;
+        };
         let prompt = matches!(ev.kind, Kind::TurnStarted | Kind::Message);
         match normalize::prompt_title(text, &|t| norm.wrapper_title(t)) {
             // 注入的上下文（skill 正文、hook 说明……）也是 user 角色，只认真正的提示
@@ -153,7 +155,8 @@ pub fn fill_agents(rows: &mut [ListRow]) {
             continue;
         }
         let (Some(parent), Some(dir)) = (&r.head.parent, &r.dir) else { continue };
-        let label = journals.get(parent.as_str()).and_then(|m| m.get(dir.as_str())).and_then(|m| m.get(r.session.as_str()));
+        let label =
+            journals.get(parent.as_str()).and_then(|m| m.get(dir.as_str())).and_then(|m| m.get(r.session.as_str()));
         r.head.agent.label = label.cloned();
     }
     // journal 的会话 id 都叫 journal，不是同一个东西
@@ -221,9 +224,7 @@ mod tests {
     fn mirrored_workflow_agent() {
         use serde_json::json;
         let path = "C:/Users/me/.claude/projects/ssh-p1/workflow-agent-a01.jsonl";
-        let line = |content: &str| {
-            json!({"type":"user","isSidechain":true,"agentId":"a01","sessionId":"p1","promptId":"x","message":{"role":"user","content":content}})
-        };
+        let line = |content: &str| json!({"type":"user","isSidechain":true,"agentId":"a01","sessionId":"p1","promptId":"x","message":{"role":"user","content":content}});
         let ls = lines(&[
             line("[Workflow harness — user request] relays:\n  仔细研究一下实现"),
             line("[Workflow harness — computed task] follows:\n  审查 PR #1654\n  细节"),
@@ -243,7 +244,8 @@ mod tests {
         let bare = merge_path_agent(Agent::default(), path_agent(wf), true);
         assert_eq!((bare.kind, bare.run), (AgentKind::Workflow, run(RunSource::Dir, "wf_abc")));
         // 没有转述用户请求的：run 目录优先于发起它的 prompt，平铺的副本才用 prompt
-        let task_only = scan(&claude::PROVIDER, path, &lines(&[line("[Workflow harness — computed task] follows:\n  审查")]));
+        let task_only =
+            scan(&claude::PROVIDER, path, &lines(&[line("[Workflow harness — computed task] follows:\n  审查")]));
         assert_eq!(task_only.agent.run, run(RunSource::Prompt, "x"));
         let merged = merge_path_agent(task_only.agent.clone(), path_agent(wf), true);
         assert_eq!(merged.run, run(RunSource::Dir, "wf_abc"));
@@ -256,11 +258,14 @@ mod tests {
     // 线上的样子和以前的字符串一样：kind 小写，run 带来源前缀（run 目录原样）
     #[test]
     fn agent_wire_format() {
-        let a = Agent { kind: AgentKind::Other("review".into()), run: run(RunSource::Prompt, "x"), ..Default::default() };
+        let a =
+            Agent { kind: AgentKind::Other("review".into()), run: run(RunSource::Prompt, "x"), ..Default::default() };
         let s = serde_json::to_string(&a).unwrap();
         assert_eq!(s, r#"{"kind":"review","label":null,"run":"prompt:x","run_title":null}"#);
         assert_eq!(serde_json::from_str::<Agent>(&s).unwrap(), a);
-        for (r, wire) in [(run(RunSource::Dir, "wf_ab"), "\"wf_ab\""), (run(RunSource::Request, "0123"), "\"req:0123\"")] {
+        for (r, wire) in
+            [(run(RunSource::Dir, "wf_ab"), "\"wf_ab\""), (run(RunSource::Request, "0123"), "\"req:0123\"")]
+        {
             assert_eq!(serde_json::to_string(&r).unwrap(), wire);
             assert_eq!(serde_json::from_str::<Option<Run>>(wire).unwrap(), r);
         }
@@ -272,7 +277,11 @@ mod tests {
     fn fill_from_journal_and_copies() {
         let row = |session: &str, kind: AgentKind, dir: Option<&str>, run: Option<Run>| ListRow {
             session: session.into(),
-            head: Head { parent: Some("p1".into()), agent: Agent { kind, run, ..Default::default() }, ..Default::default() },
+            head: Head {
+                parent: Some("p1".into()),
+                agent: Agent { kind, run, ..Default::default() },
+                ..Default::default()
+            },
             dir: dir.map(String::from),
         };
         let (run_a, run_b) = (run(RunSource::Dir, "wf_a"), run(RunSource::Dir, "wf_b"));
