@@ -54,8 +54,47 @@
 - web：对话视图用量小标签的数字写法和别处一致（`1,234` / `27.2k`，以前是 `1.2k` / `1.23M`）；超过 1000 小时的时长换成天；
   API 报错文案统一是"状态 — 响应体开头"（更新失败时以前只有响应体）。
 
+## 第 2 轮（2026-11）：待确认的九条
+
+第 1 轮合进 master（`7788002`，CI 通过）之后，任务池「待确认」里的九条交给维护者按自己的判断定。全部提交在分支 `worktree-pending-decisions` 上。
+
+### 定了什么、做了什么
+
+| 事项 | 决定 | 提交 |
+|---|---|---|
+| dsh / pfh 的 reasoning tokens | 进统计。先用本机数据核对过：dsh 590 步里没有一步超过 output；pfh 1719 步里 5 步略超，都带 `reasoningTokensEstimated`，所以截到 output。`STATS_VERSION` 16 | `617d374` |
+| 文件归类和后端类别表脱节 | 后端表是权威，补上 web 认的名字；web 两处文件识别合成 `fileOps.filesOfCall`；`check-arch` 对着两边查 | `617d374`、`37108a9` |
+| `harl sync` 与 `pull = false` | 手动同步也听配置；`--pull-only` 明说要拉 | `ede124e` |
+| 根会话 / 会话家族 | 一个父链遍历 `ancestryOf`：显示用"列表里最顶上的"，合计用"父链最顶上的 id（缺失的也算）" | `713adfb` |
+| 上下文视图的失败口径 | `resultFailed` 一条规则，只对 shell 类工具认退出标记；仪表盘仍只看 status | `3e781d1` |
+| `SessionRow.ctx_parts` | 用上：会话卡片「当前上下文」的悬停说明里列出组成 | `dae9c68` |
+| mock 留不留 | 删。`pnpm dev:sample` 用现造的样例会话跑真后端 | `bbf8f1d` |
+| Noto Sans SC 网络字体 | 去掉；栈里的名字留着，本机装了就用 | `6deb292` |
+| Rust 格式化 | 用 rustfmt（120 / Max），一次性格式化，CI 检查 | `e83152e` |
+
+### 怎么验证的
+
+- `cargo test --workspace`：98 + 29 通过；`cargo clippy -D warnings`、`cargo fmt --all --check` 干净；`pnpm --filter harl-web typecheck`、`node scripts/check-arch.mjs` 通过。
+- 口径存档升到 16 前后逐行对比：只有 dsh（72）和 pfh（7）的 reasoning 几处，别的没动。
+- 格式化那个提交单独验证：前后 clippy 和测试结果一样。
+- `check-arch` 新加的名单检查用一个临时的假名字试过会报错。
+- 浏览器里用 `pnpm dev:sample` 的数据（26 个会话，四家都有）看过：归档页最近列表只有根会话、副本不重复；仪表盘按 provider 的 reasoning 出了数
+  （dsh、pfh 不再是 0）；卡片的上下文提示列出组成；会话页打开正常；未知 `/api` 路由 404。`resultFailed`、`ancestryOf`、`filesOfCall` 在页面里逐个用例调过。
+- **没做到的**：这台机器上 esbuild 写不了文件，`pnpm build` 和带依赖预打包的 `vite dev` 仍然跑不了（验证时关掉了预打包）；
+  去掉 Noto 字体之后的 CSS 体积、`pnpm dev:sample` 这条命令本身（它要起 vite）都没有在本机跑通过。Linux / macOS 没有验证。
+
+### 行为上的变化
+
+- 仪表盘模型表里 dsh / pfh 的"其中推理"有数了；所有会话的统计缓存重算一次（口径版本变了）。
+- 只采集的机器（`pull = false`）手动 `harl sync` 不再拉别的机器的数据，并提示可以用 `--pull-only`。
+- 归档页的"最近的会话"：同一会话的副本只出现一次；父会话不在列表里的子 agent 会出现。会话页的子 agent 列表同样不再重复副本。
+- 上下文视图的失败数：shell 调用按统一的退出标记算（多认了 Codex 的 `Process exited with code N` 等）；非 shell 工具不再因为输出末尾恰好有退出标记而算失败。
+- 对话视图折叠头的"读 / 改文件数"认的参数名和上下文视图一致了（多认 `filePath`、`target_file`、对象形式的 apply_patch）。
+- 没装 HarmonyOS Sans / Sarasa / Noto 的机器上，中文回退到系统字体（以前会从 Google Fonts 拉 Noto Sans SC）。
+- `pnpm mock` 没有了。
+
 ### 下一轮从哪开始
 
-1. 先看 [backlog.md](backlog.md) 的「待确认」：有几条定了就能直接做（reasoning tokens、`harl sync` 与 `pull = false`、工具失败口径、根会话口径）。
+1. 「待确认」已清空。任务池里触发时机到了的先做：`service.rs` 的整理（CI 的 Linux / macOS 检查已经跑绿）。
 2. web 的组件层还没动：排行表、类串、弹层骨架、reset 冗余类（都在任务池的 web 一节，附了触发时机和注意点）。
-3. CI 第一次在 GitHub 上跑起来之后，按结果处理 Linux / macOS 的编译问题，再做 `service.rs` 的整理。
+3. `SessionStats` 里没有读者的会话级聚合还在，下次升 `STATS_VERSION` 时带上。

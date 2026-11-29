@@ -33,8 +33,10 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      # 格式由 rustfmt.toml 定（docs/adr/0006）
+      - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # 含口径守护：统计结果变了而 STATS_VERSION 没升会失败（crates/harl-core/src/golden.rs）
       - run: cargo test --workspace --locked

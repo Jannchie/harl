@@ -16,6 +16,7 @@ machines/<机器>.json
 每台机器只写自己那份 manifest，多台同时推不冲突；拉的时候从本地已有的长度接着取字节，拼出来和对方的逐字节一致。
 推的时候先 pack 后 manifest，拉的时候先取 manifest 再拉 pack 最后落盘，读到的记录引用的数据一定都在。
 没有新数据时一轮只有几个列表请求（每台对端机器一个）；进程启动后第一轮、以及每 6 小时，会完整列一次 pack 兜底。
+拉不拉听配置里的 `remote.pull`，后台循环和手动 `harl sync` 一样（只采集的机器设 `false`）；`harl sync --pull-only` 是明说要拉，不看配置。
 
 ## 仓库结构
 
@@ -54,6 +55,7 @@ web/src     locales ← i18n、api ← lib ← components ← views ← 入口�
 pnpm install && pnpm build     # 构建 web/dist
 cargo build --release          # 嵌入 dist；没构建过 web 时 build.rs 放一个占位页，cargo 不依赖 pnpm
 pnpm dev                       # 前端开发：Vite（127.0.0.1:7462）代理 /api 到 127.0.0.1:7461，另开一个 harl serve
+pnpm dev:sample                # 同上，但后端读现造的样例会话（scripts/sample.mjs），自己的数据目录和端口（7463），见 adr/0005
 pnpm check                     # 架构约束（scripts/check-arch.mjs）；CI 另跑 clippy -D warnings、cargo test、web 构建
 ```
 
@@ -88,7 +90,9 @@ workflow 的 journal（`subagents/workflows/wf_<run>/journal.jsonl`，看路径�
   第一行是 `run_title`；没有转述的用 run 目录名 `wf_<id>`，平铺的镜像副本再退到发起它的 prompt（`prompt:<promptId>`）。
   同一 `session` 的几份副本取最可靠的那份（`req:` > `wf_` > `prompt:`，代码里是 `normalize::Run` 的 `RunSource` 顺序）。
 
-web 侧栏只列根会话（父链拉平，子 agent 不论几层都收进根会话），同一 `session` 的几份副本只留 mtime 最新的那份；
+父链只在 `web/src/lib/agents.ts` 的 `ancestryOf` 走一遍：要显示的根会话是列表里有的最顶上那个（父不在列表里的子 agent 自己当根），
+要合计的会话家族按父链最顶上的 id 归（缺失的父也算），见 [adr/0007](adr/0007-session-family-and-failure-rules.md)。
+web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都收进根会话），同一 `session` 的几份副本只留 mtime 最新的那份；
 展开后普通子 agent 直接列出，每次 workflow 运行一组。显示名统一走 `web/src/lib/agents.ts` 的 `sessionTitle`：`label` 优先，其次 `title`。
 
 ## 统计口径
@@ -99,6 +103,8 @@ web 侧栏只列根会话（父链拉平，子 agent 不论几层都收进根会
 - usage 每步取最后一份（Claude Code 同一 requestId 的每行都带快照，pfh 在 step_completed 上，dsh 在 assistant/message 上）。
   Codex 不写调用边界，一步从 usage 上报推断（`token_usage_record`，老版本是去重后的 `token_count`）；它的 input 含缓存，已换成不含缓存的口径。
 - 后端不算钱，只出 (model, tokens, 时间)；费用由 web 端用 [llm-pricing](https://github.com/Jannchie/llm-pricing) 按各家一方 API 价折成**等价费用**（`web/src/lib/pricing.ts`）：目录来自 models.dev，联网拉不到用库内置快照；按天窗口算，峰谷价 / 历史价能对上。目录里没有的模型记为未定价，费用 0。
+- `reasoning` 是 output 里的推理部分：Codex 的 `reasoning_output_tokens`，dsh / pfh 的 `reasoningTokens`（截到不超过 output：pfh 有时报的是估值）；Claude Code 不报。
+- 工具调用失败只看 `Tool.status`（`Tool::failed`），不解析输出。会话页的上下文视图另认 shell 输出里的退出标记，所以它的失败数可以更多，见 [adr/0007](adr/0007-session-family-and-failure-rules.md)。
 - 模型时间 = 一步最后一条 assistant 事件 − 这步开始前最后一个事件（含思考与流式输出）；工具时间 = tool_result − tool_call；
   turn 墙钟 = 显式时长（Claude Code `durationMs`）或 turn 内首尾之差。都是从时间戳推的近似。
 - shell 程序（`harl-core::programs`，算法移植自 dsh-context）：按 shell 语法切段（引号、heredoc、`$()` / 括号深度、注释；PowerShell 另认反引号、here-string、`<# #>`），

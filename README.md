@@ -53,7 +53,7 @@ aws_endpoint = "https://<account>.r2.cloudflarestorage.com"
 aws_region = "auto"
 ```
 
-On a machine that only collects sessions, run `harl service install --agent`: it captures and syncs without starting the web UI. Sync is incremental in both directions; `harl sync` runs it once by hand.
+On a machine that only collects sessions, run `harl service install --agent`: it captures and syncs without starting the web UI. Sync is incremental in both directions; `harl sync` runs it once by hand (it pulls only if `pull` is on, or with `--pull-only`).
 
 Autostart is per user: a windowless `harlw.exe` launched from the HKCU Run key on Windows (logs in `~/.harl/logs/harl.log`), a launchd agent on macOS, and a systemd user service on Linux (run `sudo loginctl enable-linger $USER` on servers without a login session).
 
@@ -62,6 +62,7 @@ Autostart is per user: a windowless `harlw.exe` launched from the HKCU Run key o
 ```sh
 pnpm install && pnpm build:all   # builds web/dist, then the release binary with the UI embedded
 pnpm dev                         # Vite on 127.0.0.1:7462, proxying /api to harl serve on 127.0.0.1:7461
+pnpm dev:sample                  # same, but against generated sample sessions instead of your own data
 ```
 
 Storage format, sync protocol, statistics methodology and the JSON API are described in [docs/architecture.md](docs/architecture.md).

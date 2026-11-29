@@ -62,6 +62,7 @@ aws_region = "auto"
 ```sh
 pnpm install && pnpm build:all   # web/dist をビルドし、UI を埋め込んだ release バイナリをビルド
 pnpm dev                         # Vite（127.0.0.1:7462）が /api を 127.0.0.1:7461 の harl serve にプロキシ
+pnpm dev:sample                  # 同じ構成で、自分のデータではなく生成したサンプルセッションを使う
 ```
 
 ストレージ形式、同期プロトコル、統計の算出方法、JSON API は [docs/architecture.md](docs/architecture.md) を参照。

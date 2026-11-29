@@ -62,6 +62,7 @@ aws_region = "auto"
 ```sh
 pnpm install && pnpm build:all   # 构建 web/dist，再构建嵌入界面的 release 二进制
 pnpm dev                         # Vite 监听 127.0.0.1:7462，将 /api 代理到 127.0.0.1:7461 的 harl serve
+pnpm dev:sample                  # 同上，但后端读的是现造的样例会话，不碰自己的数据
 ```
 
 存储格式、同步协议、统计口径与 JSON API 见 [docs/architecture.md](docs/architecture.md)。
