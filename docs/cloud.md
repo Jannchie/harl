@@ -115,6 +115,7 @@
 | `DELETE /v1/me/machines/{id}` | token / 会话 | 删除一台机器的数据并吊销它的 token |
 | `GET  /v1/users/{login}/summary?range=&key=` | – / key / 会话 | 汇总，只含访问者看得到的面 |
 | `GET  /badge/{login}/{metric}.json?range=&key=` | – / key | shields endpoint |
+| `GET  /badge/{login}/{metric}.svg?range=&key=` | – / key | 302 到 shields.jannchie.com 渲染上面那份 JSON |
 | `GET  /u/{login}` | – / key / 会话 | 个人主页和报表 |
 
 个人主页的“设置”页需要浏览器登录。这里走标准的 GitHub OAuth web flow（回调到云服务自己的域名），登录后种一个 HttpOnly cookie。这是唯一需要 client secret 的地方，secret 只存在 Worker 的 secrets 里。
@@ -179,7 +180,7 @@ CREATE TABLE activity (
 | `activity` | 按天的趋势、星期 × 小时的热力图（看得出作息） | – |
 
 - 只读 key 每个账号一个，在设置页生成和重置；重置后旧链接全部失效。key 只证明"拿到了链接"，不能改任何东西。
-- GitHub 的图片代理是匿名访问，所以私有仓库 README 里的徽章只能用"凭链接"：把 key 写进 shields 的 `url` 参数。
+- GitHub 的图片代理是匿名访问，所以私有仓库 README 里的徽章只能用"凭链接"：在徽章地址后面带 `?key=`。
 - 机器列表和机器名只有本人看得到，任何级别都不对外。
 
 ## 报表
@@ -204,11 +205,17 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 
 `range` 可选 `7d`、`30d`、`all`，默认 `30d`。访问者看不到的指标（所在的面是私有，或者是凭链接而没带对 key）返回灰色的 `private`，不返回 404，避免 README 里显示一张破图。
 
-README 中的用法：
+云服务自己不画 SVG，只出这份 JSON；图由 [shields.jannchie.com](https://shields.jannchie.com/)（shields.rs）的 `/endpoint?url=` 渲染，
+`style`、`color`、`label`、`icon` 这些外观参数都是它的。格式和 shields.io 的 endpoint 徽章相同，所以换成 `img.shields.io/endpoint` 也能用。
+
+`/badge/{login}/{metric}.svg` 是短地址：302 到渲染服务，把 `range`、`key` 带进 `url`，其余参数原样转给它。README 里写短地址，以后换渲染服务不用改 README：
 
 ```md
-![](https://img.shields.io/endpoint?url=https://<域名>/badge/jannchie/tokens.json)
+![](https://<域名>/badge/jannchie/tokens.svg)
+![](https://<域名>/badge/jannchie/cost.svg?range=all&style=flat-square)
 ```
+
+凭链接的徽章里，只读 key 会经过渲染服务（它要拿着 key 去取 JSON）。渲染服务是自己的，可以接受；用 `img.shields.io` 时 key 就交给了第三方。
 
 ## 隐私与同意
 
