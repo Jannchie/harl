@@ -22,6 +22,8 @@ const TABLE: &[(&str, ToolCategory)] = &[
     ("shell_command", Shell),
     ("exec_command", Shell),
     ("write_stdin", Shell),
+    // 取后台 shell 任务的输出：结果就是命令输出，带退出标记
+    ("job_output", Shell),
     ("exec", Shell),
     // 读文件
     ("read", Read),

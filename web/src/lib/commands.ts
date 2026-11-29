@@ -821,8 +821,8 @@ export interface CmdRow {
 export const SLOW_MS = 10_000
 
 const SHELL_TOOLS = new Set(['bash', 'powershell', 'pwsh', 'run_code', 'shell', 'shell_command', 'exec_command', 'exec', 'local_shell', 'container.exec'])
-/** shell 类里不是在跑命令的：往已有会话里写 stdin（它的结果续在让出的那条命令上） */
-const NOT_COMMANDS = new Set(['write_stdin'])
+/** shell 类里不是在跑命令的：往已有会话里写 stdin（它的结果续在让出的那条命令上）、取后台任务的输出 */
+const NOT_COMMANDS = new Set(['write_stdin', 'job_output'])
 
 type Obj = Record<string, unknown>
 
