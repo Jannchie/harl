@@ -51,7 +51,7 @@ fn running_distros() -> Vec<String> {
         return Vec::new();
     }
     let text = if out.stdout.len() >= 2 && out.stdout[1] == 0 {
-        let units: Vec<u16> = out.stdout.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let units: Vec<u16> = out.stdout.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
         String::from_utf16_lossy(&units)
     } else {
         String::from_utf8_lossy(&out.stdout).into_owned()

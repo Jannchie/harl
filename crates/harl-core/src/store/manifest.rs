@@ -306,7 +306,7 @@ pub(super) fn append_records(path: &Path, recs: &[Record]) -> Result<()> {
         let mut last = [0u8; 1];
         file.seek(SeekFrom::Start(len - 1))?;
         file.read_exact(&mut last)?;
-        if last != [b'\n'] {
+        if last != *b"\n" {
             file.write_all(b"\n")?;
         }
     }

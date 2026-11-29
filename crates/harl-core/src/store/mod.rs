@@ -472,7 +472,7 @@ impl Reader<'_> {
         if bytes.len() % 32 != 0 {
             bail!("hash list object length is not a multiple of 32: {}", hex(h));
         }
-        Ok(bytes.chunks_exact(32).map(|c| c.try_into().unwrap()).collect())
+        Ok(bytes.as_chunks::<32>().0.to_vec())
     }
 
     /// v3 快照的顶层：块 hash 列表，按顺序（见模块注释）。v≤2 的平铺 tree 没有块，报错

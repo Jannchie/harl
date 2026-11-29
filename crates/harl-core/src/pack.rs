@@ -235,7 +235,7 @@ pub fn scan(dir: &Path, pack: &str) -> Result<Finished> {
         let before = locs.len();
         locs.extend(locs_for(
             pos,
-            entries.chunks_exact(ENTRY_LEN).map(|e| {
+            entries.as_chunks::<ENTRY_LEN>().0.iter().map(|e| {
                 (e[..32].try_into().unwrap(), u32::from_le_bytes(e[32..].try_into().unwrap()))
             }),
         ));

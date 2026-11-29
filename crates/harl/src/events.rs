@@ -21,7 +21,7 @@ pub fn each(store: &Store, rec: &Record, f: impl FnMut(Event) -> Result<()>) -> 
 /// 一个快照的 canonical 事件，序列化成 JSON 数组；slim 时大块 base64 换成占位
 pub fn json(store: &Store, rec: &Record, slim: bool) -> Result<Vec<u8>> {
     // 直接序列化成 JSON 数组的字节，省得先攒一个 Vec<Event> 再序列化一遍
-    let mut out = vec![b'['];
+    let mut out = b"[".to_vec();
     let mut first = true;
     // 占位的序号在同一个 seq（源文件的一行，可能出好几个事件）里从 0 数
     let mut ord = (u32::MAX, 0u32);
