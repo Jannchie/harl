@@ -219,6 +219,26 @@ const WORKER_BANNED = ['vue', 'vue-i18n', 'vue-router', 'echarts']
   }
 }
 
+// 文件工具的名字：web 的文件活动按名字认（嵌套在 run_code 里的调用没有后端给的类别），后端的类别表是权威。
+// web 认的每个名字，后端都得归在对应的类别，否则仪表盘的类别分布和上下文视图的文件活动对不上
+{
+  const FILE_OPS = 'web/src/lib/fileOps.ts'
+  const WANT = { read: 'Read', write: 'Edit', search: 'Search' }
+  const rs = readFileSync(path.join(root, 'crates/harl-core/src/normalize/tools.rs'), 'utf8')
+  const table = new Map([...rs.matchAll(/\("([a-z0-9_.]+)",\s*([A-Z][a-z]+)\)/g)].map(m => [m[1], m[2]]))
+  const block = /const FILE_TOOLS[^=]*=\s*\{([\s\S]*?)\n\}/.exec(readFileSync(path.join(root, FILE_OPS), 'utf8'))
+  const lists = [...(block?.[1] ?? '').matchAll(/^\s*(read|write|search):\s*\[([^\]]*)\]/gm)]
+  if (lists.length !== 3) problems.push(`${FILE_OPS}: 找不到 FILE_TOOLS 的 read / write / search 三张名单`)
+  for (const [, kind, names] of lists) {
+    for (const [, name] of names.matchAll(/'([^']+)'/g)) {
+      const got = table.get(name)
+      if (got !== WANT[kind]) {
+        problems.push(`${FILE_OPS}: ${name} 在这里算 ${kind}，后端 normalize/tools.rs 里是 ${got ?? '没有这个名字（归 other）'}，要对成 ${WANT[kind]}`)
+      }
+    }
+  }
+}
+
 if (problems.length) {
   console.error(`架构约束：${problems.length} 处违反\n` + problems.map(p => '  ' + p).join('\n'))
   process.exit(1)

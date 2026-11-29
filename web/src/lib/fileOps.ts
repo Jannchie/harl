@@ -34,16 +34,40 @@ export interface FileOp {
   program?: string
 }
 
+/**
+ * 按名字认的文件工具，只此一处。后端的类别表（crates/harl-core/src/normalize/tools.rs）里这些名字必须归在
+ * 对应的类别（read → read，write → edit，search → search），`scripts/check-arch.mjs` 在 CI 里对着两边查：
+ * 这里加了名字而后端没加，仪表盘的类别分布和这里的文件活动就对不上
+ */
+const FILE_TOOLS: Record<OpKind, readonly string[]> = {
+  read: ['read', 'read_file', 'read_image', 'view', 'notebookread', 'view_image'],
+  write: ['write', 'write_file', 'edit', 'multiedit', 'notebookedit', 'create_file', 'apply_patch', 'edit_file', 'str_replace_editor', 'str_replace_based_edit_tool'],
+  search: ['grep', 'glob', 'search', 'find', 'list_dir', 'ls', 'file_search', 'grep_search'],
+}
+
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico|tiff?)$/i
 
 /** 工具名 → 读 / 写 / 搜索；null 不是文件操作 */
 function kindOf(name: string, args: Record<string, unknown>): OpKind | null {
   const n = name.toLowerCase()
-  if (n === 'str_replace_editor' || n === 'str_replace_based_edit_tool') return args.command === 'view' ? 'read' : 'write'
-  if (['read', 'read_file', 'read_image', 'view', 'notebookread', 'view_image'].includes(n)) return 'read'
-  if (['write', 'write_file', 'edit', 'multiedit', 'notebookedit', 'create_file', 'apply_patch', 'edit_file'].includes(n)) return 'write'
-  if (['grep', 'glob', 'search', 'find', 'list_dir', 'ls', 'file_search', 'grep_search'].includes(n)) return 'search'
+  // 这两个按名字归在写，但 command: view 是只读
+  if ((n === 'str_replace_editor' || n === 'str_replace_based_edit_tool') && args.command === 'view') return 'read'
+  for (const kind of ['read', 'write', 'search'] as const) if (FILE_TOOLS[kind].includes(n)) return kind
   return null
+}
+
+/** 一次工具调用读 / 改了哪些文件（搜索的 pattern 不算）。对话视图折叠头的文件数和上下文视图的文件活动都从这里来 */
+export function filesOfCall(name: string, input: unknown): string[] {
+  const args = argsOf(input)
+  if (name.toLowerCase() === 'apply_patch') return patchOps(patchText(args)).map((p) => p.path)
+  if (!kindOf(name, args)) return []
+  const target = pathOf(name, args)
+  return target && !target.pattern ? [target.path] : []
+}
+
+/** apply_patch 的补丁正文：Codex 的 custom tool 是裸字符串（argsOf 包成 `{ input }`），也有放在 patch 里的 */
+function patchText(args: Record<string, unknown>): string {
+  return typeof args.input === 'string' ? args.input : typeof args.patch === 'string' ? args.patch : ''
 }
 
 function linesOf(s: unknown): number {
@@ -127,8 +151,7 @@ function opsOfCall(
 ): FileOp[] {
   const n = name.toLowerCase()
   if (n === 'apply_patch') {
-    const patch = typeof args.input === 'string' ? args.input : typeof args.patch === 'string' ? args.patch : ''
-    return patchOps(patch).map((p) => ({ ...base, kind: 'write' as const, tool: name, ...p }))
+    return patchOps(patchText(args)).map((p) => ({ ...base, kind: 'write' as const, tool: name, ...p }))
   }
   const kind = kindOf(name, args)
   if (!kind) return []

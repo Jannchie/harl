@@ -2,6 +2,7 @@
 // request_header / meta 之类默认不进 item（平铺模式直接看 Event[]）。
 
 import { toolFailed, type Event, type Usage } from '../api'
+import { filesOfCall } from './fileOps'
 
 /** step 里的一条：一个事件，tool_call 附带配对到的 tool_result */
 export interface Item {
@@ -380,19 +381,6 @@ export interface StepsTally {
   lastTs?: string
 }
 
-const PATH_KEYS = ['file_path', 'path', 'notebook_path']
-
-/** 工具输入里涉及的文件：常见的路径字段，或 apply_patch 补丁里的 `*** Update File: x` */
-function filesOf(input: unknown): string[] {
-  if (typeof input === 'string') {
-    return [...input.matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm)].map((m) => m[1]!.trim())
-  }
-  if (input && typeof input === 'object' && !Array.isArray(input)) {
-    const o = input as Record<string, unknown>
-    for (const k of PATH_KEYS) if (typeof o[k] === 'string' && o[k]) return [o[k] as string]
-  }
-  return []
-}
 
 /** 折叠组头上的一眼：几次失败、几条命令、读 / 改了几个文件、从头到尾多久 */
 export function stepsTally(items: Item[]): StepsTally {
@@ -403,7 +391,7 @@ export function stepsTally(items: Item[]): StepsTally {
     const tool = ev.tool
     if (toolFailed((result ?? (ev.kind === 'tool_result' ? ev : undefined))?.tool?.status)) t.failed++
     if (ev.kind === 'tool_call' && tool) {
-      const files = filesOf(tool.input)
+      const files = filesOfCall(tool.name, tool.input)
       if (tool.category === 'shell') t.commands++
       else if (tool.category === 'read') for (const f of files.length ? files : [inputSummary(tool.input)]) read.add(f)
       else if (tool.category === 'edit') for (const f of files.length ? files : [inputSummary(tool.input)]) edited.add(f)
