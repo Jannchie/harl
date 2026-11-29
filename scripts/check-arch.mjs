@@ -219,23 +219,34 @@ const WORKER_BANNED = ['vue', 'vue-i18n', 'vue-router', 'echarts']
   }
 }
 
-// 文件工具的名字：web 的文件活动按名字认（嵌套在 run_code 里的调用没有后端给的类别），后端的类别表是权威。
-// web 认的每个名字，后端都得归在对应的类别，否则仪表盘的类别分布和上下文视图的文件活动对不上
+// 工具的名字：web 有两处要按名字认（嵌套在 run_code 里的调用没有后端给的类别）——文件活动的 FILE_TOOLS 和命令日志的 SHELL_TOOLS。
+// 后端的类别表是权威：web 认的每个名字，后端都得归在对应的类别，否则仪表盘的类别分布和会话页对不上。
+// 只查这一个方向；后端多出来的名字 web 按类别处理，不需要进这两张名单
 {
+  const rs = readFileSync(path.join(root, 'crates/harl-core/src/normalize/tools.rs'), 'utf8')
+  const table = new Map()
+  // 和 categorize 一样：重名时先出现的算数
+  for (const m of rs.matchAll(/\("([a-z0-9_.]+)",\s*([A-Z][a-z]+)\)/g)) if (!table.has(m[1])) table.set(m[1], m[2])
+  const expect = (file, what, names, want) => {
+    const list = [...names.matchAll(/['"]([^'"]+)['"]/g)].map(m => m[1])
+    if (!list.length) problems.push(`${file}: ${what} 里一个名字都没读出来（名单的写法变了？）`)
+    for (const name of list) {
+      const got = table.get(name)
+      if (got !== want) problems.push(`${file}: ${name} 在 ${what} 里，后端 normalize/tools.rs 里是 ${got ?? '没有这个名字（归 other）'}，要对成 ${want}`)
+    }
+  }
   const FILE_OPS = 'web/src/lib/fileOps.ts'
   const WANT = { read: 'Read', write: 'Edit', search: 'Search' }
-  const rs = readFileSync(path.join(root, 'crates/harl-core/src/normalize/tools.rs'), 'utf8')
-  const table = new Map([...rs.matchAll(/\("([a-z0-9_.]+)",\s*([A-Z][a-z]+)\)/g)].map(m => [m[1], m[2]]))
   const block = /const FILE_TOOLS[^=]*=\s*\{([\s\S]*?)\n\}/.exec(readFileSync(path.join(root, FILE_OPS), 'utf8'))
   const lists = [...(block?.[1] ?? '').matchAll(/^\s*(read|write|search):\s*\[([^\]]*)\]/gm)]
   if (lists.length !== 3) problems.push(`${FILE_OPS}: 找不到 FILE_TOOLS 的 read / write / search 三张名单`)
-  for (const [, kind, names] of lists) {
-    for (const [, name] of names.matchAll(/'([^']+)'/g)) {
-      const got = table.get(name)
-      if (got !== WANT[kind]) {
-        problems.push(`${FILE_OPS}: ${name} 在这里算 ${kind}，后端 normalize/tools.rs 里是 ${got ?? '没有这个名字（归 other）'}，要对成 ${WANT[kind]}`)
-      }
-    }
+  for (const [, kind, names] of lists) expect(FILE_OPS, `FILE_TOOLS.${kind}`, names, WANT[kind])
+  const COMMANDS = 'web/src/lib/commands.ts'
+  const commands = readFileSync(path.join(root, COMMANDS), 'utf8')
+  for (const set of ['SHELL_TOOLS', 'NOT_COMMANDS']) {
+    const m = new RegExp(`const ${set} = new Set\\(\\[([^\\]]*)\\]\\)`).exec(commands)
+    if (!m) problems.push(`${COMMANDS}: 找不到 ${set}`)
+    else expect(COMMANDS, set, m[1], 'Shell')
   }
 }
 

@@ -2,7 +2,8 @@
 // request_header / meta 之类默认不进 item（平铺模式直接看 Event[]）。
 
 import { toolFailed, type Event, type Usage } from '../api'
-import { filesOfCall } from './fileOps'
+import { runsCommand } from './commands'
+import { fileCall } from './fileOps'
 
 /** step 里的一条：一个事件，tool_call 附带配对到的 tool_result */
 export interface Item {
@@ -391,10 +392,12 @@ export function stepsTally(items: Item[]): StepsTally {
     const tool = ev.tool
     if (toolFailed((result ?? (ev.kind === 'tool_result' ? ev : undefined))?.tool?.status)) t.failed++
     if (ev.kind === 'tool_call' && tool) {
-      const files = filesOfCall(tool.name, tool.input)
-      if (tool.category === 'shell') t.commands++
-      else if (tool.category === 'read') for (const f of files.length ? files : [inputSummary(tool.input)]) read.add(f)
-      else if (tool.category === 'edit') for (const f of files.length ? files : [inputSummary(tool.input)]) edited.add(f)
+      // 读还是改：认得出的文件工具按参数（str_replace_editor 的 view 是读），其余按后端给的类别
+      const file = fileCall(tool.name, tool.input)
+      const kind = file?.kind ?? (tool.category === 'read' ? 'read' : tool.category === 'edit' ? 'write' : null)
+      const into = kind === 'read' ? read : kind === 'write' ? edited : null
+      if (runsCommand(tool.name, tool.category)) t.commands++
+      else if (into) for (const f of file?.files.length ? file.files : [inputSummary(tool.input)]) into.add(f)
     }
     for (const ts of [ev.ts, result?.ts]) {
       if (!ts) continue

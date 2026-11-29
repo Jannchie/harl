@@ -63,7 +63,7 @@
 | 事项 | 决定 | 提交 |
 |---|---|---|
 | dsh / pfh 的 reasoning tokens | 进统计。先用本机数据核对过：dsh 590 步里没有一步超过 output；pfh 1719 步里 5 步略超，都带 `reasoningTokensEstimated`，所以截到 output。`STATS_VERSION` 16 | `617d374` |
-| 文件归类和后端类别表脱节 | 后端表是权威，补上 web 认的名字；web 两处文件识别合成 `fileOps.filesOfCall`；`check-arch` 对着两边查 | `617d374`、`37108a9` |
+| 文件归类和后端类别表脱节 | 后端表是权威，补上 web 认的名字；web 两处文件识别合成 `fileOps.fileCall`；命令日志的 shell 名单同样对着后端查（`check-arch`） | `617d374`、`37108a9` |
 | `harl sync` 与 `pull = false` | 手动同步也听配置；`--pull-only` 明说要拉 | `ede124e` |
 | 根会话 / 会话家族 | 一个父链遍历 `ancestryOf`：显示用"列表里最顶上的"，合计用"父链最顶上的 id（缺失的也算）" | `713adfb` |
 | 上下文视图的失败口径 | `resultFailed` 一条规则，只对 shell 类工具认退出标记；仪表盘仍只看 status | `3e781d1` |
@@ -78,8 +78,12 @@
 - 口径存档升到 16 前后逐行对比：只有 dsh（72）和 pfh（7）的 reasoning 几处，别的没动。
 - 格式化那个提交单独验证：前后 clippy 和测试结果一样。
 - `check-arch` 新加的名单检查用一个临时的假名字试过会报错。
+- 独立复审：一个不带结论的审查 agent 对照改动前的代码读了除格式化以外的全部提交。它指出并已修的：`str_replace_editor` 的 view 调用被折叠头算成"改了文件"；
+  `job_output`（后台 shell 任务的输出，`[status: …]` 标记的真实来源）不在 shell 类里，失败会漏标；`node scripts/sample.mjs <目录>` 会把给的目录整个清掉；
+  CRLF 的补丁在折叠头里丢文件；`check-arch` 的名单检查遇到双引号会静默通过。它指出而没有改的：同一个 usage 里同时有 `reasoning` 和 `reasoningTokens`
+  时整份 usage 解析失败（本机三千多份样本里没有这种情况）；样例里 dsh 的会话没有工作目录。
 - 浏览器里用 `pnpm dev:sample` 的数据（26 个会话，四家都有）看过：归档页最近列表只有根会话、副本不重复；仪表盘按 provider 的 reasoning 出了数
-  （dsh、pfh 不再是 0）；卡片的上下文提示列出组成；会话页打开正常；未知 `/api` 路由 404。`resultFailed`、`ancestryOf`、`filesOfCall` 在页面里逐个用例调过。
+  （dsh、pfh 不再是 0）；卡片的上下文提示列出组成；会话页打开正常；未知 `/api` 路由 404。`resultFailed`、`ancestryOf`、`fileCall`（当时叫 `filesOfCall`）在页面里逐个用例调过。
 - **没做到的**：这台机器上 esbuild 写不了文件，`pnpm build` 和带依赖预打包的 `vite dev` 仍然跑不了（验证时关掉了预打包）；
   去掉 Noto 字体之后的 CSS 体积、`pnpm dev:sample` 这条命令本身（它要起 vite）都没有在本机跑通过。Linux / macOS 没有验证。
 

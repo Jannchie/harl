@@ -751,8 +751,9 @@ const FAILED: ReadonlySet<CmdStatus> = new Set(['failed', 'killed', 'stopped'])
 
 /**
  * 一次 shell 调用的结果算不算失败：工具自己报的 status，加上输出里的退出标记（`[exit code: 1]`、Codex 的
- * `Process exited with code 1`、被信号杀掉……见 parseExecStatus）。上下文视图的概况、浏览器红标和命令执行卡都用这一个口径；
- * 仪表盘的失败数只看 status（后端 `Tool::failed`），不解析输出，两边的数可以不一样
+ * `Process exited with code 1`、被信号杀掉……见 parseExecStatus）。上下文视图的概况和浏览器红标用它，认的标记和命令执行卡是同一套；
+ * 命令执行卡手里的信息更多（pfh 的结构化结果、Claude Code 的打断、dsh 的 job 记录，见 applyResult），个别调用上仍可能比这里多判出失败。
+ * 仪表盘的失败数只看 status（后端 `Tool::failed`），不解析输出，数可以更少
  */
 export function resultFailed(text: string, status?: string | null): boolean {
   return FAILED.has(parseExecStatus(text, status).status)
@@ -823,6 +824,12 @@ export const SLOW_MS = 10_000
 const SHELL_TOOLS = new Set(['bash', 'powershell', 'pwsh', 'run_code', 'shell', 'shell_command', 'exec_command', 'exec', 'local_shell', 'container.exec'])
 /** shell 类里不是在跑命令的：往已有会话里写 stdin（它的结果续在让出的那条命令上）、取后台任务的输出 */
 const NOT_COMMANDS = new Set(['write_stdin', 'job_output'])
+
+/** 这次工具调用是不是跑了一条命令。命令日志的行和对话视图折叠头的命令数都按它 */
+export function runsCommand(name: string, category?: string | null): boolean {
+  const lower = name.toLowerCase()
+  return !NOT_COMMANDS.has(lower) && (category === 'shell' || SHELL_TOOLS.has(lower))
+}
 
 type Obj = Record<string, unknown>
 
@@ -1209,7 +1216,7 @@ export function collectCommands(events: Event[]): CmdRow[] {
       }
       continue
     }
-    if (NOT_COMMANDS.has(lower) || (ev.tool.category !== 'shell' && !SHELL_TOOLS.has(lower))) continue
+    if (!runsCommand(name, ev.tool.category)) continue
     const p = parseArgs(name, ev.tool.input)
     if (!p) continue
     const r = make({ callId: ev.tool.call_id, seq: ev.seq, tool: name, ts: ev.ts, turn: ev.turn?.n ?? undefined, step: ev.step?.n ?? undefined }, p)

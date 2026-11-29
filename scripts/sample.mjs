@@ -3,7 +3,7 @@
 // 所以不存在"样例后端和契约对不上"这回事（以前的 web/mock/server.mjs 就是那样漂移的）。
 //
 // 会话内容取自口径守护的样例（crates/harl-core/src/golden/*.jsonl，四家各一段），这里只挪时间、换标题和目录。
-// 直接跑：node scripts/sample.mjs [输出目录]，默认 target/sample；每次重新生成（目录先清空）。
+// 直接跑：node scripts/sample.mjs [输出目录]，默认 target/sample；每次重新生成（只清输出目录下自己的 home/ 和 data/）。
 import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -70,7 +70,9 @@ const AGO = [1 * MIN, 40 * MIN, 3 * HOUR, 9 * HOUR, 1 * DAY + 2 * HOUR, 1 * DAY 
 
 export function generate(out = path.join(root, 'target/sample')) {
   const home = path.join(out, 'home')
-  rmSync(out, { recursive: true, force: true })
+  const data = path.join(out, 'data')
+  // 只删自己造的两个子目录：输出目录可以是命令行给的任意目录，不能整个清掉
+  for (const dir of [home, data]) rmSync(dir, { recursive: true, force: true })
   const templates = Object.fromEntries(Object.keys(PROVIDERS).map(name => [name, golden(name)]))
   const now = Date.now()
   const names = Object.keys(PROVIDERS)
@@ -95,13 +97,13 @@ export function generate(out = path.join(root, 'target/sample')) {
     // 最新的那个 Claude Code 会话带两个子 agent（路径在父会话的 subagents/ 下面）
     if (i === 0) {
       for (const [k, title] of ['check the locale files', 'verify in the browser'].entries()) {
-        const sub = { ...s, end: s.end - (k + 1) * 5 * MIN }
+        const sub = { ...s, end: s.end - (k + 1) * MIN }
         const file = { ...sub, id: `${s.id}/subagents/agent-a${k + 1}` }
         write('claude', file, lines.slice(0, 4).map(l => rewrite(l, sub.end - Math.max(...timesIn(lines.slice(0, 4))), [[p.prompt, title], [p.cwd, `E:\\code\\${project}`]])))
       }
     }
   })
-  return { out, home, data: path.join(out, 'data') }
+  return { out, home, data }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

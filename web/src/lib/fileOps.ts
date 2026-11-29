@@ -56,13 +56,15 @@ function kindOf(name: string, args: Record<string, unknown>): OpKind | null {
   return null
 }
 
-/** 一次工具调用读 / 改了哪些文件（搜索的 pattern 不算）。对话视图折叠头的文件数和上下文视图的文件活动都从这里来 */
-export function filesOfCall(name: string, input: unknown): string[] {
+/** 一次工具调用是读、写还是搜索文件，以及碰了哪些文件（搜索的 pattern 不算）；不是文件工具就 null。
+ * 对话视图折叠头的文件数和上下文视图的文件活动都从这里来。看参数：`str_replace_editor` 的 view 是读 */
+export function fileCall(name: string, input: unknown): { kind: OpKind; files: string[] } | null {
   const args = argsOf(input)
-  if (name.toLowerCase() === 'apply_patch') return patchOps(patchText(args)).map((p) => p.path)
-  if (!kindOf(name, args)) return []
+  if (name.toLowerCase() === 'apply_patch') return { kind: 'write', files: patchOps(patchText(args)).map((p) => p.path) }
+  const kind = kindOf(name, args)
+  if (!kind) return null
   const target = pathOf(name, args)
-  return target && !target.pattern ? [target.path] : []
+  return { kind, files: target && !target.pattern ? [target.path] : [] }
 }
 
 /** apply_patch 的补丁正文：Codex 的 custom tool 是裸字符串（argsOf 包成 `{ input }`），也有放在 patch 里的 */
@@ -116,7 +118,7 @@ function deltaOf(name: string, a: Record<string, unknown>): { added: number; rem
 function patchOps(patch: string): { path: string; added: number; removed: number }[] {
   const out: { path: string; added: number; removed: number }[] = []
   let cur: { path: string; added: number; removed: number } | null = null
-  for (const line of patch.split('\n')) {
+  for (const line of patch.split(/\r?\n/)) {
     const m = /^\*\*\* (?:Update|Add|Delete) File: (.+)$/.exec(line)
     if (m) {
       cur = { path: m[1]!.trim(), added: 0, removed: 0 }
