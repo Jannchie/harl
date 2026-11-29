@@ -1,6 +1,6 @@
 // 设计语言照搬 preferred-harness（apps/web/uno.config.ts）：一个底色 + 一层半透明 surface，
 // 区分靠字重和留白而不是叠面板；只有状态（失败、进行中）才带颜色。shortcut 名字与 pfh 保持一致。
-import { defineConfig, presetIcons, presetTypography, presetWebFonts, presetWind4 } from 'unocss'
+import { defineConfig, presetIcons, presetTypography, presetWind4 } from 'unocss'
 
 export default defineConfig({
   content: {
@@ -135,15 +135,8 @@ export default defineConfig({
         code: { fontFamily: 'inherit' },
       },
     }),
-    // 只为拿到 Noto Sans SC 的 @font-face：它是 style.css 里 --font-ui / --font-code 两个字体栈末尾的中文回退。
-    // 字体栈本身只在 style.css 定义，这里不再另列一份
-    presetWebFonts({
-      provider: 'google',
-      // 默认 2 秒就判失败，CI 上拉 Google Fonts 偶尔更慢，会让整个构建失败
-      timeouts: { warning: 5000, failure: 30000 },
-      fonts: {
-        cjk: [{ name: 'Noto Sans SC', weights: ['400..900'], italic: false }],
-      },
-    }),
+    // 不用 presetWebFonts：字体栈只在 style.css 定义，网络字体各自按需加载（HarmonyOS Sans 的 <link> 在 index.html，
+    // Berkeley Mono 的 @font-face 在 style.css）。栈末尾的 Noto Sans SC 只是"本机装了就用"的中文回退，不为它往样式表里塞
+    // 上百条 @font-face，构建也就不用联网
   ],
 })
