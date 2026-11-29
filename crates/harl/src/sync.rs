@@ -484,9 +484,9 @@ impl Remote {
         Ok(())
     }
 
-    /// 推，然后按配置拉
-    pub async fn sync(&self, store: &Mutex<Store>, pull: bool) -> Result<Synced> {
-        let pushed = self.push(store).await?;
+    /// 同步一次：先推后拉，哪一半做不做由调用方定。后台循环和 `harl sync` 都走这里
+    pub async fn sync(&self, store: &Mutex<Store>, push: bool, pull: bool) -> Result<Synced> {
+        let pushed = if push { self.push(store).await? } else { Pushed::default() };
         let pulled = if pull { Some(self.pull(store).await?) } else { None };
         Ok(Synced { pushed, pulled })
     }
@@ -548,7 +548,7 @@ pub fn run_loop(remote: Remote, store: std::sync::Arc<Mutex<Store>>, kick: mpsc:
     let mode = if remote.pull { t!("sync.loop_push_pull", secs = secs) } else { t!("sync.loop_push_only", secs = secs) };
     println!("sync  {}  {mode}", remote.url);
     loop {
-        match rt.block_on(remote.sync(&store, remote.pull)) {
+        match rt.block_on(remote.sync(&store, true, remote.pull)) {
             Ok(s) if !s.is_noop() => println!("sync  {s}"),
             Ok(_) => {}
             Err(e) => warn(t!("sync.failed", error = e : {:#})),
@@ -565,6 +565,12 @@ pub fn run_loop(remote: Remote, store: std::sync::Arc<Mutex<Store>>, kick: mpsc:
     }
 }
 
+/// `harl sync` 这一次（推, 拉）做不做。拉和后台同步一个口径：听配置里的 `remote.pull`——只采集的机器不该因为
+/// 手动同步一次就把别的机器的数据拉下来；`--pull-only` 是明说要拉，不看配置
+pub fn directions(push_only: bool, pull_only: bool, configured_pull: bool) -> (bool, bool) {
+    (!pull_only, pull_only || (!push_only && configured_pull))
+}
+
 /// `harl sync` 的入口：没配远端就给个能抄的例子
 pub fn require(remote: Option<&RemoteConfig>, config_path: &Path) -> Result<Remote> {
     let Some(cfg) = remote else { bail!("{}", t!("sync.no_remote", path = config_path.display())) };
@@ -574,6 +580,14 @@ pub fn require(remote: Option<&RemoteConfig>, config_path: &Path) -> Result<Remo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_sync_follows_configured_pull() {
+        assert_eq!(directions(false, false, true), (true, true));
+        assert_eq!(directions(false, false, false), (true, false), "pull = false：手动同步也不拉");
+        assert_eq!(directions(false, true, false), (false, true), "--pull-only 明说要拉");
+        assert_eq!(directions(true, false, true), (true, false));
+    }
 
     struct Tmp(PathBuf);
     impl Tmp {

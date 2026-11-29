@@ -122,3 +122,8 @@ aws_access_key_id = "…"
 aws_secret_access_key = "…"
 
 またはディレクトリに同期：url = "D:/nas/harl"'''
+
+["sync.pull_disabled"]
+en = "not pulling: pull = false under [remote] in %{path} (use --pull-only to pull anyway)"
+zh-CN = "没有拉取：%{path} 的 [remote] 里 pull = false（要拉就用 --pull-only）"
+ja = "pull していません：%{path} の [remote] で pull = false です（pull するには --pull-only）"

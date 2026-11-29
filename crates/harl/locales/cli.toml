@@ -88,9 +88,9 @@ zh-CN = "监听并 capture 的根目录，可重复；默认是各 provider 的�
 ja = "監視して capture するルートディレクトリ（複数指定可）。既定は各 provider の標準の場所"
 
 ["cli.sync.about"]
-en = "Sync once with the remote in config.toml (push this machine's data, pull other machines' data)"
-zh-CN = "和 config.toml 里配置的远端同步一次（推本机的数据，拉别的机器的数据）"
-ja = "config.toml のリモートと一度同期（このマシンのデータを push し、他のマシンのデータを pull）"
+en = "Sync once with the remote in config.toml (push this machine's data; pull other machines' data unless pull = false there)"
+zh-CN = "和 config.toml 里配置的远端同步一次（推本机的数据；拉别的机器的数据，配置里 pull = false 时不拉）"
+ja = "config.toml のリモートと一度同期（このマシンのデータを push。他のマシンのデータは pull = false でなければ pull）"
 
 ["cli.sync.push_only"]
 en = "Push only, don't pull"
@@ -98,9 +98,9 @@ zh-CN = "只推，不拉"
 ja = "push のみ（pull しない）"
 
 ["cli.sync.pull_only"]
-en = "Pull only, don't push"
-zh-CN = "只拉，不推"
-ja = "pull のみ（push しない）"
+en = "Pull only, don't push (pulls even when pull = false in config.toml)"
+zh-CN = "只拉，不推（配置里 pull = false 也拉）"
+ja = "pull のみ（push しない。config.toml が pull = false でも pull する）"
 
 ["cli.update.about"]
 en = "Check for and install a new version (GitHub Releases)"

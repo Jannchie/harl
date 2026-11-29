@@ -449,20 +449,12 @@ fn main() -> Result<()> {
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
-            let synced = rt.block_on(async {
-                let pushed = if *pull_only {
-                    Default::default()
-                } else {
-                    remote.push(&store).await?
-                };
-                let pulled = if *push_only {
-                    None
-                } else {
-                    Some(remote.pull(&store).await?)
-                };
-                anyhow::Ok(sync::Synced { pushed, pulled })
-            })?;
+            let (push, pull) = sync::directions(*push_only, *pull_only, remote.pull);
+            let synced = rt.block_on(remote.sync(&store, push, pull))?;
             println!("{synced}");
+            if !pull && !*push_only {
+                eprintln!("note: {}", t!("sync.pull_disabled", path = config::path(&data_dir).display()));
+            }
             Ok(())
         }
         Cmd::Service { .. } | Cmd::Update { .. } => unreachable!("handled above"),
