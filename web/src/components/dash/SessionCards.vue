@@ -5,7 +5,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useChartTheme } from '../../lib/chartTheme'
-import { fmtAgo, fmtBig, fmtInt, fmtMoneyExact } from '../../lib/format'
+import { fmtAgo, fmtBig, fmtInt, fmtMoneyExact, fmtPct } from '../../lib/format'
 import { providerDot, providerName } from '../../lib/providers'
 import { mixAria, mixSegs, mixTotal } from '../../lib/mix'
 import type { ListRow } from '../../lib/sessionRows'
@@ -18,9 +18,24 @@ const cards = computed(() =>
   props.rows.map((r) => {
     const segs = mixSegs(r.s.composition, theme.value)
     const compTotal = mixTotal(r.s.composition)
-    return { r, segs: segs.filter((x) => x.value > 0), compTotal, aria: compTotal > 0 ? t('dashMore.card.compAria', { items: mixAria(segs) }) : t('dashMore.card.noComp') }
+    return {
+      r,
+      segs: segs.filter((x) => x.value > 0),
+      compTotal,
+      aria: compTotal > 0 ? t('dashMore.card.compAria', { items: mixAria(segs) }) : t('dashMore.card.noComp'),
+      ctxTip: ctxTip(r),
+    }
   }),
 )
+
+/** 「当前上下文」的悬停说明：是什么、是不是估的，再按类别列出它的组成（ctx_parts，合计等于 ctx） */
+function ctxTip(r: ListRow): string {
+  const lines = [t('dashMore.card.ctxHint')]
+  if (r.s.ctx_estimated) lines.push(t('dashMore.card.ctxEstimated'))
+  const parts = mixSegs(r.s.ctx_parts, theme.value).filter((x) => x.value > 0)
+  if (parts.length) lines.push('', ...parts.map((x) => `${x.label} ${fmtBig(x.value)} (${fmtPct(x.share)})`))
+  return lines.join('\n')
+}
 </script>
 
 <template>
@@ -75,7 +90,7 @@ const cards = computed(() =>
             <dt class="ink-soft">turns</dt>
             <dd class="m-0 truncate num">{{ t('dashMore.card.turns', { turns: fmtInt(c.r.s.turns), steps: fmtInt(c.r.s.steps) }) }}</dd>
           </div>
-          <div class="min-w-0 flex items-baseline justify-between gap-2" :title="`${t('dashMore.card.ctxHint')}${c.r.s.ctx_estimated ? `\n${t('dashMore.card.ctxEstimated')}` : ''}`">
+          <div class="min-w-0 flex items-baseline justify-between gap-2" :title="c.ctxTip">
             <dt class="ink-soft">{{ t('dashMore.card.ctx') }}</dt>
             <dd class="m-0 num">{{ c.r.s.ctx_estimated ? '≈' : '' }}{{ fmtBig(c.r.s.ctx) }}</dd>
           </div>
