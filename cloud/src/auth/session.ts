@@ -10,6 +10,7 @@ export interface Ctx {
   now: number
   /** 本站的来源（`https://harl.jannchie.com`）：WebAuthn 的 origin、写请求的来源校验都按它 */
   origin: string
+  /** 限流认的来源（http.ts 的 sourceOf），不是原样的地址 */
   ip: string
   /** 公开读接口的限流（Cloudflare 的 rate limiting 绑定）；本地开发和测试里没有 */
   readLimit?: { limit: (o: { key: string }) => Promise<{ success: boolean }> }

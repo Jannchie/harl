@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { sourceOf } from '../src/http.ts'
 import { parseRange, tzSeconds } from '../src/read/range.ts'
 import { keyMatches, parseVisibility, validVisibility, visibleFacets } from '../src/read/visibility.ts'
 import type { Browser } from './kit.ts'
@@ -102,6 +103,9 @@ test('别人默认什么都看不到；按面公开、凭链接', async () => {
   // 本人预览别人看到的样子；别的账号登录着也只是"别人"
   const preview = (await summary(b, '?as=public')).body
   assert.deepEqual([preview.own, preview.facets], [false, ['totals']])
+  // 预览不留缓存：改完可见性马上来看，看到的得是改过之后的；别人拿到的才是能缓存五分钟的那份
+  const cached = async (cookie: string | null) => (await svc.raw('/v1/users/alice/summary?as=public', cookie)).headers.get('cache-control')
+  assert.deepEqual([await cached(b.cookie), await cached(null)], ['no-store', 'public, max-age=300'])
   const bob = svc.browser()
   await bob.register('bob')
   assert.deepEqual((await bob.get('/v1/users/alice/summary')).body.facets, ['totals'])
@@ -116,7 +120,75 @@ test('可见性只收已知的面和级别；机器令牌改不了', async () =>
   assert.equal((await svc.cli('POST', '/v1/me/read-key', { bearer: token, body: {} })).status, 401)
   // 没写的面回到私有：交上来的是完整的设置，不是增量
   await publish(b, { totals: 'public', activity: 'public' })
-  assert.equal((await publish(b, { models: 'public' })).body.visibility.totals, 'private')
+  assert.equal((await publish(b, { totals: 'link' })).body.visibility.activity, 'private')
+})
+
+test('合计是其余各面的前提：别的面不能比合计更开放', async () => {
+  const { b } = await seeded()
+  // 各模型的数加起来就是合计，所以"只公开模型"这种设置不收
+  for (const bad of [{ models: 'public' }, { totals: 'link', activity: 'public' }, { providers: 'link' }] as Record<string, string>[]) assert.equal((await publish(b, bad)).body.error, 'bad_visibility', JSON.stringify(bad))
+  assert.equal((await publish(b, { totals: 'public', models: 'link', providers: 'public' })).status, 200)
+  assert.equal((await publish(b, { totals: 'link', models: 'link' })).status, 200)
+  // 库里万一存着不一致的，读出来时按合计的级别夹住
+  assert.deepEqual(parseVisibility('{"models":"public","activity":"link"}'), { totals: 'private', models: 'private', providers: 'private', activity: 'private' })
+  assert.deepEqual(parseVisibility('{"totals":"link","models":"public"}'), { totals: 'link', models: 'link', providers: 'private', activity: 'private' })
+})
+
+test('看不到活动面的人只能问粗的范围：合计不能被挪着范围和时区减出每天、每小时的数', async () => {
+  const { svc, b } = await seeded()
+  await publish(b, { totals: 'public' })
+  // 任意的 N 天不收；固定的那几个、月、周、全部照常
+  for (const fine of ['1d', '2d', '14d', '31d']) assert.equal((await summary(svc, `?range=${fine}`)).body.error, 'bad_range', fine)
+  for (const coarse of ['7d', '30d', '90d', '365d', 'all', '2026-11', '2026-W49']) assert.equal((await summary(svc, `?range=${coarse}`)).status, 200, coarse)
+  // 时区不听他的：日界一律按 UTC。东九区的本人看到今天从 15:00Z 开始，别人看到的还是 00:00Z
+  const [utc, shifted, own] = [(await summary(svc, '?range=30d')).body, (await summary(svc, '?range=30d&tz=540')).body, (await summary(b, '?range=30d&tz=540')).body]
+  assert.deepEqual([shifted.range, shifted.totals], [utc.range, utc.totals])
+  assert.deepEqual([utc.range.tz, own.range.tz, own.range.from - utc.range.from], [0, 540, -9 * 3600])
+  // 徽章和卡片走的是同一个出口：问细的范围得到的是 private
+  const badge = async (q: string) => JSON.parse((await svc.raw(`/badge/alice/tokens.json${q}`)).text).message
+  assert.deepEqual([await badge('?range=30d'), await badge('?range=14d'), await badge('?range=30d&tz=540')], ['3.6M', 'private', '3.6M'])
+  // 本人不受这个限制；活动面也公开了，别人就可以问细的
+  assert.equal((await summary(b, '?range=14d')).status, 200)
+  await publish(b, { totals: 'public', activity: 'public' })
+  assert.equal((await summary(svc, '?range=14d&tz=540')).body.range.tz, 540)
+})
+
+test('限流按什么算：页面的接口按来源或账号，徽章和卡片按取的是谁的图', async () => {
+  const { svc, b } = await seeded()
+  await publish(b, { totals: 'public' })
+  const keys: string[] = []
+  svc.env.READS = {
+    limit: async ({ key }) => {
+      keys.push(key)
+      return { success: key !== 'embed:bob' && key !== '9.9.9.9' }
+    },
+  }
+  const asked = async (act: () => Promise<unknown>) => {
+    keys.length = 0
+    await act()
+    return [...keys]
+  }
+  assert.deepEqual(await asked(() => svc.cli('GET', '/v1/users/alice/summary', { ip: '1.2.3.4' })), ['1.2.3.4'])
+  // IPv6 按 /64：同一户换着地址来，是同一个来源
+  assert.deepEqual(await asked(() => svc.cli('GET', '/v1/users/alice/summary', { ip: '2001:db8:1:2:aaaa::1' })), ['2001:db8:1:2::/64'])
+  // 本人（包括预览）按账号算，不占来源的额度
+  const own = await asked(() => summary(b, '?as=public'))
+  assert.match(own.join(), /^user:\d+$/)
+  // 别的账号登录着：先按他自己的账号，再和匿名的人一样按来源
+  const bob = svc.browser()
+  await bob.register('bob')
+  assert.equal((await asked(() => bob.get('/v1/users/alice/summary'))).length, 2)
+  assert.deepEqual(await asked(() => svc.raw('/badge/alice/tokens.json')), ['embed:alice'])
+  assert.deepEqual(await asked(() => svc.raw('/card/ALICE/summary.svg')), ['embed:alice'])
+  // 不可能有账号的名字不查库、不限流；跳转也不查库
+  assert.deepEqual(await asked(() => svc.raw('/badge/a%20b/tokens.json')), [])
+  assert.deepEqual(await asked(() => svc.raw('/card/x/summary.svg')), [])
+  assert.deepEqual(await asked(() => svc.raw('/badge/alice/tokens.svg')), [])
+  // 超了是 429；不存在的用户也先过闸，探用户名同样受限
+  assert.equal((await svc.raw('/badge/bob/tokens.json')).status, 429)
+  assert.equal((await svc.cli('GET', '/v1/users/nobody/summary', { ip: '9.9.9.9' })).status, 429)
+
+  assert.deepEqual(['1.2.3.4', '::ffff:1.2.3.4', '2001:DB8::1', '2001:db8:0:0:1::', '::1', null].map(sourceOf), ['1.2.3.4', '::ffff:1.2.3.4', '2001:db8:0:0::/64', '2001:db8:0:0::/64', '0:0:0:0::/64', 'local'])
 })
 
 test('费用：快照认得的模型有价，价格表盖在快照上，都没有的算未定价', async () => {
@@ -161,6 +233,9 @@ test('徽章：看不到就是灰色的 private，不是 404', async () => {
   const to = new URL(r.headers.get('location')!)
   assert.deepEqual([r.status, to.origin + to.pathname, to.searchParams.get('style')], [302, 'https://shields.jannchie.com/endpoint', 'flat-square'])
   assert.equal(to.searchParams.get('url'), `https://harl.test/badge/alice/tokens.json?range=7d&key=${key}`)
+  // 只转认识的外观参数：不让人借这个地址给画图的服务塞别的东西
+  const odd = new URL((await svc.raw('/badge/alice/tokens.svg?URL=https://evil.test/x.json&link=https://evil.test&label=hi')).headers.get('location')!)
+  assert.deepEqual([...odd.searchParams.keys()].sort(), ['label', 'url'])
 })
 
 test('卡片：四种都画得出来；看不到的是一张写着 private 的图', async () => {
@@ -189,11 +264,13 @@ test('卡片：四种都画得出来；看不到的是一张写着 private 的�
 })
 
 test('别人给的字符串进不了 SVG 的结构', async () => {
-  const evil = '<script>alert(1)</script>"&'
+  // 末尾那个码位（U+FFFE）在 XML 里不合法，留着的话整张图都解析不了
+  const evil = `<script>alert(1)</script>"&${String.fromCharCode(0xFFFE)}`
   const { svc, b } = await seeded([{ hour: '2026-11-30T03:00:00Z', model: evil, input: 10 }])
-  await publish(b, { models: 'public' })
+  await publish(b, { totals: 'public', models: 'public' })
   const svg = (await svc.raw('/card/alice/models.svg')).text
-  assert.ok(!svg.includes('<script') && svg.includes('&lt;script&gt;alert(1)&lt;/script&gt;&quot;&amp;'))
+  assert.ok(!svg.includes('<script') && svg.includes('&lt;script&gt;alert(1)&lt;/script&gt;&quot;&amp;<'))
+  assert.ok(!svg.includes(String.fromCharCode(0xFFFE)))
   // 路径里的用户名不合法时不原样画进去
   const odd = (await svc.raw('/card/%3Cb%3E/summary.svg')).text
   assert.ok(!odd.includes('<b>') && odd.includes('@?'))
@@ -216,6 +293,15 @@ test('范围的边界', () => {
   assert.deepEqual(r('2026-W01'), ['2025-12-29T00:00:00.000Z', '2026-01-05T00:00:00.000Z', '2025-12-22T00:00:00.000Z'])
   assert.deepEqual(r('2026-W53'), ['2026-12-28T00:00:00.000Z', '2027-01-04T00:00:00.000Z', '2026-12-21T00:00:00.000Z'])
   assert.deepEqual([parseRange(null, 0, now)!.key, parseRange('all', 0, now)!.previous], ['30d', null])
+  // 一个范围只有一种写法；不存在的周、离谱的年份不收（2025 年只有 52 周）
+  for (const bad of ['0030d', '030d', '2025-W53', '0001-01', '9999-12', '2026-W00']) assert.equal(parseRange(bad, 0, now), null, bad)
+  // 带半小时的时区：印度的 23:45，下一个整点已经是明天了——"今天"到今天结束为止，不多算出一天
+  const late = Date.UTC(2026, 11, 1, 18, 15)
+  const india = parseRange('1d', 330 * 60, late)!
+  assert.deepEqual([iso(india.from), iso(india.to)], ['2026-11-30T18:30:00.000Z', '2026-12-01T18:30:00.000Z'])
+  // 粗的一档：只有固定的天数，时区当 UTC
+  assert.equal(parseRange('14d', 0, now, false), null)
+  assert.deepEqual([parseRange('7d', 540 * 60, now, false)!.tz, iso(parseRange('7d', 540 * 60, now, false)!.from)], [0, '2026-11-25T00:00:00.000Z'])
   assert.deepEqual([tzSeconds('540'), tzSeconds('-9999'), tzSeconds('9999'), tzSeconds('abc'), tzSeconds(null)], [32_400, -43_200, 50_400, 0, 0])
 })
 

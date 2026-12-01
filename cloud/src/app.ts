@@ -5,7 +5,7 @@ import { deviceRoutes } from './auth/device.ts'
 import type { Ctx } from './auth/session.ts'
 import type { D1 } from './db.ts'
 import { Db } from './db.ts'
-import { fail } from './http.ts'
+import { fail, sourceOf } from './http.ts'
 import { ingestRoutes } from './ingest.ts'
 import { readRoutes } from './read/routes.ts'
 
@@ -47,7 +47,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   const from = req.headers.get('origin')
   if (req.method !== 'GET' && req.method !== 'HEAD' && from && from !== origin) return fail('bad_origin', 403)
 
-  const c: Ctx = { req, url, db: new Db(env.DB), now, origin, ip: req.headers.get('cf-connecting-ip') ?? 'local', readLimit: env.READS }
+  const c: Ctx = { req, url, db: new Db(env.DB), now, origin, ip: sourceOf(req.headers.get('cf-connecting-ip')), readLimit: env.READS }
   try {
     return (await readRoutes(c)) ?? (await accountRoutes(c)) ?? (await deviceRoutes(c)) ?? (await ingestRoutes(c)) ?? fail('not_found', 404)
   }
