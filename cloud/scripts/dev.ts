@@ -28,6 +28,22 @@ async function addMachine(userId: number, id: string, now: number) {
   await db.redeemGrant(device, await sha256(randomToken()), now)
 }
 
+/** 给 demo 账号造两周的数据：第一台机器自己报的，另有一台没登录过、由它替报的 */
+async function demoUsage(userId: number, now: number) {
+  const [self, other] = ['3e56da01c77690e0f996400a6f16db0c', 'bb00cc11dd22ee33ff44aa5566778899']
+  const usage = []
+  const activity = []
+  for (let i = 0; i < 14 * 24; i += 3) {
+    const hour = Math.floor(now / 3_600_000) * 3600 - i * 3600
+    for (const machine of i % 4 ? [self] : [self, other]) {
+      usage.push({ machine, hour, provider: 'claude-code', model: 'claude-opus-5', steps: 12, input: 4_000, output: 9_000, cache_read: 900_000, cache_write: 60_000, cache_write_1h: 0, reasoning: 0, model_ms: 180_000 })
+      activity.push({ machine, hour, provider: 'claude-code', sessions_started: i % 2, turns: 3, tool_calls: 20, tool_failures: 1, wall_ms: 600_000 })
+    }
+  }
+  const buckets = activity.map(a => ({ machine: a.machine, hour: a.hour }))
+  await db.putBuckets(userId, self, 16, [self, other], buckets, usage, activity, now)
+}
+
 /** demo 账号（没有就建），返回一个新会话的令牌 */
 async function demoSession() {
   const now = Date.now()
@@ -43,6 +59,7 @@ async function demoSession() {
     await db.addPasskey(id, fake('demo-passkey-2', 'hybrid', 'iOS · Safari'), now)
     await addMachine(id, '3e56da01c77690e0f996400a6f16db0c', now)
     await addMachine(id, 'a91b04f2c8d34e6f8a7b5c2d1e0f9a8b', now)
+    await demoUsage(id, now)
     user = (await db.userById(id))!
   }
   const token = randomToken()

@@ -6,6 +6,7 @@ import type { Ctx } from './auth/session.ts'
 import type { D1 } from './db.ts'
 import { Db } from './db.ts'
 import { fail } from './http.ts'
+import { ingestRoutes } from './ingest.ts'
 
 export interface Env {
   DB: D1
@@ -42,7 +43,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
 
   const c: Ctx = { req, url, db: new Db(env.DB), now, origin, ip: req.headers.get('cf-connecting-ip') ?? 'local' }
   try {
-    return (await accountRoutes(c)) ?? (await deviceRoutes(c)) ?? fail('not_found', 404)
+    return (await accountRoutes(c)) ?? (await deviceRoutes(c)) ?? (await ingestRoutes(c)) ?? fail('not_found', 404)
   }
   catch (e) {
     console.error(e)

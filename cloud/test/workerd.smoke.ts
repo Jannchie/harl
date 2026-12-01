@@ -87,6 +87,29 @@ test('workerd：恢复码绑新的通行密钥', async () => {
   assert.equal(r.body.passkeys.length, 2)
 })
 
+test('workerd：上传样例请求体，整桶覆盖，替报的规则', async () => {
+  const b = svc.browser()
+  await b.register('dave')
+  const token = await svc.machineToken(b, 'aaaa1111bbbb2222')
+  const sample = JSON.parse(readFileSync(here('../contract/upload.sample.json'), 'utf8').replaceAll('sample-machine', 'aaaa1111bbbb2222'))
+  const post = (body: unknown) => svc.cli('POST', '/v1/ingest', { bearer: token, body })
+  const first = await post(sample)
+  assert.deepEqual([first.status, first.body], [200, { hours: 2, dropped: [] }], JSON.stringify(first.body))
+  // 再推一遍还是这些数；替一台没登录过的机器报也收
+  sample.usage.push({ ...sample.usage[0], machine: 'cccc3333dddd4444' })
+  sample.activity.push({ ...sample.activity[0], machine: 'cccc3333dddd4444' })
+  assert.deepEqual((await post(sample)).body, { hours: 3, dropped: [] })
+  const me = (await b.get('/v1/me')).body
+  assert.deepEqual(me.uploaded, { hours: 3, first_hour: Date.UTC(2026, 8, 19) / 1000, last_hour: Date.UTC(2026, 8, 20) / 1000, sessions: 3, turns: 3, tokens: 705 })
+  assert.deepEqual(me.machines.map((m: { name: string, hours: number, self_reported: boolean }) => [m.name, m.hours, m.self_reported]), [
+    ['machine-aaaa11', 2, true],
+    ['machine-cccc33', 1, false],
+  ])
+  // 清空一个小时
+  assert.equal((await post({ schema: 1, stats_v: 16, empty: [{ machine: 'aaaa1111bbbb2222', hour: '2026-09-20T00:00:00Z' }] })).body.hours, 1)
+  assert.equal((await b.get('/v1/me')).body.uploaded.hours, 2)
+})
+
 test('workerd：命令行登录、令牌、吊销、删号', async () => {
   const b = svc.browser()
   await b.register('carol')

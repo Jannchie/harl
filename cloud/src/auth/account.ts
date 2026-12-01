@@ -46,12 +46,18 @@ async function signedIn(c: Ctx, userId: number, extra: Record<string, unknown>) 
 
 /** 登录后页面要的全部：资料、通行密钥、机器 */
 async function me(c: Ctx, userId: number) {
-  const [user, passkeys, machines] = await Promise.all([c.db.userById(userId), c.db.passkeysOf(userId), c.db.machinesOf(userId)])
+  const [user, passkeys, machines, uploaded] = await Promise.all([
+    c.db.userById(userId),
+    c.db.passkeysOf(userId),
+    c.db.machinesOf(userId),
+    c.db.uploaded(userId),
+  ])
   if (!user) return null
   return {
     user: { username: user.username, created_at: user.created_at },
     passkeys: passkeys.map(p => ({ id: p.id, label: p.label, created_at: p.created_at, last_used: p.last_used })),
-    machines: machines.map(m => ({ ...m, connected: !!m.connected })),
+    machines: machines.map(m => ({ ...m, connected: !!m.connected, self_reported: !!m.self_reported })),
+    uploaded,
   }
 }
 

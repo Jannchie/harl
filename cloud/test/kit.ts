@@ -55,6 +55,13 @@ export class Service {
   browser() {
     return new Browser(this)
   }
+
+  /** 让一台机器登录到这个浏览器的账号下（设备授权走一遍），返回机器令牌 */
+  async machineToken(b: Browser, machine: string): Promise<string> {
+    const d = (await this.cli('POST', '/v1/device', { body: { machine_id: machine } })).body
+    await b.post('/v1/device/approve', { user_code: d.user_code, approve: true })
+    return (await this.cli('POST', '/v1/device/token', { body: { device_code: d.device_code } })).body.token
+  }
 }
 
 /** 一个浏览器：记着 Cookie，带着本站的 Origin，有自己的认证器 */

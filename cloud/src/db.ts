@@ -72,6 +72,50 @@ export interface Machine {
   last_seen: number
   /** 还有没有没吊销的令牌 */
   connected: number
+  /** 用自己的令牌上报过 */
+  self_reported: number
+  /** 有数据的小时数 */
+  hours: number
+}
+
+/** 一行模型用量；hour 是 unix 秒，整点 */
+export interface UsageRow {
+  machine: string
+  hour: number
+  provider: string
+  model: string
+  steps: number
+  input: number
+  output: number
+  cache_read: number
+  cache_write: number
+  cache_write_1h: number
+  reasoning: number
+  model_ms: number
+}
+
+/** 一行活动 */
+export interface ActivityRow {
+  machine: string
+  hour: number
+  provider: string
+  sessions_started: number
+  turns: number
+  tool_calls: number
+  tool_failures: number
+  wall_ms: number
+}
+
+/** 账号名下已经上传的数据的概况 */
+export interface Uploaded {
+  /** 有数据的 (机器, 小时) 数 */
+  hours: number
+  first_hour: number | null
+  last_hour: number | null
+  sessions: number
+  turns: number
+  /** 输入（含缓存读写）+ 输出 */
+  tokens: number
 }
 
 /** 一次机器令牌换出来的身份 */
@@ -147,7 +191,7 @@ export class Db {
 
   /** 删号：账号名下的东西一起删，一个事务 */
   async purgeUser(userId: number) {
-    const tables = ['passkeys', 'sessions', 'flows', 'device_grants', 'machines', 'tokens']
+    const tables = ['passkeys', 'sessions', 'flows', 'device_grants', 'machines', 'tokens', 'usage', 'activity']
     await this.d1.batch([
       ...tables.map(t => this.q(`DELETE FROM ${t} WHERE user_id = ?`, userId)),
       this.q('DELETE FROM users WHERE id = ?', userId),
@@ -329,11 +373,19 @@ export class Db {
 
   async machinesOf(userId: number) {
     const r = await this.q(
-      `SELECT m.id, m.name, m.created_at, MAX(m.last_seen, COALESCE((SELECT MAX(last_used) FROM tokens t WHERE t.user_id = m.user_id AND t.machine_id = m.id), 0)) AS last_seen,
-              EXISTS (SELECT 1 FROM tokens t WHERE t.user_id = m.user_id AND t.machine_id = m.id) AS connected
+      `SELECT m.id, m.name, m.created_at, m.self_reported,
+              MAX(m.last_seen, COALESCE((SELECT MAX(last_used) FROM tokens t WHERE t.user_id = m.user_id AND t.machine_id = m.id), 0)) AS last_seen,
+              EXISTS (SELECT 1 FROM tokens t WHERE t.user_id = m.user_id AND t.machine_id = m.id) AS connected,
+              (SELECT COUNT(DISTINCT hour) FROM activity a WHERE a.user_id = m.user_id AND a.machine_id = m.id) AS hours
        FROM machines m WHERE m.user_id = ? ORDER BY m.created_at`,
       userId,
     ).all<Machine>()
+    return r.results
+  }
+
+  /** 接收上传时要看的：每台机器是不是自己报过、已有数据是哪个统计口径 */
+  async machineStates(userId: number) {
+    const r = await this.q('SELECT id, self_reported, stats_v FROM machines WHERE user_id = ?', userId).all<{ id: string, self_reported: number, stats_v: number }>()
     return r.results
   }
 
@@ -346,12 +398,86 @@ export class Db {
     return r.meta.changes > 0
   }
 
-  /** 删一台机器：它的令牌一起吊销（第 3 阶段起还有它的统计） */
+  /** 删一台机器：它的令牌一起吊销，它的统计一起删 */
   async deleteMachine(userId: number, id: string) {
     await this.d1.batch([
       this.q('DELETE FROM tokens WHERE user_id = ? AND machine_id = ?', userId, id),
+      this.q('DELETE FROM usage WHERE user_id = ? AND machine_id = ?', userId, id),
+      this.q('DELETE FROM activity WHERE user_id = ? AND machine_id = ?', userId, id),
       this.q('DELETE FROM machines WHERE user_id = ? AND id = ?', userId, id),
     ])
+  }
+
+  // ---------- 统计 ----------
+
+  /**
+   * 整桶覆盖，一个事务：`buckets` 里每个 (机器, 小时) 的旧行全删，再写入 `usage` / `activity` 里的新行
+   * （一个桶可以没有新行——那个小时现在是空的）。行经 JSON 传给 SQLite 自己展开：
+   * 一次上传几千行也只是六条语句，不受每条语句 100 个绑定参数的限制。
+   *
+   * `machines` 是这次收下的机器：没见过的建一行（名字用默认的），`by` 是发这次请求的令牌所属的机器——
+   * 它报自己的数据时记成"自己报过"，口径以它为准；别的机器的口径只升不降
+   */
+  async putBuckets(
+    userId: number,
+    by: string,
+    statsV: number,
+    machines: string[],
+    buckets: { machine: string, hour: number }[],
+    usage: UsageRow[],
+    activity: ActivityRow[],
+    now: number,
+  ) {
+    const [m, b] = [JSON.stringify(machines), JSON.stringify(buckets)]
+    const col = (name: string) => `json_extract(value, '$.${name}')`
+    const inBuckets = `user_id = ? AND (machine_id, hour) IN (SELECT ${col('machine')}, ${col('hour')} FROM json_each(?))`
+    const usageCols = ['steps', 'input', 'output', 'cache_read', 'cache_write', 'cache_write_1h', 'reasoning', 'model_ms']
+    const activityCols = ['sessions_started', 'turns', 'tool_calls', 'tool_failures', 'wall_ms']
+    await this.d1.batch([
+      this.q(
+        `INSERT INTO machines (user_id, id, name, created_at) SELECT ?, value, 'machine-' || substr(value, 1, 6), ? FROM json_each(?) WHERE true ON CONFLICT DO NOTHING`,
+        userId,
+        now,
+        m,
+      ),
+      this.q(
+        `UPDATE machines SET last_seen = ?, stats_v = CASE WHEN id = ? THEN ? ELSE MAX(stats_v, ?) END, self_reported = MAX(self_reported, id = ?)
+         WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))`,
+        now,
+        by,
+        statsV,
+        statsV,
+        by,
+        userId,
+        m,
+      ),
+      this.q(`DELETE FROM usage WHERE ${inBuckets}`, userId, b),
+      this.q(`DELETE FROM activity WHERE ${inBuckets}`, userId, b),
+      this.q(
+        `INSERT INTO usage (user_id, machine_id, hour, provider, model, ${usageCols.join(', ')})
+         SELECT ?, ${['machine', 'hour', 'provider', 'model', ...usageCols].map(col).join(', ')} FROM json_each(?)`,
+        userId,
+        JSON.stringify(usage),
+      ),
+      this.q(
+        `INSERT INTO activity (user_id, machine_id, hour, provider, ${activityCols.join(', ')})
+         SELECT ?, ${['machine', 'hour', 'provider', ...activityCols].map(col).join(', ')} FROM json_each(?)`,
+        userId,
+        JSON.stringify(activity),
+      ),
+    ])
+  }
+
+  /** 账号名下已经上传的数据的概况（设置页用） */
+  async uploaded(userId: number): Promise<Uploaded> {
+    const a = await this.q(
+      `SELECT COUNT(DISTINCT machine_id || '/' || hour) AS hours, MIN(hour) AS first_hour, MAX(hour) AS last_hour,
+              COALESCE(SUM(sessions_started), 0) AS sessions, COALESCE(SUM(turns), 0) AS turns
+       FROM activity WHERE user_id = ?`,
+      userId,
+    ).first<Omit<Uploaded, 'tokens'>>()
+    const u = await this.q('SELECT COALESCE(SUM(input + output + cache_read + cache_write), 0) AS tokens FROM usage WHERE user_id = ?', userId).first<{ tokens: number }>()
+    return { ...a!, tokens: u!.tokens }
   }
 
   // ---------- 限流与清理 ----------
