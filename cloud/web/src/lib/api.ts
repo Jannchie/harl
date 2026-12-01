@@ -15,12 +15,28 @@ export interface MachineInfo {
   last_seen: number
   /** 还有没吊销的令牌 */
   connected: boolean
+  /** 用自己的令牌上报过；false 而又有数据，就是别的机器替它报的 */
+  self_reported: boolean
+  /** 有数据的小时数 */
+  hours: number
+}
+
+/** 账号名下已经上传的数据的概况。小时是 unix 秒 */
+export interface Uploaded {
+  hours: number
+  first_hour: number | null
+  last_hour: number | null
+  sessions: number
+  turns: number
+  /** 输入（含缓存读写）+ 输出 */
+  tokens: number
 }
 
 export interface Me {
   user: { username: string; created_at: number }
   passkeys: PasskeyInfo[]
   machines: MachineInfo[]
+  uploaded: Uploaded
 }
 
 /** 注册、登录、恢复之后的应答：Me 加上刚用的那把通行密钥；注册和恢复还带一次性的恢复码 */

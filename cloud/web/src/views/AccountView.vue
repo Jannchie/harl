@@ -28,6 +28,8 @@ async function run(step: () => Promise<void>) {
 
 const dateFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }))
 const date = (ms: number) => dateFormat.value.format(ms)
+const compact = computed(() => new Intl.NumberFormat(locale.value, { notation: 'compact', maximumFractionDigits: 1 }))
+const plain = computed(() => new Intl.NumberFormat(locale.value))
 
 // ---------- 机器改名 ----------
 const renaming = ref<string | null>(null)
@@ -95,6 +97,32 @@ async function confirmed() {
 
     <p v-if="error" role="alert" class="rounded-lg danger-soft px-3 py-2 text-sm ink-danger">{{ error }}</p>
 
+    <section class="card flex flex-col gap-3" aria-labelledby="usage-title">
+      <h2 id="usage-title" class="card-title"><i class="i-jannchie-chart-box h-4 w-4" aria-hidden="true" />{{ t('account.usage') }}</h2>
+      <p v-if="!me.uploaded.hours" class="text-sm ink-muted">
+        {{ t('account.noUsage') }} <code class="ml-1 rounded surface-strong px-1.5 py-0.5 text-xs font-mono">harl cloud upload</code>
+      </p>
+      <template v-else>
+        <dl class="grid grid-cols-3 gap-3">
+          <div>
+            <dt class="text-xs ink-soft">{{ t('account.tokens') }}</dt>
+            <dd class="text-lg font-medium num" :title="plain.format(me.uploaded.tokens)">{{ compact.format(me.uploaded.tokens) }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs ink-soft">{{ t('account.sessions') }}</dt>
+            <dd class="text-lg font-medium num">{{ plain.format(me.uploaded.sessions) }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs ink-soft">{{ t('account.turns') }}</dt>
+            <dd class="text-lg font-medium num">{{ plain.format(me.uploaded.turns) }}</dd>
+          </div>
+        </dl>
+        <p v-if="me.uploaded.first_hour != null && me.uploaded.last_hour != null" class="text-xs ink-soft">
+          {{ t('account.range', { from: date(me.uploaded.first_hour * 1000), to: date(me.uploaded.last_hour * 1000) }) }}
+        </p>
+      </template>
+    </section>
+
     <section class="card flex flex-col gap-3" aria-labelledby="machines-title">
       <h2 id="machines-title" class="card-title"><i class="i-jannchie-laptop h-4 w-4" aria-hidden="true" />{{ t('account.machines') }}</h2>
       <p v-if="!me.machines.length" class="text-sm ink-muted">
@@ -111,9 +139,11 @@ async function confirmed() {
             <div class="min-w-0 flex-1">
               <div class="truncate text-sm font-medium">{{ m.name }}</div>
               <div class="truncate text-xs ink-soft">
-                <template v-if="!m.connected">{{ t('account.revoked') }}</template>
-                <template v-else-if="m.last_seen">{{ t('account.lastSeen', { date: date(m.last_seen) }) }}</template>
-                <template v-else>{{ t('account.created', { date: date(m.created_at) }) }}</template>
+                <template v-if="m.connected && m.last_seen">{{ t('account.lastSeen', { date: date(m.last_seen) }) }}</template>
+                <template v-else-if="m.connected">{{ t('account.created', { date: date(m.created_at) }) }}</template>
+                <template v-else-if="m.hours && !m.self_reported">{{ t('account.reportedByOthers') }}</template>
+                <template v-else>{{ t('account.revoked') }}</template>
+                <template v-if="m.hours"> · {{ t('account.machineHours', { n: plain.format(m.hours) }) }}</template>
               </div>
             </div>
             <button type="button" class="icon-button" :title="t('account.rename')" :aria-label="`${t('account.rename')} ${m.name}`" @click="startRename(m)">

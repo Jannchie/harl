@@ -49,7 +49,7 @@ function deviceLabel() {
 
 function signedIn(r: SignedIn) {
   remember(r.credId)
-  me.value = { user: r.user, passkeys: r.passkeys, machines: r.machines }
+  me.value = { user: r.user, passkeys: r.passkeys, machines: r.machines, uploaded: r.uploaded }
   return r.recovery ?? null
 }
 
