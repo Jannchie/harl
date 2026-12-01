@@ -1,0 +1,1061 @@
+/*
+ * harl cloud 的共用组件类。照搬自 audoria（E:/code/audoria/web/src/styles/components.css），
+ * 去掉了播放器专属的部分；token 在 ../style.css。下面是原文件的说明。
+ *
+ * Shared classes of the interface. Tokens are in ../style.css.
+ *
+ * Loaded before UnoCSS (see main.ts): a utility on the same element wins, so
+ * `class="btn w-full"` or `class="page-title mt-6"` behave as expected.
+ * Modifiers are BEM-style (`.btn--primary`); state is `.is-current`,
+ * `.is-active`, `.is-selected`, or the matching aria attribute.
+ *
+ * Two rules hold everywhere: controls have no outline (their fill says what
+ * they are), and nothing is marked as selected by an underline (the selected
+ * item is a filled, rounded block).
+ *
+ * Fills come from the role variables (--fill, --fill-hover, --fill-active,
+ * --groove, --placeholder), never from a --surface-N: a raised surface shifts
+ * them all at once, so no class here has a rule for where it happens to sit.
+ */
+
+/* ==========================================================================
+   Type
+   ========================================================================== */
+
+/* The one title of a page. Small on purpose: weight carries it, not size. */
+.page-title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.012em;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+/* Quiet label over a group of rows: sidebar groups, menu groups. */
+.group-label {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+/* A link in running text or beside a heading. */
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-2);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease);
+}
+
+.text-link:hover {
+  color: var(--text);
+}
+
+.text-link:disabled {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+/* Keyboard key cap */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.375rem;
+  height: 1.375rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Page layout (inside the shell's panel, see App.vue)
+   ========================================================================== */
+
+/* Root of a page. The panel scrolls; the page lays out header, toolbar, body. */
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+/* One compact row: title and a count on the left, actions on the right.
+   Sticks to the top of the panel. */
+.page-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-shrink: 0;
+  /* Actions that do not fit beside the title go under it. */
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.625rem var(--page-pad);
+  background: var(--surface);
+}
+
+.page-header__title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+/* Count or other secondary fact beside the title. */
+.page-header__meta {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Search, filters, sort: the row under the header. */
+.page-toolbar {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 var(--page-pad) 0.75rem;
+}
+
+/* Wrap header and toolbar in this to make both stick. */
+.page-top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  flex-shrink: 0;
+  background: var(--surface);
+}
+
+.page-top > .page-header {
+  position: static;
+}
+
+.page-body {
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem var(--page-pad) 2rem;
+}
+
+/* Form-like pages keep a reading width; lists take the whole panel.
+   Left-aligned, not centred, so every page's title starts on the same line. */
+.page--narrow > .page-header,
+.page--narrow > .page-toolbar,
+.page--narrow > .page-top > .page-header,
+.page--narrow > .page-top > .page-toolbar,
+.page--narrow > .page-body {
+  width: 100%;
+  max-width: calc(var(--page-narrow) + var(--page-pad) * 2);
+}
+
+/* A hairline appears under the stuck header once the page has scrolled. */
+@supports (animation-timeline: scroll()) {
+  .page > .page-header,
+  .page > .page-top {
+    animation: page-header-line linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 1.5rem;
+  }
+
+  @keyframes page-header-line {
+    to {
+      box-shadow: 0 1px 0 var(--line);
+    }
+  }
+}
+
+/* A block of a page: a small heading row, then content. */
+.section + .section {
+  margin-top: 2rem;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2rem;
+  margin-bottom: 0.5rem;
+}
+
+/* Structure only: between groups, never around a control. */
+.divider {
+  height: 1px;
+  margin: 0;
+  border: none;
+  background: var(--line);
+}
+
+/* ==========================================================================
+   Buttons
+   ========================================================================== */
+
+/* No variant = secondary: a quiet filled button. */
+.btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: inherit;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+/* Icons inside a button are 16px. */
+.btn > :is([class^='i-'], [class*=' i-']) {
+  flex-shrink: 0;
+  font-size: 1rem;
+}
+
+.btn:hover {
+  background: var(--fill-hover);
+}
+
+.btn:active,
+.btn.is-active,
+.btn[aria-pressed='true'] {
+  background: var(--fill-active);
+}
+
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.btn--secondary {
+  background: var(--fill);
+}
+
+/* The main action of a view: one per view. */
+.btn--primary,
+.btn--primary:active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.btn--primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--text-2);
+}
+
+.btn--ghost:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+
+.btn--danger,
+.btn--danger:active {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.btn--danger:hover {
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+}
+
+.btn--sm {
+  height: 1.75rem;
+  padding: 0 0.625rem;
+  font-size: 0.8125rem;
+}
+
+.btn--wide {
+  width: 100%;
+}
+
+/* Square button holding one icon. <IconButton> renders this. */
+.icon-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-size: 1rem;
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+.icon-btn:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+
+.icon-btn:active,
+.icon-btn.is-active,
+.icon-btn[aria-pressed='true'] {
+  background: var(--fill-active);
+  color: var(--text);
+}
+
+.icon-btn:disabled {
+  background: transparent;
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+.icon-btn--sm {
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.9375rem;
+}
+
+.icon-btn--lg {
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: 1.125rem;
+}
+
+/* Filled like a secondary button, for an icon button that stands alone. */
+.icon-btn--filled {
+  background: var(--fill);
+  color: var(--text);
+}
+
+/* Disabled, it keeps its fill: only the glyph dims. */
+.icon-btn--filled:disabled {
+  background: var(--fill);
+}
+
+.icon-btn--primary,
+.icon-btn--primary:active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.icon-btn--primary:hover {
+  background: var(--accent-hover);
+  color: var(--accent-contrast);
+}
+
+.icon-btn--primary:disabled {
+  background: var(--fill-hover);
+  color: var(--text-3);
+}
+
+/* The play key. */
+.icon-btn--round {
+  border-radius: 50%;
+}
+
+/* Fingers need 44px; a mouse does not. */
+@media (pointer: coarse) {
+  .btn {
+    height: 2.5rem;
+    padding: 0 0.875rem;
+  }
+
+  .btn--sm {
+    height: 2.25rem;
+  }
+
+  .icon-btn,
+  .icon-btn--sm,
+  .icon-btn--lg {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.125rem;
+  }
+}
+
+/* ==========================================================================
+   Fields
+   ========================================================================== */
+
+/* Text input, textarea or select: a filled field, focus as a soft ring. */
+.input {
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.3125rem 0.625rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  letter-spacing: inherit;
+  color: var(--text);
+  outline: none;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    box-shadow var(--duration-fast) var(--ease);
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+/* A field that cannot be used does not answer the pointer. :where() keeps the
+   rule as light as :focus below, which has to win over it. */
+.input:hover:where(:enabled) {
+  background: var(--fill-hover);
+}
+
+.input:focus {
+  background: var(--fill);
+  box-shadow: var(--focus-ring);
+}
+
+.input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.input[aria-invalid='true'] {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
+textarea.input {
+  padding-block: 0.5rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.input--lg {
+  min-height: 2.25rem;
+}
+
+.search-field > :is([class^='i-'], [class*=' i-']) {
+  flex-shrink: 0;
+  font-size: 1rem;
+}
+
+@media (pointer: coarse) {
+  .input {
+    min-height: 2.5rem;
+  }
+
+  .search-field {
+    height: 2.5rem;
+  }
+}
+
+/* A labelled control:
+   <label class="field"><span class="field__label">…</span><input class="input"></label> */
+.field {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.field__label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.field__hint {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.field__hint--danger {
+  color: var(--danger);
+}
+
+/* A setting: what it is on the left, its control on the right. */
+.form-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  min-height: 3rem;
+  padding: 0.5rem 0;
+}
+
+/* The control goes under the text: for wide controls and narrow screens. */
+.form-row--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.form-row__text {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.form-row__label {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.form-row__hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.form-row__control {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* ==========================================================================
+   Choice controls
+   ========================================================================== */
+
+/* Exclusive options, also used as tabs. The chosen one is a filled block.
+   <div class="segmented" role="group">
+     <button class="segmented__option" aria-pressed="true">…</button>
+   </div> */
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  max-width: 100%;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+
+.segmented__option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  height: 1.75rem;
+  padding: 0 0.75rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: inherit;
+  color: var(--text-2);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+.segmented__option:hover {
+  color: var(--text);
+}
+
+.segmented__option.is-active,
+.segmented__option[aria-pressed='true'],
+.segmented__option[aria-selected='true'],
+.segmented__option[aria-current='page'] {
+  background: var(--fill-active);
+  color: var(--text);
+}
+
+.segmented__option:disabled {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+/* The choice still shows while the control is locked, a step quieter. */
+.segmented__option:is(.is-active, [aria-pressed='true'], [aria-selected='true'], [aria-current='page']):disabled {
+  background: var(--fill-hover);
+}
+
+/* Beside a label, inside a row. */
+.segmented--sm {
+  border-radius: var(--radius-md);
+}
+
+.segmented--sm > .segmented__option {
+  height: 1.375rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+}
+
+/* Stretches over the row, options sharing the width. */
+.segmented--wide {
+  display: flex;
+}
+
+.segmented--wide > .segmented__option {
+  flex: 1;
+}
+
+/* Pill. As a <button> it is a filter: light when on.
+   As a <span> it is a tag (add .chip--success and friends for status). */
+.chip {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.75rem;
+  padding: 0 0.75rem;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--fill);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: inherit;
+  color: var(--text-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+button.chip,
+a.chip {
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+/* Like a field, a filter that cannot be used does not answer the pointer;
+   :where() keeps the chosen one's own hover rule ahead of this. */
+button.chip:hover:where(:enabled),
+a.chip:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+
+.chip.is-active,
+.chip[aria-pressed='true'],
+.chip[aria-selected='true'],
+.chip.is-active:hover,
+.chip[aria-pressed='true']:hover,
+.chip[aria-selected='true']:hover {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* A small tag inside a row or beside a title. */
+.chip--sm {
+  height: 1.25rem;
+  padding: 0 0.5rem;
+  font-size: 0.6875rem;
+}
+
+.chip--success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.chip--warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.chip--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* <button class="switch" role="switch" :aria-checked="on"><span class="switch__thumb" /></button> */
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--groove);
+  cursor: pointer;
+  transition: background-color var(--duration-base) var(--ease);
+}
+
+/* The track is small; the area that takes a tap is not. */
+.switch::before {
+  position: absolute;
+  inset: -0.75rem -0.25rem;
+  content: '';
+}
+
+.switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition:
+    transform var(--duration-base) var(--ease),
+    background-color var(--duration-base) var(--ease);
+}
+
+.switch[aria-checked='true'] {
+  background: var(--accent);
+}
+
+.switch[aria-checked='true'] .switch__thumb {
+  background: var(--accent-contrast);
+  transform: translateX(1rem);
+}
+
+.switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  .segmented__option {
+    height: 2.25rem;
+  }
+
+  .segmented--sm > .segmented__option {
+    height: 1.75rem;
+  }
+
+  button.chip,
+  a.chip {
+    height: 2.25rem;
+    padding: 0 0.875rem;
+  }
+}
+
+/* ==========================================================================
+   Lists and cards
+   ========================================================================== */
+
+/* Rows without dividers. Their fill reaches 8px past the text column, so the
+   list pulls out by that much to keep the text on the page's edge. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0 -0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  transition: background-color var(--duration-fast) var(--ease);
+}
+
+.list-row:hover {
+  background: var(--fill-hover);
+}
+
+.list-row.is-selected,
+.list-row[aria-selected='true'] {
+  background: var(--fill-active);
+}
+
+.list-row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.list-row__title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-row__sub {
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Trailing facts: duration, date. */
+.list-row__meta {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+/* Trailing buttons, shown when the row is hovered or holds focus. */
+.list-row__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.125rem;
+  opacity: 0;
+}
+
+.list-row:hover .list-row__actions,
+.list-row:focus-within .list-row__actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .list-row__actions {
+    opacity: 1;
+  }
+}
+
+/* A filled box for the few things that need one. A raised surface: what lies
+   on it reads the stepped-up roles (see style.css). */
+.panel {
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+
+/* ==========================================================================
+   Floating layers
+   ========================================================================== */
+
+/* Modal scrim. Use with <Transition name="overlay">. */
+.overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: var(--scrim);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 26rem);
+  max-height: calc(100dvh - 2rem);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-lg);
+  background: var(--pop);
+  box-shadow: var(--shadow-pop);
+}
+
+/* The panel takes focus when a dialog opens; that is not worth a ring. */
+.dialog:focus,
+.dialog:focus-visible {
+  outline: none;
+}
+
+.dialog__header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0.75rem 0.75rem 1.25rem;
+}
+
+.dialog__title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.012em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.dialog__body {
+  min-height: 0;
+  padding: 0.25rem 1.25rem 1.25rem;
+  overflow-y: auto;
+}
+
+.dialog__text {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+.dialog__footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem 1.25rem;
+}
+
+/* Floating surface: menus, tooltips, toasts. */
+.popover {
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--pop);
+  box-shadow: var(--shadow-pop);
+}
+
+.overlay-enter-active,
+.overlay-leave-active {
+  transition: opacity var(--duration-base) var(--ease);
+}
+
+.overlay-enter-active .dialog,
+.overlay-leave-active .dialog {
+  transition: transform var(--duration-base) var(--ease);
+}
+
+.overlay-enter-from,
+.overlay-leave-to {
+  opacity: 0;
+}
+
+.overlay-enter-from .dialog,
+.overlay-leave-to .dialog {
+  transform: scale(0.98);
+}
+
+/* ==========================================================================
+   States
+   ========================================================================== */
+
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.skeleton {
+  border-radius: var(--radius-sm);
+  background: var(--placeholder);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+/* Nothing here yet, or nothing found:
+   <div class="empty-state">
+     <span class="empty-icon"><span class="i-jannchie-music" aria-hidden="true" /></span>
+     <p class="empty-title">…</p>
+     <p class="empty-text">…</p>
+     <button class="btn">…</button>
+   </div> */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4rem 1rem;
+  text-align: center;
+}
+
+.empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-bottom: 0.875rem;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 1.125rem;
+  color: var(--text-2);
+}
+
+/* A failed load: the same tile in the danger tone. */
+.empty-icon--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.empty-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.empty-text {
+  max-width: 22rem;
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.empty-state > .btn {
+  margin-top: 1rem;
+}

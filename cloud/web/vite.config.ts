@@ -7,7 +7,7 @@ import { defineConfig } from 'vite'
 // 开发时接口代理到 `pnpm --filter harl-cloud dev` 起的本地服务（scripts/dev.ts，Node 里跑同一份 Worker 代码）。
 export default defineConfig({
   // 指明配置文件：构建是从 cloud/ 跑的（vite build web），不指明的话 UnoCSS 会先在当前目录找一遍、
-  // 打一行「Config file not found」的 ERROR 再按 vite 的 root 找到——产物是对的，但那行报错会让人以为样式没了
+  // 打一行「Config file not found」的 ERROR 再按 vite 的 root 找到——产物是对的，但那行报错会让人以为图标没了
   plugins: [vue(), UnoCSS({ configFile: fileURLToPath(new URL('./uno.config.ts', import.meta.url)) })],
   server: {
     port: 7464,
@@ -15,6 +15,8 @@ export default defineConfig({
     watch: { ignored: ['**/*.stackdump'] },
     proxy: {
       '/v1': 'http://127.0.0.1:7465',
+      '/badge': 'http://127.0.0.1:7465',
+      '/card': 'http://127.0.0.1:7465',
       '/__dev': 'http://127.0.0.1:7465',
     },
   },

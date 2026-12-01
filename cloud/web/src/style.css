@@ -1,0 +1,294 @@
+/*
+ * harl cloud 的设计 token 和元素默认样式。设计语言照搬自 audoria（E:/code/audoria/web/src/style.css）：
+ * 侧栏在底色上，页面是嵌在里面浅一档的面板；字小而紧，层级靠字重、颜色和间距；控件没有描边，靠填充色区分；
+ * 线只用来分结构。只有深色。图表的颜色（--chart-*、--seq-*）是这里加的，原文件没有。下面是原文件的说明。
+ *
+ * Design tokens and element defaults.
+ *
+ * The interface is a quiet tool: a sidebar on the app base, the page in an
+ * inset panel one step lighter, compact type. Hierarchy comes from weight,
+ * colour and spacing rather than size. Controls have no outline; they are told
+ * apart by their fill. Lines only separate structure.
+ *
+ * Tokens
+ *   Surfaces  --bg (app base, sidebar) < --surface (the page panel)
+ *             < --surface-2 (cards) < --surface-3 < --surface-4; --pop for
+ *             floating layers
+ *   Roles     what a control is painted with: --fill < --fill-hover <
+ *             --fill-active, --groove, --placeholder. Controls read these, not
+ *             a --surface-N, and a raised surface redefines them once (which
+ *             surface carries which ladder is listed at the roles below).
+ *   Lines     --line (structure) < --line-2 (floating layers) < --line-3
+ *   Text      --text / --text-2 / --text-3 / --text-disabled
+ *   Accent    --accent (light fill) with --accent-hover / --accent-contrast
+ *   Status    --danger / --success / --warning / --info, each with a -soft fill
+ *   Shape     --radius-sm 6 / --radius-md 8 / --radius-lg 12 / --radius-full
+ *   Motion    --duration-fast 120ms / --duration-base 160ms, --ease
+ *   Layout    --page-pad, --page-narrow, --sidebar-w
+ *
+ * This file loads after UnoCSS so the tokens also override the preset theme
+ * variables of the same name (--font-sans, --font-mono, --radius-*). The
+ * shared classes (.btn, .input, .list-row, ...) are plain global CSS in
+ * styles/components.css, which loads before UnoCSS so a utility on the same
+ * element still wins.
+ */
+
+@font-face {
+  font-family: 'Berkeley Mono';
+  src: url('https://cdn.jannchie.com/fonts/variants/BerkeleyMono-Regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  /* Latin only — CJK glyphs fall through to the monospace fallbacks below. */
+  unicode-range: U+0000-02FF, U+0300-036F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F, U+2190-21FF, U+2300-23FF;
+}
+
+@font-face {
+  font-family: 'Berkeley Mono';
+  src: url('https://cdn.jannchie.com/fonts/variants/BerkeleyMono-Oblique.woff2') format('woff2');
+  font-style: oblique;
+  font-weight: 400;
+  font-display: swap;
+  /* Latin only — CJK glyphs fall through to the monospace fallbacks below. */
+  unicode-range: U+0000-02FF, U+0300-036F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F, U+2190-21FF, U+2300-23FF;
+}
+
+@font-face {
+  font-family: 'Berkeley Mono';
+  src: url('https://cdn.jannchie.com/fonts/variants/BerkeleyMono-Bold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  /* Latin only — CJK glyphs fall through to the monospace fallbacks below. */
+  unicode-range: U+0000-02FF, U+0300-036F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F, U+2190-21FF, U+2300-23FF;
+}
+
+@font-face {
+  font-family: 'Berkeley Mono';
+  src: url('https://cdn.jannchie.com/fonts/variants/BerkeleyMono-Bold-Oblique.woff2') format('woff2');
+  font-style: oblique;
+  font-weight: 500;
+  font-display: swap;
+  /* Latin only — CJK glyphs fall through to the monospace fallbacks below. */
+  unicode-range: U+0000-02FF, U+0300-036F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F, U+2190-21FF, U+2300-23FF;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* ---- Type ---- */
+  /* Inter covers Latin only; CJK falls through to the system faces. */
+  --font-sans: 'Inter', 'HarmonyOS Sans SC', 'HarmonyOS Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans JP', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Berkeley Mono', 'Sarasa Mono SC', 'Noto Sans Mono CJK SC', 'Source Han Mono SC', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+
+  /* ---- Surfaces: cool neutral greys, each one step lighter ---- */
+  --bg: #161618;
+  --surface: #1d1d20;
+  --surface-2: #26262a;
+  --surface-3: #2d2d32;
+  --surface-4: #35353b;
+  /* Menus, dialogs, toasts: with a --line-2 border and --shadow-pop. */
+  --pop: #2a2a2f;
+  --scrim: rgba(0, 0, 0, 0.5);
+
+  /* ---- Roles: the fills of controls, as they are on the page panel ----
+     Three kinds of surface, and what a control on each reads:
+     - The page panel and the app base under it (--surface, --bg: the sidebar)
+       share the ladder declared here.
+     - A raised box (.panel, .dialog, .popover) starts two steps higher: see
+       the rule after :root.
+     - The phone's tab sheet is on --pop but holds the page's own controls, so
+       it is left on this ladder; the current tab takes its top step. */
+  /* A control at rest: secondary button, field, the well of a segmented, a tag. */
+  --fill: var(--surface-2);
+  /* One step up: a filled control under the pointer, and the hover of a quiet
+     one (ghost button, icon button, row). */
+  --fill-hover: var(--surface-3);
+  /* Two steps up: pressed, chosen, selected. Also what sits on top of a fill. */
+  --fill-active: var(--surface-4);
+  /* The empty part of a switch, a slider or a progress bar. */
+  --groove: var(--surface-4);
+  /* Where content is still to come: skeletons. */
+  --placeholder: var(--surface-2);
+
+  /* ---- Lines: structure only, never on a control ---- */
+  --line: #2a2a2f;
+  --line-2: #38383f;
+  --line-3: #48484f;
+
+  /* ---- Text ---- */
+  --text: #ededf0;
+  --text-2: #a1a1aa;
+  --text-3: #7c7c86;
+  --text-disabled: #5a5a62;
+
+  /* ---- Accent: a light fill. Anything filled with it takes --accent-contrast text. ---- */
+  --accent: #ededf0;
+  --accent-hover: #d6d6db;
+  --accent-contrast: #1d1d20;
+
+  /* ---- Status ---- */
+  --danger: #f0645a;
+  --danger-soft: rgba(240, 100, 90, 0.12);
+  --success: #4cc38a;
+  --success-soft: rgba(76, 195, 138, 0.12);
+  --warning: #e8b04b;
+  --warning-soft: rgba(232, 176, 75, 0.12);
+  --info: #6aa6f8;
+  --info-soft: rgba(106, 166, 248, 0.12);
+
+  /* ---- 图表 ----
+     分类色按这个顺序发，不循环；第 6 个系列起并进"其他"。在 --surface 和 --surface-2 上的可辨度
+     （含三种色盲模拟）用 dataviz 的校验脚本跑过。文字不用这些颜色，系列的身份靠旁边的色块。 */
+  --chart-1: #4f8fe6;
+  --chart-2: #ae4e22;
+  --chart-3: #1cab93;
+  --chart-4: #bb8b1c;
+  --chart-5: #cf6f96;
+  --chart-other: #6b6b70;
+  /* 量的大小：同一个色相，由暗到亮 4 档；没有数据是 --groove */
+  --seq-1: #184f95;
+  --seq-2: #256abf;
+  --seq-3: #3987e5;
+  --seq-4: #9ec5f4;
+
+  /* ---- Shape ---- */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 999px;
+
+  /* ---- Motion: short, no bounce, nothing lifts ---- */
+  --duration-fast: 120ms;
+  --duration-base: 160ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- Focus and floating layers ---- */
+  --focus: rgba(237, 237, 240, 0.6);
+  --focus-ring: 0 0 0 2px rgba(237, 237, 240, 0.18);
+  /* Flat: floating layers stand apart by their lighter fill and a --line-2 border. */
+  --shadow-pop: none;
+
+  /* ---- Layout ---- */
+  --page-pad: 1rem;
+  /* Reading width of form-like pages: 720px. */
+  --page-narrow: 45rem;
+  --sidebar-w: 14.5rem;
+  --sidebar-rail-w: 4rem;
+
+  font-family: var(--font-sans);
+  /* Single-storey a and open digits: Inter's quieter alternates. */
+  font-feature-settings: 'cv11', 'ss01';
+  font-weight: 400;
+  font-size: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+@media (min-width: 768px) {
+  :root {
+    --page-pad: 1.5rem;
+  }
+}
+
+/* A raised surface is itself one of the lighter greys, so a fill made for the
+   page would sink into it. On it the same ladder starts two steps higher; its
+   top steps are the greys the stronger lines use. This is the only place a
+   surface changes how controls look: the controls themselves never ask where
+   they are. */
+.panel,
+.dialog,
+.popover {
+  --fill: var(--surface-4);
+  --fill-hover: var(--line-2);
+  --fill-active: var(--line-3);
+  --placeholder: var(--surface-4);
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Inputs show focus through their own ring. */
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
+button,
+[role='button'],
+a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+html {
+  text-autospace: normal;
+  text-autospace: ideograph-alpha ideograph-numeric punctuation replace;
+}
+
+/* The app shell fills the window and scrolls inside its panel, so the document
+   itself never scrolls. */
+body {
+  margin: 0;
+  background-color: var(--bg);
+  /* Interface text is 14px; secondary 13px, annotations 12px. */
+  font-size: 0.875rem;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+::selection {
+  background-color: rgba(237, 237, 240, 0.2);
+}
+
+/* Prevent iOS Safari from auto-zooming when inputs are focused.
+   Safari zooms when font-size < 16px. Setting the floor to 16px
+   matches what Google, Baidu, etc. do to keep the page stable.
+   !important is needed to override Vue scoped component styles.
+   Only touch devices zoom, so desktop keeps each input's designed size. */
+@media (pointer: coarse) {
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

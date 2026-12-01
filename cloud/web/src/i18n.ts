@@ -1,5 +1,4 @@
-// 界面语言：存过的优先，没有就按浏览器语言，都不匹配用英文。和本地 web 的 i18n.ts 是同一套做法，
-// 只是词典不同；等主页要复用仪表盘组件、抽共用包的时候两边合成一份（docs/cloud.md「待定」）。
+// 界面语言：存过的优先，没有就按浏览器语言，都不匹配用英文。
 import { computed } from 'vue'
 import { createI18n } from 'vue-i18n'
 import en from './locales/en'

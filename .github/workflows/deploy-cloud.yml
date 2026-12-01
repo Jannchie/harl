@@ -1,4 +1,4 @@
-# harl cloud 的发布：master 上动了 cloud/（或它从 web/ 借的那几个文件）就发到 https://harl.jannchie.com。
+# harl cloud 的发布：master 上动了 cloud/ 就发到 https://harl.jannchie.com。
 # 发之前在这里把 cloud 自己的测试再跑一遍——这个工作流不等 ci.yml，改动只碰 cloud 时两边是并行的。
 # 需要两个仓库密钥：CLOUDFLARE_API_TOKEN（Workers 脚本、Workers 路由、D1 的编辑权限）和 CLOUDFLARE_ACCOUNT_ID。
 name: deploy-cloud
@@ -8,10 +8,6 @@ on:
     branches: [master]
     paths:
       - cloud/**
-      # cloud/web 的设计系统和分段控件是从 web/ 引的
-      - web/uno.config.ts
-      - web/src/style.css
-      - web/src/components/Segmented.vue
   # 手动再发一次（比如回滚之后，或者只改了这个文件想试一下）
   workflow_dispatch:
 

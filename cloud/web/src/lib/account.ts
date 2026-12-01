@@ -1,8 +1,8 @@
-// 当前登录的账号，和所有要走通行密钥的操作。页面只调这里的函数，不直接碰 WebAuthn。
+// 当前登录的账号，和所有改账号的操作。页面只调这里的函数，不直接碰 WebAuthn。
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
 import { ref } from 'vue'
-import type { Me, SignedIn } from './api'
+import type { Me, SignedIn, Visibility } from './api'
 import { ApiError, api } from './api'
 
 /** null：没登录；undefined：还没问过服务端 */
@@ -49,17 +49,27 @@ function deviceLabel() {
 
 function signedIn(r: SignedIn) {
   remember(r.credId)
-  me.value = { user: r.user, passkeys: r.passkeys, machines: r.machines, uploaded: r.uploaded }
-  return r.recovery ?? null
+  const { credId: _, recovery, ...rest } = r
+  me.value = rest
+  return recovery ?? null
 }
 
-export async function load() {
-  try {
-    me.value = await api<Me>('GET', '/v1/me')
-  } catch (e) {
-    if (!(e instanceof ApiError) || e.code !== 'unauthorized') throw e
-    me.value = null
-  }
+let loading: Promise<void> | null = null
+
+/** 问一次服务端现在是谁；路由守卫每次导航都调，只有第一次真的发请求 */
+export function ensureLoaded(): Promise<void> {
+  loading ??= (async () => {
+    try {
+      me.value = await api<Me>('GET', '/v1/me')
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'unauthorized') {
+        loading = null
+        throw e
+      }
+      me.value = null
+    }
+  })()
+  return loading
 }
 
 /** 一次通行密钥断言：登录，以及加、删通行密钥和删号前的确认都用它 */
@@ -109,6 +119,15 @@ export async function renameMachine(id: string, name: string) {
 
 export async function deleteMachine(id: string) {
   me.value = await api<Me>('DELETE', `/v1/me/machines/${id}`)
+}
+
+export async function setVisibility(visibility: Visibility) {
+  me.value = await api<Me>('PATCH', '/v1/me', { visibility })
+}
+
+/** 生成或重置只读 key：带着旧 key 的链接全部失效 */
+export async function resetReadKey() {
+  me.value = await api<Me>('POST', '/v1/me/read-key', {})
 }
 
 export async function deleteAccount() {

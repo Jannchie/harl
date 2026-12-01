@@ -3,7 +3,7 @@
 // 根目录 `pnpm dev:cloud` 两个一起起。
 //
 // 通行密钥在 http://localhost 上可以正常用。只想看登录后的页面时不必真的注册：
-//   /__dev/login   建一个 demo 账号（带一台机器）并登录，跳到设置页
+//   /__dev/login   建一个 demo 账号（带两台机器和四个月的数据）并登录，跳到概览页
 //   /__dev/grant   再造一个待确认的命令行授权，跳到确认页
 // 这两个地址只在这个脚本里有，Worker 里没有。
 
@@ -28,20 +28,57 @@ async function addMachine(userId: number, id: string, now: number) {
   await db.redeemGrant(device, await sha256(randomToken()), now)
 }
 
-/** 给 demo 账号造两周的数据：第一台机器自己报的，另有一台没登录过、由它替报的 */
+/**
+ * 给 demo 账号造四个月的数据：工作日白天多、周末少，三家 harness 各用各的模型，用量一路往上走。
+ * 第一台机器自己报的，另有一台没登录过、由它替报的。数是按日期算出来的，每次启动都一样
+ */
 async function demoUsage(userId: number, now: number) {
   const [self, other] = ['3e56da01c77690e0f996400a6f16db0c', 'bb00cc11dd22ee33ff44aa5566778899']
+  const mix = [
+    { provider: 'claude-code', model: 'claude-opus-5', share: 0.55 },
+    { provider: 'claude-code', model: 'claude-haiku-4-5-20251001', share: 0.05 },
+    { provider: 'codex', model: 'gpt-5.5', share: 0.28 },
+    { provider: 'dsh', model: 'deepseek-v4-pro', share: 0.1 },
+    { provider: 'pfh', model: 'in-house-model', share: 0.02 },
+  ]
   const usage = []
   const activity = []
-  for (let i = 0; i < 14 * 24; i += 3) {
-    const hour = Math.floor(now / 3_600_000) * 3600 - i * 3600
-    for (const machine of i % 4 ? [self] : [self, other]) {
-      usage.push({ machine, hour, provider: 'claude-code', model: 'claude-opus-5', steps: 12, input: 4_000, output: 9_000, cache_read: 900_000, cache_write: 60_000, cache_write_1h: 0, reasoning: 0, model_ms: 180_000 })
-      activity.push({ machine, hour, provider: 'claude-code', sessions_started: i % 2, turns: 3, tool_calls: 20, tool_failures: 1, wall_ms: 600_000 })
+  const thisHour = Math.floor(now / 3_600_000) * 3600
+  for (let i = 0; i < 120 * 24; i++) {
+    const hour = thisHour - i * 3600
+    const date = new Date(hour * 1000)
+    // 东九区的钟点和星期
+    const local = (date.getUTCHours() + 9) % 24
+    const weekday = new Date((hour + 9 * 3600) * 1000).getUTCDay()
+    const working = local >= 9 && local <= 22 && (weekday !== 0 && weekday !== 6 ? true : local >= 14 && local <= 18)
+    // 伪随机：同一个小时每次都是同一个数
+    const noise = ((hour / 3600) * 2_654_435_761) % 1000 / 1000
+    if (!working || noise < 0.35) continue
+    const growth = 1 + (120 * 24 - i) / (120 * 24)
+    const load = Math.round((0.4 + noise) * growth * 2_400_000)
+    const machine = noise > 0.9 ? other : self
+    const providers = new Set<string>()
+    for (const m of mix) {
+      if (noise * 7 % 1 > m.share * 3 && m.share < 0.2) continue
+      providers.add(m.provider)
+      const n = Math.round(load * m.share)
+      usage.push({ machine, hour, provider: m.provider, model: m.model, steps: 8, input: Math.round(n * 0.01), output: Math.round(n * 0.03), cache_read: Math.round(n * 0.9), cache_write: Math.round(n * 0.06), cache_write_1h: 0, reasoning: 0, model_ms: 180_000 })
     }
+    for (const provider of providers) activity.push({ machine, hour, provider, sessions_started: noise > 0.7 ? 1 : 0, turns: 1 + Math.round(noise * 5), tool_calls: 20, tool_failures: 1, wall_ms: Math.round(1_200_000 + noise * 1_800_000) })
   }
-  const buckets = activity.map(a => ({ machine: a.machine, hour: a.hour }))
-  await db.putBuckets(userId, self, 16, [self, other], buckets, usage, activity, now)
+  // 一次整桶覆盖最多 500 个桶
+  const keys = [...new Set(activity.map(a => `${a.machine}|${a.hour}`))]
+  for (let i = 0; i < keys.length; i += 400) {
+    const batch = new Set(keys.slice(i, i + 400))
+    const inBatch = <T extends { machine: string, hour: number }>(rows: T[]) => rows.filter(r => batch.has(`${r.machine}|${r.hour}`))
+    const buckets = [...batch].map((k) => {
+      const [machine, hour] = k.split('|')
+      return { machine: machine!, hour: Number(hour) }
+    })
+    await db.putBuckets(userId, self, 16, [self, other], buckets, inBatch(usage), inBatch(activity), now)
+  }
+  // 合计和活动公开，模型凭链接，harness 私有：三种级别在页面上都看得到
+  await db.setVisibility(userId, JSON.stringify({ totals: 'public', activity: 'public', models: 'link' }))
 }
 
 /** demo 账号（没有就建），返回一个新会话的令牌 */
