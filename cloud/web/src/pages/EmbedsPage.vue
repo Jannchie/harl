@@ -6,7 +6,8 @@ import { useI18n } from 'vue-i18n'
 import CopyField from '../components/CopyField.vue'
 import { locale } from '../i18n'
 import { me, resetReadKey } from '../lib/account'
-import { errorText } from '../lib/api'
+import type { Level } from '../lib/api'
+import { errorText, LEVELS } from '../lib/api'
 import type { BadgeStyle, CardKind, Metric } from '../lib/embed'
 import { BADGE_STYLES, badgeUrl, CARD_FACET, CARD_RANGE, CARDS, cardUrl, html, markdown, METRIC_FACET, METRICS } from '../lib/embed'
 import { PRESETS, TZ } from '../lib/summary'
@@ -14,6 +15,8 @@ import { PRESETS, TZ } from '../lib/summary'
 const { t } = useI18n()
 
 const kind = ref<'badge' | 'card'>('card')
+// 空：整个账号
+const project = ref('')
 const metric = ref<Metric>('tokens')
 const card = ref<CardKind>('summary')
 // 空：用这种内容默认的范围
@@ -27,17 +30,26 @@ const failed = ref('')
 
 const rangeLabels: Record<string, string> = { '7d': 'range.d7', '30d': 'range.d30', '90d': 'range.d90', '365d': 'range.d365', all: 'range.all' }
 const facet = computed(() => (kind.value === 'badge' ? METRIC_FACET[metric.value] : CARD_FACET[card.value]))
-const level = computed(() => me.value!.visibility[facet.value])
+const projects = computed(() => me.value?.projects ?? [])
+// 只看一个项目时，合计用这个项目自己的级别；别的面取账号上的设置和项目级别里更严的那个（和服务端同一条规则）
+const projectLevel = computed<Level | null>(() => (project.value ? (projects.value.find((p) => p.name === project.value)?.level ?? 'private') : null))
+const byProject = computed(() => {
+  const [own, account] = [projectLevel.value, me.value!.visibility[facet.value]]
+  return own !== null && (facet.value === 'totals' || LEVELS.indexOf(account) > LEVELS.indexOf(own))
+})
+const level = computed<Level>(() => (byProject.value ? projectLevel.value! : me.value!.visibility[facet.value]))
+// 提示里说的是谁的级别：项目的，还是账号上那个面的
+const subject = computed(() => (byProject.value ? project.value : t(`facets.${facet.value}`)))
 const effectiveRange = computed(() => range.value || (kind.value === 'card' ? CARD_RANGE[card.value] : '30d'))
 const key = computed(() => (level.value === 'link' ? me.value!.read_key : null))
 
 const url = computed(() => {
-  const o = { username: me.value!.user.username, range: effectiveRange.value, key: key.value, style: style.value, theme: theme.value, lang: lang.value, tz: TZ }
+  const o = { username: me.value!.user.username, project: project.value || null, range: effectiveRange.value, key: key.value, style: style.value, theme: theme.value, lang: lang.value, tz: TZ }
   return kind.value === 'badge' ? badgeUrl(metric.value, o) : cardUrl(card.value, o)
 })
 // 替代文字跟着图里的语言走，不跟着页面的语言
 const alt = computed(() => (kind.value === 'badge' ? t(`embeds.badgeLabels.${metric.value}`, {}, { locale: lang.value }) : `harl ${card.value}`))
-const link = computed(() => `${location.origin}/u/${me.value!.user.username}`)
+const link = computed(() => `${location.origin}/u/${me.value!.user.username}${project.value ? `?project=${project.value}` : ''}`)
 
 async function makeKey() {
   error.value = ''
@@ -66,6 +78,14 @@ async function makeKey() {
             <button type="button" role="radio" class="segmented__option" :class="{ 'is-active': kind === 'badge' }" :aria-checked="kind === 'badge'" @click="kind = 'badge'">{{ t('embeds.badge') }}</button>
           </div>
         </div>
+
+        <label v-if="projects.length" class="field">
+          <span class="field__label">{{ t('projects.label') }}</span>
+          <select v-model="project" class="input">
+            <option value="">{{ t('projects.all') }}</option>
+            <option v-for="p in projects" :key="p.name" :value="p.name">{{ p.name }}</option>
+          </select>
+        </label>
 
         <label class="field">
           <span class="field__label">{{ t('embeds.content') }}</span>
@@ -112,7 +132,7 @@ async function makeKey() {
         <p v-if="level !== 'public'" class="embeds__note" role="status">
           <span :class="level === 'private' ? 'i-jannchie-lock' : 'i-jannchie-link'" aria-hidden="true" />
           <span class="flex-1">
-            {{ t(level === 'private' ? 'embeds.isPrivate' : key ? 'embeds.isLink' : 'embeds.noKey', { facet: t(`facets.${facet}`) }) }}
+            {{ t(level === 'private' ? 'embeds.isPrivate' : key ? 'embeds.isLink' : 'embeds.noKey', { facet: subject }) }}
           </span>
           <RouterLink v-if="level === 'private'" to="/settings" class="btn btn--sm">{{ t('embeds.setVisibility') }}</RouterLink>
           <button v-else-if="!key" type="button" class="btn btn--sm" @click="makeKey">{{ t('embeds.makeKey') }}</button>

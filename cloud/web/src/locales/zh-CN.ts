@@ -88,6 +88,7 @@ export default {
   overview: {
     noData: '没有上传的数据',
   },
+  projects: { label: '项目', all: '全部项目', notFound: '没有这个项目' },
   profile: {
     nothing: '没有公开的内容',
     notFound: '没有这个用户',
@@ -140,6 +141,9 @@ export default {
     visibility: '可见性',
     totalsFirst: '其他面的数字加起来就是合计，所以合计的级别不低于它们',
     delay: '改动最多 5 分钟后在徽章和卡片上生效',
+    projects: '项目',
+    noProjects: '没有项目',
+    projectsHint: '项目的级别开放的是这个项目的合计；它的模型、Harness、活动还要上面对应的面也开放',
     readKey: '只读 key',
     noKey: '未生成',
     makeKey: '生成',

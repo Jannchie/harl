@@ -2,7 +2,7 @@
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
 import { ref } from 'vue'
-import type { Me, SignedIn, Visibility } from './api'
+import type { Level, Me, SignedIn, Visibility } from './api'
 import { ApiError, api } from './api'
 
 /** null：没登录；undefined：还没问过服务端 */
@@ -123,6 +123,10 @@ export async function deleteMachine(id: string) {
 
 export async function setVisibility(visibility: Visibility) {
   me.value = await api<Me>('PATCH', '/v1/me', { visibility })
+}
+
+export async function setProjectLevel(name: string, level: Level) {
+  me.value = await api<Me>('PATCH', '/v1/me', { projects: { [name]: level } })
 }
 
 /** 生成或重置只读 key：带着旧 key 的链接全部失效 */

@@ -6,7 +6,7 @@ import { useRouter } from 'vue-router'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import CopyField from '../components/CopyField.vue'
 import { LOCALES, locale, setLocale } from '../i18n'
-import { addPasskey, deleteAccount, deletePasskey, me, resetReadKey, setVisibility, signOut } from '../lib/account'
+import { addPasskey, deleteAccount, deletePasskey, me, resetReadKey, setProjectLevel, setVisibility, signOut } from '../lib/account'
 import type { Facet, Level, PasskeyInfo } from '../lib/api'
 import { errorText, FACETS, LEVELS } from '../lib/api'
 import { dateOf } from '../lib/format'
@@ -41,7 +41,7 @@ function setLevel(facet: Facet, level: Level) {
   for (const f of FACETS) if (rank(next[f]) > rank(next.totals)) next[f] = next.totals
   return run(() => setVisibility(next))
 }
-const usesLink = computed(() => FACETS.some((f) => me.value?.visibility[f] === 'link'))
+const usesLink = computed(() => FACETS.some((f) => me.value?.visibility[f] === 'link') || !!me.value?.projects.some((p) => p.level === 'link'))
 const leave = () => run(async () => {
   await signOut()
   await router.replace('/login')
@@ -130,6 +130,38 @@ async function confirmed() {
         <p class="field__hint mt-1">{{ t('settings.totalsFirst') }}</p>
         <p class="field__hint">{{ t('settings.delay') }}</p>
 
+        <!-- 项目：在本地点了名才会上传上来，每个单独一个级别 -->
+        <h3 class="settings__sub">{{ t('settings.projects') }}</h3>
+        <template v-if="me.projects.length">
+          <div v-for="p in me.projects" :key="p.name" class="form-row">
+            <div class="form-row__text">
+              <p class="form-row__label">{{ p.name }}</p>
+            </div>
+            <div class="form-row__control">
+              <div class="segmented segmented--sm" role="radiogroup" :aria-label="p.name">
+                <button
+                  v-for="l in LEVELS"
+                  :key="l"
+                  type="button"
+                  role="radio"
+                  class="segmented__option"
+                  :class="{ 'is-active': p.level === l }"
+                  :aria-checked="p.level === l"
+                  :disabled="busy"
+                  @click="run(() => setProjectLevel(p.name, l))"
+                >
+                  {{ t(`levels.${l}`) }}
+                </button>
+              </div>
+            </div>
+          </div>
+          <p class="field__hint mt-1">{{ t('settings.projectsHint') }}</p>
+        </template>
+        <p v-else class="field__hint">
+          {{ t('settings.noProjects') }}
+          <code class="kbd">harl cloud project add &lt;name&gt;</code>
+        </p>
+
         <!-- 只读 key 只有在某个面是"凭链接"时才有用 -->
         <div v-if="usesLink || me.read_key" class="mt-4 grid gap-2">
           <CopyField v-if="me.read_key" :label="t('settings.readKey')" :value="me.read_key" />
@@ -211,6 +243,15 @@ async function confirmed() {
 </template>
 
 <style scoped>
+/* 一节里的小标题：比节标题低一级 */
+.settings__sub {
+  margin: 1.5rem 0 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
 .row-icon {
   display: flex;
   flex-shrink: 0;
