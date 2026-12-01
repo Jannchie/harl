@@ -1,5 +1,12 @@
 // 接口的契约类型和 fetch。服务端的错误体是 `{ error: <代码> }`，这里抛成 ApiError，文案在词典的 errors.* 里。
+// 类型和 cloud/src 里的应答形状一一对应（那边是权威）。
 import { t, te } from '../i18n'
+
+export const FACETS = ['totals', 'models', 'providers', 'activity'] as const
+export type Facet = (typeof FACETS)[number]
+export const LEVELS = ['private', 'link', 'public'] as const
+export type Level = (typeof LEVELS)[number]
+export type Visibility = Record<Facet, Level>
 
 export interface PasskeyInfo {
   id: string
@@ -28,12 +35,14 @@ export interface Uploaded {
   last_hour: number | null
   sessions: number
   turns: number
-  /** 输入（含缓存读写）+ 输出 */
   tokens: number
 }
 
 export interface Me {
   user: { username: string; created_at: number }
+  visibility: Visibility
+  /** "凭链接"用的只读 key；没生成过是 null */
+  read_key: string | null
   passkeys: PasskeyInfo[]
   machines: MachineInfo[]
   uploaded: Uploaded
@@ -46,6 +55,64 @@ export interface Grant {
   machine: { id: string; name: string }
   known: boolean
   expires_in: number
+}
+
+export interface Totals {
+  total_tokens: number
+  /** 等价费用（美元），不是账单 */
+  cost_usd: number
+  /** 价格目录里没有的模型的 tokens：没算进 cost_usd */
+  unpriced_tokens: number
+  sessions: number
+  turns: number
+  wall_ms: number
+  active_days: number
+  previous: { total_tokens: number; cost_usd: number; sessions: number; wall_ms: number } | null
+}
+
+export interface ModelRow {
+  model: string
+  label: string
+  total_tokens: number
+  cost_usd: number
+  unpriced: boolean
+}
+
+export interface ProviderRow {
+  provider: string
+  total_tokens: number
+  cost_usd: number
+  sessions: number
+}
+
+export interface DayRow {
+  /** 本地日期 YYYY-MM-DD */
+  date: string
+  total_tokens: number
+  cost_usd: number
+  sessions: number
+  turns: number
+}
+
+export interface HeatCell {
+  /** 0 = 周一 */
+  weekday: number
+  hour: number
+  turns: number
+}
+
+/** 一个账号在一段时间里的汇总，已经按访问者看得到的面裁剪过：没有的面就是 undefined */
+export interface Summary {
+  user: { username: string }
+  /** 看的人就是本人 */
+  own: boolean
+  /** from / to 是 unix 秒；tz 是本地时间比 UTC 快多少分钟 */
+  range: { key: string; from: number; to: number; tz: number }
+  facets: Facet[]
+  totals?: Totals
+  models?: ModelRow[]
+  providers?: ProviderRow[]
+  activity?: { daily: DayRow[]; heatmap: HeatCell[] }
 }
 
 export class ApiError extends Error {
@@ -62,6 +129,8 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   try {
     res = await fetch(path, {
       method,
+      // 不用浏览器的缓存：公开的汇总能缓存五分钟，登录前后问的是同一个地址，用了缓存就会把访客的那份当成自己的
+      cache: 'no-store',
       headers: body === undefined ? undefined : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })

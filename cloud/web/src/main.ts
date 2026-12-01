@@ -1,8 +1,12 @@
 import { createApp } from 'vue'
 import App from './App.vue'
 import { i18n } from './i18n'
+import { router } from './router'
+import '@unocss/reset/tailwind.css'
+// 共用的组件类在工具类之前、token 在之后：同一个元素上工具类赢，token 盖掉预设里同名的变量
+import './styles/components.css'
+import './styles/bare.css'
 import 'virtual:uno.css'
-// token 和基础样式与本地的 web 共用一份
-import '../../../web/src/style.css'
+import './style.css'
 
-createApp(App).use(i18n).mount('#app')
+createApp(App).use(i18n).use(router).mount('#app')
