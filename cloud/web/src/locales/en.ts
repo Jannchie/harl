@@ -108,6 +108,8 @@ export default {
     html: 'HTML',
     url: 'URL',
     metrics: { tokens: 'Tokens', cost: 'Est. cost', sessions: 'Sessions', hours: 'Agent time', model: 'Top model' },
+    // 徽章左边的标签，和服务端画出来的是同一套字（cloud/src/read/badge.ts）
+    badgeLabels: { tokens: 'Harness Tokens', cost: 'Harness Cost', sessions: 'Harness Sessions', hours: 'Harness Time', model: 'Top Model' },
     cards: { summary: 'Usage summary', models: 'Model share', trend: 'Daily trend', heatmap: 'Calendar heatmap' },
     isPrivate: '"{facet}" is private. Others see "private".',
     isLink: '"{facet}" is visible by link. The URL carries the read key, which opens every by-link facet.',

@@ -182,8 +182,8 @@ README ──(卡片的 SVG)─────────────────�
 | `PATCH /v1/me` | 会话 | 修改可见性：`{ visibility: { 面: 级别 } }`，整份替换 |
 | `POST /v1/me/read-key` | 会话 | 生成或重置只读 key |
 | `GET  /v1/users/{username}/summary?range=&tz=&key=` | – / key / 会话 | 汇总，只含访问者看得到的面；本人带 `as=public` 是预览别人看到的样子 |
-| `GET  /badge/{username}/{metric}.json?range=&tz=&key=` | – / key | shields endpoint |
-| `GET  /badge/{username}/{metric}.svg?range=&tz=&key=` | – / key | 302 到 shields.jannchie.com 渲染上面那份 JSON |
+| `GET  /badge/{username}/{metric}.json?range=&tz=&key=&lang=` | – / key | shields endpoint |
+| `GET  /badge/{username}/{metric}.svg?range=&tz=&key=&lang=` | – / key | 302 到 shields.jannchie.com 渲染上面那份 JSON |
 | `GET  /card/{username}/{kind}.svg?range=&tz=&key=&theme=&lang=` | – / key | 自己画的 SVG 卡片 |
 
 页面是同一个 Worker 发的单页应用（`cloud/web`），除了上面这些前缀，其余地址都回它的 `index.html`：`/` 概览、`/u/{username}` 主页、`/embeds` 徽章与卡片、`/machines`、`/settings`、`/login`、`/device`。
@@ -245,7 +245,7 @@ CREATE TABLE activity (
   列出 `usage` 里出现过的模型，从在线目录查到价格的写进 `prices`。两层都没有的模型算“未定价”，它的 token 数单独报出来，不混进费用。
 - 公开的应答（别人看的汇总、徽章的 JSON、卡片）带 `Cache-Control: public, max-age=300`，并进 Cache API 缓存 5 分钟；徽章的 JSON 里另设 `cacheSeconds: 300`，shields 那边也会缓存。
   所以改可见性、重置 key 最多 5 分钟后才在外面生效。本人看自己（包括 `as=public` 的预览）不进缓存。
-- 缓存键是规范化过的：小写的路径加上决定应答的那几个参数（范围、时区、key，卡片再加主题和语言）。多带一个没用的参数、换个大小写不会各占一份。
+- 缓存键是规范化过的：小写的路径加上决定应答的那几个参数（范围、时区、key、语言，卡片再加主题）。多带一个没用的参数、换个大小写不会各占一份。
 - 没命中缓存的请求要过两道限流。一次汇总要扫这个账号在范围里的全部行，不拦的话换着参数刷就能把 D1 的读配额耗光。
 - 第一道是 `READS` 绑定（标称每分钟 120 次），不碰数据库，用来在洪水到库之前挡掉它。按什么算分三种：
   - 页面的汇总接口按来源（IPv4 一个地址，IPv6 一个 /64）；
@@ -304,22 +304,26 @@ CREATE TABLE activity (
 
 ## 徽章
 
-shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…", "color": "…", "cacheSeconds": 300 }`。
+shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…", "color": "…", "labelColor": "…", "cacheSeconds": 300 }`。
 
-| metric | 示例 |
-| --- | --- |
-| `tokens` | `harl tokens │ 1.2B` |
-| `cost` | `harl spend │ $3.4K` |
-| `sessions` | `harl sessions │ 812` |
-| `hours` | `agent hours │ 420h`（取自 `wall_ms`） |
-| `model` | `top model │ Claude Opus 5` |
+| metric | `lang=en`（默认） | `zh-CN` | `ja` |
+| --- | --- | --- | --- |
+| `tokens` | `Harness Tokens │ 1.2B` | `Harness Tokens` | `Harness トークン` |
+| `cost` | `Harness Cost │ $3.4K` | `Harness 费用` | `Harness 費用` |
+| `sessions` | `Harness Sessions │ 812` | `Harness 会话` | `Harness セッション` |
+| `hours` | `Harness Time │ 1234h`（取自 `wall_ms`，整小时） | `Harness 时长` | `Harness 時間` |
+| `model` | `Top Model │ Claude Opus 5` | `常用模型` | `トップモデル` |
 
-`range` 和报表的写法一样，默认 `30d`。访问者看不到的指标（所在的面是私有，或者是凭链接而没带对 key）返回灰色的 `private`，不返回 404，避免 README 里显示一张破图。
+`range` 和报表的写法一样，默认 `30d`。`lang` 管标签和不是数字的值（`private`、没有模型时的 `none`），默认英语，不认识的语言退回英语；数字不分语言。
+
+默认是黑白的：标签黑底（`161618`，和页面的底色同一个），值白底（`f4f4f5`）。要别的颜色在地址上加 `color`、`labelColor`。
+
+访问者看不到的指标（所在的面是私有，或者是凭链接而没带对 key）返回 `private`，值那一半是灰的，不返回 404，避免 README 里显示一张破图。
 
 徽章的图不是云服务画的，它只出这份 JSON；图由 [shields.jannchie.com](https://shields.jannchie.com/)（shields.rs）的 `/endpoint?url=` 渲染，
 `style`、`color`、`label`、`icon` 这些外观参数都是它的。格式和 shields.io 的 endpoint 徽章相同，所以换成 `img.shields.io/endpoint` 也能用。
 
-`/badge/{username}/{metric}.svg` 是短地址：302 到渲染服务，把 `range`、`tz`、`key` 带进 `url`，外观参数（`style`、`color`、`label`、`labelColor`、`logo`、`logoColor`、`icon`、`iconColor`）转给它，别的参数丢掉。README 里写短地址，以后换渲染服务不用改 README：
+`/badge/{username}/{metric}.svg` 是短地址：302 到渲染服务，把 `range`、`tz`、`key`、`lang` 带进 `url`，外观参数（`style`、`color`、`label`、`labelColor` / `label_color`、`logo`、`logoColor` / `logo_color`、`icon`、`iconColor`）转给它，别的参数丢掉。README 里写短地址，以后换渲染服务不用改 README：
 
 ```md
 ![](https://harl.jannchie.com/badge/jannchie/tokens.svg)

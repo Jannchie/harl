@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { sourceOf } from '../src/http.ts'
+import { duration } from '../src/read/format.ts'
 import { parseRange, tzSeconds } from '../src/read/range.ts'
 import { keyMatches, parseVisibility, validVisibility, visibleFacets } from '../src/read/visibility.ts'
 import type { Browser } from './kit.ts'
@@ -242,28 +243,39 @@ test('费用：快照认得的模型有价，价格表盖在快照上，都没�
 test('徽章：看不到就是灰色的 private，不是 404', async () => {
   const { svc, b } = await seeded()
   const get = async (path: string) => JSON.parse((await svc.raw(path)).text)
-  const hidden = { schemaVersion: 1, label: 'harl tokens', message: 'private', color: 'lightgrey', cacheSeconds: 300 }
+  // 默认是黑底的标签、白底的值；看不到的时候值那一半是灰的
+  const hidden = { schemaVersion: 1, label: 'Harness Tokens', labelColor: '161618', message: 'private', color: 'lightgrey', cacheSeconds: 300 }
   assert.deepEqual(await get('/badge/alice/tokens.json'), hidden)
   assert.deepEqual(await get('/badge/nobody/tokens.json'), hidden)
   // 本人的 Cookie 不算数：徽章是嵌在别处的图，预览到的要和别人看到的一样
   assert.deepEqual(JSON.parse((await svc.raw('/badge/alice/tokens.json', b.cookie)).text), hidden)
 
   await publish(b, { totals: 'public', models: 'link' })
-  assert.deepEqual(await get('/badge/alice/tokens.json'), { ...hidden, message: '3.6M', color: 'blue' })
+  assert.deepEqual(await get('/badge/alice/tokens.json'), { ...hidden, message: '3.6M', color: 'f4f4f5' })
   assert.equal((await get('/badge/alice/tokens.json?range=all')).message, '7.6M')
   assert.equal((await get('/badge/alice/sessions.json')).message, '4')
   assert.equal((await get('/badge/alice/hours.json')).message, '3.0h')
   assert.match((await get('/badge/alice/cost.json')).message, /^\$\d/)
   assert.equal((await get('/badge/alice/model.json')).message, 'private')
   const key = (await b.post('/v1/me/read-key')).body.read_key
-  assert.deepEqual([(await get(`/badge/alice/model.json?key=${key}`)).label, (await get(`/badge/alice/model.json?key=${key}`)).message], ['top model', 'Claude Opus 5'])
+  assert.deepEqual([(await get(`/badge/alice/model.json?key=${key}`)).label, (await get(`/badge/alice/model.json?key=${key}`)).message], ['Top Model', 'Claude Opus 5'])
   assert.equal((await svc.raw('/badge/alice/stars.json')).status, 404)
+  // 时长写成整小时，不缩成 1.2K 这种
+  assert.deepEqual([duration(30 * 60_000), duration(3 * 3_600_000), duration(1234.4 * 3_600_000)], ['30m', '3.0h', '1234h'])
 
-  // .svg 跳到画图的服务：数据的参数留在里层的地址上，样式的参数给画图的
-  const r = await svc.raw(`/badge/alice/tokens.svg?range=7d&key=${key}&style=flat-square`)
+  // 标签和"看不到"跟着 lang 走，默认英语，不认识的语言也退回英语；数字不分语言
+  const said = async (q: string) => {
+    const j = await get(`/badge/alice/hours.json${q}`)
+    return [j.label, j.message]
+  }
+  assert.deepEqual([await said(''), await said('?lang=zh-CN'), await said('?lang=ja'), await said('?lang=xx')], [['Harness Time', '3.0h'], ['Harness 时长', '3.0h'], ['Harness 時間', '3.0h'], ['Harness Time', '3.0h']])
+  assert.deepEqual([(await get('/badge/alice/model.json?lang=zh-CN')).message, (await get('/badge/nobody/model.json?lang=ja')).message], ['未公开', '非公開'])
+
+  // .svg 跳到画图的服务：数据的参数和语言留在里层的地址上，样式的参数给画图的
+  const r = await svc.raw(`/badge/alice/tokens.svg?range=7d&key=${key}&style=flat-square&lang=ja`)
   const to = new URL(r.headers.get('location')!)
   assert.deepEqual([r.status, to.origin + to.pathname, to.searchParams.get('style')], [302, 'https://shields.jannchie.com/endpoint', 'flat-square'])
-  assert.equal(to.searchParams.get('url'), `https://harl.test/badge/alice/tokens.json?range=7d&key=${key}`)
+  assert.equal(to.searchParams.get('url'), `https://harl.test/badge/alice/tokens.json?range=7d&key=${key}&lang=ja`)
   // 只转认识的外观参数：不让人借这个地址给画图的服务塞别的东西
   const odd = new URL((await svc.raw('/badge/alice/tokens.svg?URL=https://evil.test/x.json&link=https://evil.test&label=hi')).headers.get('location')!)
   assert.deepEqual([...odd.searchParams.keys()].sort(), ['label', 'url'])

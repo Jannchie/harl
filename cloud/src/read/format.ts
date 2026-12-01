@@ -25,7 +25,7 @@ export function duration(ms: number): string {
   const minutes = ms / 60_000
   if (minutes < 60) return `${Math.round(minutes)}m`
   const hours = minutes / 60
-  return `${hours >= 100 ? compact(hours) : hours.toFixed(hours < 10 ? 1 : 0)}h`
+  return `${hours.toFixed(hours < 10 ? 1 : 0)}h`
 }
 
 /** XML 1.0 不许出现的码位：控制字符（制表、换行除外）、U+FFFE、U+FFFF */

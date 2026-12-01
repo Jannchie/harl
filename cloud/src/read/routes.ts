@@ -20,7 +20,7 @@ import { keyMatches, parseVisibility, visibleFacets } from './visibility.ts'
 /** 画徽章的服务。徽章的 .svg 地址只是跳到它那里 */
 const SHIELDS = 'https://shields.jannchie.com'
 /** 交给画图服务的外观参数；别的一概不转——尤其不能让人借这个地址给它塞一个别的 `url` */
-const SHIELD_PARAMS = ['style', 'color', 'label', 'labelColor', 'logo', 'logoColor', 'icon', 'iconColor']
+const SHIELD_PARAMS = ['style', 'color', 'label', 'labelColor', 'label_color', 'logo', 'logoColor', 'logo_color', 'icon', 'iconColor']
 /** 公开的应答在边缘和浏览器里留多久：可见性改了、key 换了，最多这么久之后生效 */
 const PUBLIC_TTL = 300
 
@@ -131,24 +131,25 @@ export async function readRoutes(c: Ctx): Promise<Response | null> {
     const [name, metric, ext] = [b[1]!.toLowerCase(), b[2]!, b[3]!]
     if (!(METRICS as readonly string[]).includes(metric)) return fail('not_found', 404)
     if (ext === 'svg') {
-      // 数据的参数（范围、时区、key）留给 .json，外观的参数交给画图的服务
+      // 数据的参数（范围、时区、key）和语言留给 .json，外观的参数交给画图的服务
       const data = new URL(`/badge/${name}/${metric}.json`, c.origin)
       const render = new URL('/endpoint', SHIELDS)
       for (const [k, v] of q) {
-        if (['range', 'tz', 'key'].includes(k)) data.searchParams.set(k, v)
+        if (['range', 'tz', 'key', 'lang'].includes(k)) data.searchParams.set(k, v)
         else if (SHIELD_PARAMS.includes(k)) render.searchParams.set(k, v)
       }
       render.searchParams.set('url', data.toString())
       return new Response(null, { status: 302, headers: { location: render.toString(), ...publicCache } })
     }
     // 不合法的用户名不会有账号：不查库，也不占谁的限流额度
-    if (!USERNAME.test(name)) return json(badge(metric as Metric, null), 200, publicCache)
+    const lang = pick<Lang>(q.get('lang'), LANGS, 'en')
+    if (!USERNAME.test(name)) return json(badge(metric as Metric, null, lang), 200, publicCache)
     const rangeKey = q.get('range') ?? '30d'
-    return guarded(c, dataParams(q, rangeKey), `embed:${name}`, async () => {
+    return guarded(c, { ...dataParams(q, rangeKey), lang }, `embed:${name}`, async () => {
       const user = await c.db.userByName(name)
       const viewer: Viewer = user && keyMatches(user.read_key, q.get('key')) ? 'key' : 'anon'
       const s = await publicSummary(c, user, viewer, rangeKey, { only: METRIC_FACET[metric as Metric] })
-      return s === BUSY ? busy() : json(badge(metric as Metric, s), 200, publicCache)
+      return s === BUSY ? busy() : json(badge(metric as Metric, s, lang), 200, publicCache)
     })
   }
 

@@ -130,7 +130,7 @@ test('workerd：公开一个面之后，汇总、徽章、卡片都读得到', a
   // 同一份应答五分钟内走边缘缓存，问别的范围才看得到新的可见性。
   // 缓存键是规范化过的：多带一个没用的参数、把默认的时区写出来，都还是原来那一份
   const fresh = JSON.parse((await svc.raw('/badge/erin/tokens.json?range=2026-09')).text)
-  assert.deepEqual([fresh.message, fresh.color], ['403', 'blue'])
+  assert.deepEqual([fresh.label, fresh.message, fresh.color, fresh.labelColor], ['Harness Tokens', '403', 'f4f4f5', '161618'])
   assert.equal((await badge()).message, 'private')
   assert.equal(JSON.parse((await svc.raw('/badge/ERIN/tokens.json?range=all&tz=0&x=1')).text).message, 'private')
 

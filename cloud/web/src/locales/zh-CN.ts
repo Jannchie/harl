@@ -107,6 +107,8 @@ export default {
     html: 'HTML',
     url: '地址',
     metrics: { tokens: 'Tokens', cost: '等价费用', sessions: '会话数', hours: 'Agent 时长', model: '最常用模型' },
+    // 徽章左边的标签，和服务端画出来的是同一套字（cloud/src/read/badge.ts）
+    badgeLabels: { tokens: 'Harness Tokens', cost: 'Harness 费用', sessions: 'Harness 会话', hours: 'Harness 时长', model: '常用模型' },
     cards: { summary: '用量概览', models: '模型占比', trend: '每日趋势', heatmap: '日历热力图' },
     isPrivate: '「{facet}」是私有的，别人看到的是 private。',
     isLink: '「{facet}」凭链接可见，地址里带着只读 key；拿到 key 的人能看所有凭链接可见的面。',
