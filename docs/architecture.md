@@ -38,12 +38,12 @@ harl-core   hash ← pack ← store          raw 层：不知道 provider，也�
             event ← composition / programs ← stats ← resume
 
 harl        main      只有 clap 定义、分发和各子命令的打印
-            daemon    serve / agent 的常驻部分：监听 + capture、同步、预热、自动更新；有 UI 时起 serve
+            daemon    serve / agent 的常驻部分：监听 + capture、同步、预热、上传到 cloud、自动更新；有 UI 时起 serve
             serve     HTTP：路由、读句柄池、响应缓存、静态文件
             capture   扫描、存快照、文件变化信号        events   一个快照的事件流、slim 占位与原文
             derived   stats / head 的缓存、预热、GC     summary  仪表盘聚合（纯计算，不碰存储）
             head      会话头                            cloud    harl cloud 的客户端：要上传的小时桶（纯计算）、
-            sync / update / service / config                     登录 / 登出、凭据文件。不碰存储，见 cloud.md
+            sync / update / service / config                     登录 / 登出、上传一轮。不碰存储，见 cloud.md
             term      终端输出约定                      common   harl 与 harlw 共用（数据目录、退出码……）
 
 web/src     locales ← i18n、api ← lib ← components ← views ← 入口（main / router / App）

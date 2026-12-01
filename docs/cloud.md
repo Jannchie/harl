@@ -1,6 +1,6 @@
 # harl cloud：登录、统计上传、个人主页、报表与徽章
 
-状态：第 1 阶段（本地汇总和 `harl cloud preview`）和第 2 阶段（服务端骨架、通行密钥账号、`harl cloud login`）已实现，2026-12-01 起部署在 <https://harl.jannchie.com>；上传、可见性、徽章、主页是设计。
+状态：前 3 个阶段已实现（本地汇总和 `harl cloud preview`；服务端骨架、通行密钥账号、`harl cloud login`；上传），2026-12-01 起部署在 <https://harl.jannchie.com>；可见性、徽章、主页是设计。
 
 ## 目标
 
@@ -116,31 +116,47 @@ README ──▶ shields.jannchie.com ──(取 JSON)─┘
 
 ### 协议
 
-`POST /v1/ingest`，请求头 `Authorization: Bearer <harl token>`：
+`POST /v1/ingest`，请求头 `Authorization: Bearer <机器令牌>`：
 
 ```json
 {
   "schema": 1,
   "stats_v": 16,
   "usage":    [{ "machine": "…", "hour": "2026-10-14T09:00:00Z", "provider": "claude-code", "model": "claude-opus-5-5", "steps": 12, "tokens": { … }, "model_ms": 81234 }],
-  "activity": [{ "machine": "…", "hour": "2026-10-14T09:00:00Z", "provider": "claude-code", "sessions_started": 1, "turns": 4, "tool_calls": 30, "tool_failures": 1, "wall_ms": 610000 }]
+  "activity": [{ "machine": "…", "hour": "2026-10-14T09:00:00Z", "provider": "claude-code", "sessions_started": 1, "turns": 4, "tool_calls": 30, "tool_failures": 1, "wall_ms": 610000 }],
+  "empty":    [{ "machine": "…", "hour": "2026-10-13T22:00:00Z" }]
 }
 ```
 
 - `schema` 是这份格式的版本；`stats_v` 是算出这些数字的统计口径版本（`STATS_VERSION`）。
-- 语义是**整桶覆盖**，不是累加。客户端每次都用本地全量数据重算一个桶，所以重复推送、断线重推都是幂等的。
-- 一个小时的数据上传时，必须带上该小时下这台机器的全部行。服务端先删除 `(user, machine, hour)` 的旧行，再写入新行，这样模型被改名或消失也能正确处理。
-- 单个请求最多 500 个小时桶，超过就分批。
+- 语义是**整桶覆盖**，不是累加：请求里出现的每个 (机器, 小时)——不管是在 `usage`、`activity` 还是 `empty` 里——先清空再写入。
+  客户端每次都用本地全量数据重算一个桶，所以重复推送、断线重推都是幂等的；一个小时要带上这台机器在这个小时的全部行。
+- `empty` 是以前推过、现在什么都没有了的小时：只清空。可以不带。
+- 应答是 `{ "hours": <收下的桶数>, "dropped": [{ "machine": "…", "reason": "self_reported" | "older_stats" }] }`。`dropped` 见下面「替别的机器上报」。
+- 上限：一次请求最多 500 个桶、5000 行、1 MB，一个桶里最多 64 行用量；每个令牌每分钟 30 次；一个账号下最多 200 台机器。
+  超了分别是 `too_many_hours`、`bad_payload`、`too_large`、`bad_payload`、`slow_down`（429）、`too_many_machines`。
+  这些只是防着写坏的客户端和随手的滥用，账号级的存储配额还没做。
+- 小时必须是 UTC 整点，不早于 2020 年、不晚于明天；数字都是非负整数。不合格的整个请求不收（`bad_payload`），格式版本不认识是 `bad_schema`。
+- 两端的测试对着同一份样例请求体：`cloud/contract/upload.sample.json`。
 
 ### 客户端什么时候传
 
-- 复用 `serve` 和 `agent` 现有的同步循环，没有配置 `[remote]` 也会运行。
-- 本地维护 `cloud-state.json`，记录每个小时桶已上传内容的哈希。每轮只重算“本轮有新快照的会话”涉及的小时，哈希变了才上传。
-- 首次登录时回填全部历史，按时间倒序分批上传，让主页先显示最近的数据。
+- `serve` 和 `agent` 登录着就每 5 分钟推一轮（`daemon.rs` 的 `cloud_loop`），和 `[remote]` 的同步无关。每轮都重新看凭据，登录、登出之后不用重启。
+  `harl cloud upload` 是手动推一轮，走的是同一个函数。
+- 每轮从全部最新快照重算全部桶（`rollup` 是纯计算，很快），算每个桶的内容哈希，和 `cloud-state.json` 里上次推上去时的比，只推变了的。
+  这份状态只是省流量用的：删了、或者换了账号，就全部重推一遍。
+- 首次登录就是全部都没推过：按时间倒序分批推（一批 400 个桶），主页先有最近的数据。每推完一批就落盘，中途断了或被限流了，下一轮接着推剩下的。
 - 上传本机能看到的**所有机器**的记录，包括通过 `[remote]` 拉下来的，`machine` 字段取记录本身的值。因为主键包含 machine，同一账号下两台机器都上传同一份数据也只是覆盖成相同的值。
-- 替别的机器上报的数据可能是旧的（还没拉到它最新的会话），会把那台机器自己刚报的新数覆盖掉。所以服务端记着每台机器有没有**用自己的 token 上报过**：
-  上报过的机器只认它自己的上传，别的机器替它报的行直接丢弃；没上报过的（只采集、没登录的机器）谁报都收，`stats_v` 低于已有数据的不收。
-- 服务端对每个 token 限流（例如每 10 秒最多 1 次），客户端遇到 429 就退避重试。
+
+### 替别的机器上报
+
+替别的机器上报的数据可能是旧的（还没拉到它最新的会话），会把那台机器自己刚报的新数覆盖掉。所以服务端记着每台机器有没有**用自己的令牌上报过**（`machines.self_reported`）和它现有数据的统计口径（`machines.stats_v`），只在 `cloud/src/ingest.ts` 一处判断：
+
+- 令牌所属的机器报自己的数据：永远收，口径以它为准。
+- 别的机器替它报：它自己报过就不收（`self_reported`）；没报过的（只采集、没登录的机器）谁报都收，但 `stats_v` 比已有数据旧的不收（`older_stats`）。
+
+客户端收到这两种应答之后一天内不再替那台机器报（记在 `cloud-state.json` 的 `skip` 里），不然每一轮都会把同一批桶原样重推一遍；
+一天后再试一次——那台机器可能已经登出了，这边也可能已经升级了。
 
 ## 服务端
 
@@ -155,12 +171,12 @@ README ──▶ shields.jannchie.com ──(取 JSON)─┘
 | `POST /v1/auth/revoke` | 令牌 | 吊销当前令牌 |
 | `POST /v1/device`、`POST /v1/device/token` | – | 设备授权：要码、换令牌 |
 | `GET  /v1/device/grant?code=`、`POST /v1/device/approve` | 会话 | 确认页：看是哪台机器、确认或拒绝 |
-| `GET  /v1/me` | 会话 / 令牌 | 会话：资料、通行密钥、机器列表；令牌：用户名和这台机器 |
+| `GET  /v1/me` | 会话 / 令牌 | 会话：资料、通行密钥、机器列表（每台有多少小时的数据）、已上传数据的概况；令牌：用户名和这台机器 |
 | `DELETE /v1/me` | 会话 + 通行密钥断言 | 删除账号和全部数据 |
 | `POST /v1/me/passkeys/options`、`DELETE /v1/me/passkeys/{id}` | 会话 + 通行密钥断言 | 开始加一把、删一把 |
 | `POST /v1/me/passkeys/verify` | 会话 | 加通行密钥的第二步（流程是上一步开的） |
 | `PATCH /v1/me/machines/{id}`、`DELETE /v1/me/machines/{id}` | 会话 | 改机器名；删除一台机器的数据并吊销它的令牌 |
-| `POST /v1/ingest` | 令牌 | 上传（第 3 阶段） |
+| `POST /v1/ingest` | 令牌 | 上传，见「协议」 |
 | `PATCH /v1/me` | 会话 | 修改可见性、重置只读 key（第 4 阶段） |
 | `GET  /v1/users/{username}/summary?range=&key=` | – / key / 会话 | 汇总，只含访问者看得到的面（第 4 阶段） |
 | `GET  /badge/{username}/{metric}.json?range=&key=` | – / key | shields endpoint（第 4 阶段） |
@@ -184,7 +200,7 @@ tokens        (hash PK, user_id, machine_id, created_at, last_used)
 attempts      (key, minute, n, PRIMARY KEY (key, minute))                             -- 限流计数
 ```
 
-统计这部分（第 3 阶段）：
+统计这部分（`0002_stats.sql`；同一份迁移给 `machines` 加了 `self_reported` 和 `stats_v` 两列）：
 
 ```sql
 CREATE TABLE usage (
@@ -277,7 +293,8 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 
 ## 隐私与同意
 
-- **登录不等于同意上传**。是否上传由 `[cloud] upload` 控制，`harl cloud login` 结束时询问，默认是（第 3 阶段）。
+- **登录就是开始上传**：机器令牌只有上传这一个用途，所以不另问一遍。`harl cloud login` 成功时会说明这台机器从此在后台上传、怎么看上传的内容、怎么停。
+  想登录着但不传，在 `config.toml` 的 `[cloud]` 下设 `upload = false`。`harl cloud preview` 随时可以看上传的到底是什么。
 - 每个面默认**私有**，逐个打开（见「可见性」）。
 - 用户可以删除整个账号、删除单台机器的数据，也可以吊销单个 token。
 - 服务端不记录请求体日志。
@@ -287,12 +304,12 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 - `config.toml` 新增：
   ```toml
   [cloud]
-  url = "https://harl.jannchie.com"   # 默认官方服务，自建时可以改（已实现）
-  upload = true                       # 第 3 阶段
+  url = "https://harl.jannchie.com"   # 默认官方服务，自建时可以改
+  upload = true                       # 登录之后后台上传；手动的 harl cloud upload 不看它
   ```
-- `<数据目录>/cloud.json`：登录到哪个服务、用户名、机器令牌（已实现）；第 3 阶段再加 `cloud-state.json` 记已上传的桶。
-- 命令 `harl cloud login`、`harl cloud logout`（已实现）；`harl status` 里显示云端状态。
-- `crates/harl/src/cloud/`：`rollup`（纯计算）、`client`（HTTP）、`state`（凭据文件），`mod.rs` 把它们接成登录 / 登出。
+- `<数据目录>/cloud.json`：登录到哪个服务、用户名、机器令牌。`<数据目录>/cloud-state.json`：每个桶上次推上去时的内容哈希。
+- 命令 `harl cloud login`、`logout`、`upload`、`preview`；`harl status` 里显示登录身份。
+- `crates/harl/src/cloud/`：`rollup`（纯计算）、`upload`（分桶、比对、分批推）、`client`（HTTP）、`state`（凭据文件），`mod.rs` 把它们接成登录 / 登出 / 上传一轮。整个模块不碰存储，快照由调用方给。
 - 小时桶聚合在 `crates/harl/src/cloud/rollup.rs` 的 `rollup`（已实现）：和 `summary::build` 一样是对全部最新快照的纯聚合，输入是各会话的 `turn_stats`，输出是 usage 行和 activity 行。`harl cloud preview` 打印它的结果。
 - `serve` 新增 `/api/cloud/*` 接口；WebUI 侧栏加登录入口，设置页显示上传状态。
 
@@ -334,7 +351,7 @@ pnpm run deploy                      # 构建页面、检查产物（scripts/che
 
 1. **本地汇总**（已完成）：`cloud::rollup`、`harl cloud preview`。不联网，不依赖下面任何一项待定。
 2. **骨架**（已完成，已部署）：Worker 路由、D1 迁移、通行密钥账号、设备授权、登录 / 授权确认 / 设置三个页面、`harl cloud login` 和 `harl cloud logout`。
-3. **上传**：`/v1/ingest`、增量与回填、"自己上报的机器为准"。
+3. **上传**（已完成）：`/v1/ingest`、增量与回填、"自己上报的机器为准"、`harl cloud upload`，设置页显示已上传数据的概况。
 4. **可见性与徽章**：设置页的分面开关和只读 key，`/badge`。
 5. **主页与报表**：`/u/{username}`，包括日历热力图、趋势、模型占比，复用 web 里现有的 dash 组件。
 6. **WebUI 登录**。
