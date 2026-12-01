@@ -32,6 +32,9 @@ async function account(svc: Service, name = 'alice') {
 const post = (svc: Service, token: string, body: unknown) => svc.cli('POST', '/v1/ingest', { bearer: token, body })
 const machines = async (b: Browser) => (await b.get('/v1/me')).body.machines as { id: string, name: string, hours: number, connected: boolean, self_reported: boolean }[]
 const uploaded = async (b: Browser) => (await b.get('/v1/me')).body.uploaded
+const projects = async (b: Browser) => ((await b.get('/v1/me')).body.projects as { name: string, level: string }[]).map(p => `${p.name}=${p.level}`)
+/** 本人按项目看到的 token 数 */
+const projectTokens = async (b: Browser, name: string) => (await b.get(`/v1/users/alice/summary?range=all&project=${name}`)).body.totals?.total_tokens
 
 test('样例请求体收得下、读得回', async () => {
   const svc = new Service()
@@ -133,7 +136,7 @@ test('看不懂的请求体不收，也不留下半截', async () => {
     const r = await post(svc, token, p)
     assert.deepEqual([r.status, r.body.error], [400, 'bad_payload'], what)
   }
-  assert.equal((await post(svc, token, { ...ok(), schema: 2 })).body.error, 'bad_schema')
+  assert.equal((await post(svc, token, { ...ok(), schema: 3 })).body.error, 'bad_schema')
   const raw = await svc.dispatch('https://harl.test/v1/ingest', { method: 'POST', headers: new Headers({ authorization: `Bearer ${token}` }), body: '{not json' })
   assert.equal(raw.status, 400)
   assert.equal((await uploaded(b)).hours, 0)
@@ -180,13 +183,23 @@ test('删机器、删账号，数据一起删', async () => {
   const svc = new Service()
   const { b, token } = await account(svc)
   const hour = '2026-10-01T01:00:00Z'
-  await post(svc, token, { schema: 1, stats_v: 16, usage: [usage(SELF, hour, 1), usage(OTHER, hour, 2)], activity: [activity(SELF, hour), activity(OTHER, hour)] })
+  await post(svc, token, {
+    schema: 2,
+    stats_v: 16,
+    usage: [usage(SELF, hour, 1), usage(OTHER, hour, 2)],
+    activity: [activity(SELF, hour), activity(OTHER, hour)],
+    project_usage: [{ ...usage(SELF, hour, 1), project: 'mine' }, { ...usage(OTHER, hour, 2), project: 'theirs' }],
+    project_activity: [{ ...activity(SELF, hour), project: 'mine' }, { ...activity(OTHER, hour), project: 'theirs' }],
+  })
+  assert.deepEqual(await projects(b), ['mine=private', 'theirs=private'])
   await b.call('DELETE', `/v1/me/machines/${OTHER}`)
   assert.deepEqual([(await uploaded(b)).tokens, (await machines(b)).length], [1, 1])
+  // 那台机器带来的项目跟着它的数据一起没了
+  assert.deepEqual(await projects(b), ['mine=private'])
 
   await b.call('DELETE', '/v1/me', await b.assertion())
   const left = async (table: string) => (await svc.env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n
-  assert.deepEqual([await left('usage'), await left('activity'), await left('machines')], [0, 0, 0])
+  assert.deepEqual(await Promise.all(['usage', 'activity', 'machines', 'project_usage', 'project_activity', 'projects'].map(left)), [0, 0, 0, 0, 0, 0])
 })
 
 test('上传按令牌限流', async () => {
@@ -195,4 +208,90 @@ test('上传按令牌限流', async () => {
   const tries = []
   for (let i = 0; i < 31; i++) tries.push((await post(svc, token, { schema: 1, stats_v: 16 })).status)
   assert.deepEqual([tries.slice(0, 30).every(s => s === 200), tries[30]], [true, 429])
+})
+
+test('按项目的行跟着桶整桶覆盖，旧客户端推来的桶里没有它们；数据没了项目也没了', async () => {
+  const svc = new Service()
+  const { b, token } = await account(svc)
+  const [h1, h2] = ['2026-10-01T01:00:00Z', '2026-10-01T02:00:00Z']
+  const totals = { usage: [usage(SELF, h1, 10), usage(SELF, h2, 5)], activity: [activity(SELF, h1), activity(SELF, h2)] }
+  const first = {
+    schema: 2,
+    stats_v: 16,
+    ...totals,
+    project_usage: [{ ...usage(SELF, h1, 7), project: 'Harl' }, { ...usage(SELF, h2, 5), project: 'side' }],
+    project_activity: [{ ...activity(SELF, h1), project: 'Harl' }, { ...activity(SELF, h2), project: 'side' }],
+  }
+  assert.deepEqual((await post(svc, token, first)).body, { hours: 2, dropped: [] })
+  // 合计照旧；每个项目建了一行，默认私有
+  assert.equal((await uploaded(b)).tokens, 15)
+  assert.deepEqual(await projects(b), ['Harl=private', 'side=private'])
+  assert.deepEqual([await projectTokens(b, 'Harl'), await projectTokens(b, 'side')], [7, 5])
+
+  // 名字不分大小写：另一台机器写成 harl 还是同一个项目，名字用第一次的写法
+  const again = { schema: 2, stats_v: 16, usage: [usage(SELF, h1, 10)], activity: [activity(SELF, h1)], project_usage: [{ ...usage(SELF, h1, 9), project: 'harl' }], project_activity: [{ ...activity(SELF, h1), project: 'harl' }] }
+  await post(svc, token, again)
+  assert.deepEqual([await projects(b), await projectTokens(b, 'HARL')], [['Harl=private', 'side=private'], 9])
+
+  // 本地把 side 从配置里拿掉，那个小时重推时不带它：行没了，项目和它的可见性也没了
+  await b.call('PATCH', '/v1/me', { projects: { side: 'public' } })
+  await post(svc, token, { schema: 2, stats_v: 16, usage: [usage(SELF, h2, 5)], activity: [activity(SELF, h2)], project_usage: [], project_activity: [] })
+  assert.deepEqual([await projects(b), (await uploaded(b)).tokens], [['Harl=private'], 15])
+
+  // 不认识项目的旧客户端重推一个小时：整桶覆盖，桶里按项目的行跟着清掉——合计和按项目的行永远出自同一次上传。
+  // 它请求体里的 project_usage 不认
+  await post(svc, token, { schema: 1, stats_v: 16, usage: [usage(SELF, h1, 11)], activity: [activity(SELF, h1)], project_usage: [{ ...usage(SELF, h1, 1), project: 'ignored' }] })
+  assert.deepEqual([(await uploaded(b)).tokens, await projectTokens(b, 'harl'), await projects(b)], [16, undefined, []])
+
+  // 旧客户端清空一个小时也一样，不留下没有合计的项目行
+  await post(svc, token, first)
+  await post(svc, token, { schema: 1, stats_v: 16, empty: [{ machine: SELF, hour: h1 }, { machine: SELF, hour: h2 }] })
+  assert.deepEqual([(await uploaded(b)).hours, await projects(b)], [0, []])
+})
+
+test('按项目的行也要过校验，项目的个数有上限', async () => {
+  const svc = new Service()
+  const { b, token } = await account(svc)
+  const hour = '2026-10-01T01:00:00Z'
+  const ok = () => ({
+    schema: 2,
+    stats_v: 16,
+    usage: [usage(SELF, hour, 1)],
+    activity: [activity(SELF, hour)],
+    project_usage: [{ ...usage(SELF, hour, 1), project: 'p' }],
+    project_activity: [{ ...activity(SELF, hour), project: 'p' }],
+  })
+  const broken: [string, (p: ReturnType<typeof ok>) => void][] = [
+    ['名字是路径', p => (p.project_usage[0]!.project = 'E:/code/p')],
+    ['名字是空的', p => (p.project_activity[0]!.project = '')],
+    ['名字太长', p => (p.project_usage[0]!.project = 'p'.repeat(65))],
+    ['名字带空格', p => (p.project_usage[0]!.project = 'my project')],
+    ['没有名字', p => delete (p.project_activity[0] as Record<string, unknown>).project],
+    ['主键重复（大小写不同）', p => p.project_activity.push({ ...activity(SELF, hour), project: 'P' })],
+    ['数字是负的', p => (p.project_usage[0]!.tokens.input = -1)],
+    // 按项目的行是合计的一部分：不能比合计大，也不能没有对应的合计
+    ['比合计大', p => (p.project_usage[0]!.tokens.input = 2)],
+    ['活动比合计多', p => (p.project_activity[0]!.turns = 2)],
+    ['两个项目加起来比合计大', p => p.project_activity.push({ ...activity(SELF, hour), project: 'q' })],
+    ['没有对应的合计', p => (p.usage = [])],
+    ['桶里只有按项目的行', p => ((p.usage = []), (p.activity = []))],
+    ['一个桶里的行太多', p => (p.project_usage = Array.from({ length: 257 }, (_, i) => ({ ...usage(SELF, hour, 1, `m${i}`), project: 'p' })))],
+  ]
+  for (const [what, breakIt] of broken) {
+    const p = ok()
+    breakIt(p)
+    const r = await post(svc, token, p)
+    assert.deepEqual([r.status, r.body.error], [400, 'bad_payload'], what)
+  }
+  assert.deepEqual(await projects(b), [])
+
+  const many = (n: number) => ({
+    ...ok(),
+    activity: [{ ...activity(SELF, hour, n), sessions_started: n, wall_ms: 100 * n }],
+    project_usage: [],
+    project_activity: Array.from({ length: n }, (_, i) => ({ ...activity(SELF, hour), project: `p${i}` })),
+  })
+  assert.deepEqual([(await post(svc, token, many(201))).status, (await post(svc, token, many(201))).body.error], [413, 'too_many_projects'])
+  assert.equal((await post(svc, token, many(200))).status, 200)
+  assert.equal((await projects(b)).length, 200)
 })

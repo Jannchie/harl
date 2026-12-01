@@ -1,6 +1,6 @@
 # harl cloud：登录、统计上传、个人主页、报表、徽章与卡片
 
-状态：前 5 个阶段已实现（本地汇总和 `harl cloud preview`；服务端骨架、通行密钥账号、`harl cloud login`；上传；可见性、徽章和卡片；主页与报表），2026-12-01 起部署在 <https://harl.jannchie.com>；本地 WebUI 里的登录入口是设计。
+状态：前 5 个阶段和按项目的统计已实现（本地汇总和 `harl cloud preview`；服务端骨架、通行密钥账号、`harl cloud login`；上传；可见性、徽章和卡片；主页与报表；项目），2026-12-01 起部署在 <https://harl.jannchie.com>；本地 WebUI 里的登录入口是设计。
 
 ## 目标
 
@@ -112,9 +112,11 @@ README ──(卡片的 SVG)─────────────────�
 归属规则：一个 turn 的全部 token 和计数都记到该 turn `ts` 所在的小时。跨整点的 turn 不拆分，没有 `ts` 的 turn 不计。
 这和本地仪表盘是同一口径，所以全部桶加起来等于不带过滤的 `/api/summary` 合计（`crates/harl/src/cloud/rollup.rs` 的测试守着）。
 
-**不上传**：项目名、路径、session id、提示词、工具名与参数（MCP 工具名里带服务器名）、skill 名（自定义 skill 名可能暴露私有信息）。机器名默认是 `machine-<id 前 6 位>`，不用 hostname，用户可以自己改。
+**不上传**：路径、session id、提示词、工具名与参数（MCP 工具名里带服务器名）、skill 名（自定义 skill 名可能暴露私有信息）。机器名默认是 `machine-<id 前 6 位>`，不用 hostname，用户可以自己改。
 
-`harl cloud preview` 不联网，打印将要上传的内容的摘要（按机器、按模型各一张表）；`--json` 是原样的请求体。上传的东西只从 `cloud::rollup` 这一个函数出来。
+**项目名默认也不上传**。只有用户在本地配置里逐个点了名的项目才带着他起的那个名字上传，多出两张按项目的表（见「项目」）；没点名的会话只进上面两张表的合计。
+
+`harl cloud preview` 不联网，打印将要上传的内容的摘要（按机器、按模型各一张表，点过名的项目再加一张）；`--json` 是原样的请求体。上传的东西只从 `cloud::rollup` 这一个函数出来。
 
 ### 协议
 
@@ -122,21 +124,28 @@ README ──(卡片的 SVG)─────────────────�
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "stats_v": 16,
   "usage":    [{ "machine": "…", "hour": "2026-10-14T09:00:00Z", "provider": "claude-code", "model": "claude-opus-5-5", "steps": 12, "tokens": { … }, "model_ms": 81234 }],
   "activity": [{ "machine": "…", "hour": "2026-10-14T09:00:00Z", "provider": "claude-code", "sessions_started": 1, "turns": 4, "tool_calls": 30, "tool_failures": 1, "wall_ms": 610000 }],
+  "project_usage":    [{ "machine": "…", "hour": "…", "project": "harl", "provider": "…", "model": "…", "steps": 9, "tokens": { … }, "model_ms": 60000 }],
+  "project_activity": [{ "machine": "…", "hour": "…", "project": "harl", "provider": "…", "sessions_started": 1, "turns": 3, "tool_calls": 22, "tool_failures": 0, "wall_ms": 480000 }],
   "empty":    [{ "machine": "…", "hour": "2026-10-13T22:00:00Z" }]
 }
 ```
 
 - `schema` 是这份格式的版本；`stats_v` 是算出这些数字的统计口径版本（`STATS_VERSION`）。
+- `schema: 2` 多了 `project_usage` 和 `project_activity`：行的形状和上面两张一样，多一个 `project`，只含点过名的项目的会话。
+  `usage` / `activity` 照旧是全部会话的合计，按项目的行是它的一部分，不是另外加上去的。同一个桶里按项目的行也是整桶覆盖。
+  按项目的行每个数都不能超过合计里对应的那一行（同一个机器、小时、provider、模型），也不能没有对应的合计，不然整个请求不收。
+  `schema: 1`（不认识项目的旧客户端）照收：它推的桶里没有按项目的行，整桶覆盖时桶里原有的也清掉——
+  一个桶的合计和它按项目的行永远出自同一次上传。
 - 语义是**整桶覆盖**，不是累加：请求里出现的每个 (机器, 小时)——不管是在 `usage`、`activity` 还是 `empty` 里——先清空再写入。
   客户端每次都用本地全量数据重算一个桶，所以重复推送、断线重推都是幂等的；一个小时要带上这台机器在这个小时的全部行。
 - `empty` 是以前推过、现在什么都没有了的小时：只清空。可以不带。
 - 应答是 `{ "hours": <收下的桶数>, "dropped": [{ "machine": "…", "reason": "self_reported" | "older_stats" }] }`。`dropped` 见下面「替别的机器上报」。
-- 上限：一次请求最多 500 个桶、5000 行、1 MB，一个桶里最多 64 行用量；每个令牌每分钟 30 次；一个账号下最多 200 台机器。
-  超了分别是 `too_many_hours`、`bad_payload`、`too_large`、`bad_payload`、`slow_down`（429）、`too_many_machines`。
+- 上限：一次请求最多 500 个桶、5000 行（四张表加起来）、1 MB，一个桶里最多 64 行用量、256 行按项目的用量；每个令牌每分钟 30 次；一个账号下最多 200 台机器、200 个项目。
+  超了分别是 `too_many_hours`、`bad_payload`、`too_large`、`bad_payload`、`slow_down`（429）、`too_many_machines`、`too_many_projects`。
   这些只是防着写坏的客户端和随手的滥用，账号级的存储配额还没做。
 - 小时必须是 UTC 整点，不早于 2020 年、不晚于明天；数字都是非负整数。不合格的整个请求不收（`bad_payload`），格式版本不认识是 `bad_schema`。
 - 两端的测试对着同一份样例请求体：`cloud/contract/upload.sample.json`。
@@ -179,9 +188,9 @@ README ──(卡片的 SVG)─────────────────�
 | `POST /v1/me/passkeys/verify` | 会话 | 加通行密钥的第二步（流程是上一步开的） |
 | `PATCH /v1/me/machines/{id}`、`DELETE /v1/me/machines/{id}` | 会话 | 改机器名；删除一台机器的数据并吊销它的令牌 |
 | `POST /v1/ingest` | 令牌 | 上传，见「协议」 |
-| `PATCH /v1/me` | 会话 | 修改可见性：`{ visibility: { 面: 级别 } }`，整份替换 |
+| `PATCH /v1/me` | 会话 | 修改可见性：`{ visibility: { 面: 级别 } }`，整份替换；`{ projects: { 项目名: 级别 } }` 改项目的，只改提到的那几个 |
 | `POST /v1/me/read-key` | 会话 | 生成或重置只读 key |
-| `GET  /v1/users/{username}/summary?range=&tz=&key=` | – / key / 会话 | 汇总，只含访问者看得到的面；本人带 `as=public` 是预览别人看到的样子 |
+| `GET  /v1/users/{username}/summary?range=&tz=&key=&project=` | – / key / 会话 | 汇总，只含访问者看得到的面；本人带 `as=public` 是预览别人看到的样子。`project` 只算一个项目（徽章和卡片的地址也认） |
 | `GET  /badge/{username}/{metric}.json?range=&tz=&key=&lang=` | – / key | shields endpoint |
 | `GET  /badge/{username}/{metric}.svg?range=&tz=&key=&lang=` | – / key | 302 到 shields.jannchie.com 渲染上面那份 JSON |
 | `GET  /card/{username}/{kind}.svg?range=&tz=&key=&theme=&lang=` | – / key | 自己画的 SVG 卡片 |
@@ -225,6 +234,10 @@ CREATE TABLE activity (
 可见性（`0003_visibility.sql`）给 `users` 加两列：`visibility`（JSON，面 → `link` / `public`，没写的面是私有）和 `read_key`（只读 key，**明文**）。
 只读 key 不像机器令牌那样只存哈希：制作页要一直能拼出带 key 的地址，而它只能读本人已经设成"凭链接"的面，泄露了重置就行。
 同一份迁移加了价格表 `prices (model PK, schedule, updated_at)`，见「费用与缓存」。
+
+按项目的统计（`0004_projects.sql`）：`project_usage`、`project_activity` 和 `usage`、`activity` 同形，键里多一个 `project`（不分大小写）；
+`projects (user_id, name, level, created_at)` 每个项目一行，存它的可见性。另起表而不是给原来两张表加列：合计照旧从原表读，
+不用在每次汇总时把各个项目再加一遍，也不用重建表来改主键。
 
 几条靠测试守着的不变式（独立审查指出的问题修成了这样，改这部分代码前先看）：
 
@@ -295,6 +308,36 @@ CREATE TABLE activity (
 - GitHub 的图片代理是匿名访问，所以私有仓库 README 里的徽章只能用"凭链接"：在徽章地址后面带 `?key=`。
 - 机器列表和机器名只有本人看得到，任何级别都不对外。
 - 徽章和卡片不看登录状态：它们是嵌在别处的图，本人在制作页里预览到的必须和别人看到的一样。
+
+## 项目
+
+想按项目看用量（某个仓库花了多少 token、多少时间），或者给某个项目的 README 放一枚徽章。
+
+- **本地点名**。`config.toml` 里列出要上报的项目，每个给一个名字和一个或多个路径：
+
+  ```toml
+  [[cloud.projects]]
+  name = "harl"
+  paths = ["E:/code/harl", "D:/worktrees/harl"]
+  ```
+
+  也可以用命令改这一段：`harl cloud project add <名字> [路径]`（路径默认是当前目录）、`remove <名字> [路径]`、`list`。
+  会话的工作目录等于某个路径或者在它下面，就算这个项目的（子目录、仓库里的 worktree 都归它；同时落在几个路径下取最长的那个；同一个目录不能写在两个项目下）。
+  **离开本机的只有名字**，路径不传。名字只能用字母、数字和 `. _ -`，最长 64 个字符，不分大小写。
+- **改了配置会自己对上**。每个桶的内容哈希包含按项目的行：加一个项目、拿掉一个项目、改名，受影响的小时下一轮重推，别的小时不动。
+  没有按项目的行的桶，哈希的算法和以前一样，所以升级之后不会把全部历史重推一遍。后台上传每一轮都重读配置，改完不用重启。
+  一个项目的数据全没了，服务端把这个项目和它的可见性一起删掉。
+- **每个项目一个级别**（私有 / 凭链接 / 公开，默认私有，在设置页里改），和账号的合计无关：账号的合计私有，也可以单独公开一个项目。
+  这个级别就是该项目"合计"的级别；项目的模型、harness、活动这几个面，取账号上那个面的设置和项目级别里更严的一个——
+  没公开过模型分布的人，公开一个项目也只给出这个项目的合计。看不到活动面的人只能问粗的范围，这条规则对项目同样适用。
+- **读**：汇总、徽章、卡片的地址上加 `project=<名字>`，例如 `/badge/jannchie/tokens.svg?project=harl`、`/badge/jannchie/hours.svg?project=harl`。
+  卡片的页脚会写上项目名。汇总接口的应答里有 `projects`：这个访问者能单独打开的项目，主页拿它做筛选。
+- **不泄露有哪些项目**：不存在的项目和"有，但对你不公开"的项目，应答完全一样（一个面都没有，不回项目名，徽章和卡片是 `private`）。
+  换着名字试探不出别人有哪些项目。
+- **`project` 只有一种读法**（`routes.ts` 的 `projectParam`）：没带、带了个空的是整个账号；合规的名字转成小写；别的一律当"没有这个项目"。
+  缓存键和取数用的是同一个结果。两处各读各的时候，空的 `project=` 和不带是同一个缓存键、取数却当成不存在的项目，
+  谁都能拿它把别人公开的徽章刷成 `private`（独立审查复现过）。
+- 公开了账号的合计、又有私有的项目时，合计减去公开的那些项目就是"其余全部"的总数——这是合计本身的含义，拦不住，也不去拦。
 
 ## 报表
 
@@ -380,9 +423,13 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
   [cloud]
   url = "https://harl.jannchie.com"   # 默认官方服务，自建时可以改
   upload = true                       # 登录之后后台上传；手动的 harl cloud upload 不看它
+
+  [[cloud.projects]]                  # 要按项目上报的才写，见「项目」
+  name = "harl"
+  paths = ["E:/code/harl"]
   ```
 - `<数据目录>/cloud.json`：登录到哪个服务、用户名、机器令牌。`<数据目录>/cloud-state.json`：每个桶上次推上去时的内容哈希。
-- 命令 `harl cloud login`、`logout`、`upload`、`preview`；`harl status` 里显示登录身份。
+- 命令 `harl cloud login`、`logout`、`upload`、`preview`、`project add|remove|list`；`harl status` 里显示登录身份。
 - `crates/harl/src/cloud/`：`rollup`（纯计算）、`upload`（分桶、比对、分批推）、`client`（HTTP）、`state`（凭据文件），`mod.rs` 把它们接成登录 / 登出 / 上传一轮。整个模块不碰存储，快照由调用方给。
 - 小时桶聚合在 `crates/harl/src/cloud/rollup.rs` 的 `rollup`（已实现）：和 `summary::build` 一样是对全部最新快照的纯聚合，输入是各会话的 `turn_stats`，输出是 usage 行和 activity 行。`harl cloud preview` 打印它的结果。
 - `serve` 新增 `/api/cloud/*` 接口；WebUI 侧栏加登录入口，设置页显示上传状态（第 6 阶段）。
@@ -433,10 +480,13 @@ pnpm run deploy                      # 构建页面、检查产物（scripts/che
 5. **主页与报表**（已完成）：`cloud/web` 改成一个完整的应用——概览、主页、徽章与卡片的制作页、机器、设置。
 6. **WebUI 登录**。
 
+阶段之外：**按项目的统计**（已完成）——本地点名的项目、`schema: 2`、每个项目单独的可见性、`project=` 参数，见「项目」。
+
 ## 待定
 
 - 重装后数据重复：`~/.harl` 清空而各家的会话目录还在时，机器会得到新的 machine-id，把同一批历史再报一遍。打算在登录时列出账号下已有的机器，让用户选"这是新机器"还是"接替其中一台"（接替就沿用旧 id 的位置，旧数据随重新上传被覆盖）；还没定。
-- 按项目的报表：第一版不传项目。要做的话作为 `schema: 2` 给两张表的键加一个可选的 `project`，默认仍然不传，只传用户在本地逐个确认过的显示名。
+- 项目的排行（一个账号下各项目的占比表）：现在只能一个一个项目地看。本人的概览页加一张"各项目"的表不难，对外公开时要想清楚私有项目怎么不被反推出来。
+- 在页面上删一个项目的数据：现在只能在本地把它从配置里拿掉，等下一轮上传。
 - 只公开占比、不公开绝对数：现在想让别人看模型分布就得连合计一起公开。可以在合计不可见时让模型和 harness 只给占比（要取整，精确的比值能反推出绝对数），等有人要再做。
 - 按面派生只读 key：现在一个 key 通吃所有凭链接的面。
 - 用户名冒名：先到先得，没有任何验证。打算加"关联 GitHub"作为主页上的验证标记（不是登录方式）。

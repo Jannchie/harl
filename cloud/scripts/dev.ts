@@ -43,6 +43,9 @@ async function demoUsage(userId: number, now: number) {
   ]
   const usage = []
   const activity = []
+  // 按项目的行：一个小时整个算给一个项目，约两成的小时不属于任何点了名的项目
+  const projectUsage = []
+  const projectActivity = []
   const thisHour = Math.floor(now / 3_600_000) * 3600
   for (let i = 0; i < 120 * 24; i++) {
     const hour = thisHour - i * 3600
@@ -57,14 +60,22 @@ async function demoUsage(userId: number, now: number) {
     const growth = 1 + (120 * 24 - i) / (120 * 24)
     const load = Math.round((0.4 + noise) * growth * 2_400_000)
     const machine = noise > 0.9 ? other : self
+    const which = noise * 13 % 1
+    const project = which < 0.45 ? 'harl' : which < 0.7 ? 'audoria' : which < 0.8 ? 'client-app' : null
     const providers = new Set<string>()
     for (const m of mix) {
       if (noise * 7 % 1 > m.share * 3 && m.share < 0.2) continue
       providers.add(m.provider)
       const n = Math.round(load * m.share)
-      usage.push({ machine, hour, provider: m.provider, model: m.model, steps: 8, input: Math.round(n * 0.01), output: Math.round(n * 0.03), cache_read: Math.round(n * 0.9), cache_write: Math.round(n * 0.06), cache_write_1h: 0, reasoning: 0, model_ms: 180_000 })
+      const row = { machine, hour, provider: m.provider, model: m.model, steps: 8, input: Math.round(n * 0.01), output: Math.round(n * 0.03), cache_read: Math.round(n * 0.9), cache_write: Math.round(n * 0.06), cache_write_1h: 0, reasoning: 0, model_ms: 180_000 }
+      usage.push(row)
+      if (project) projectUsage.push({ ...row, project })
     }
-    for (const provider of providers) activity.push({ machine, hour, provider, sessions_started: noise > 0.7 ? 1 : 0, turns: 1 + Math.round(noise * 5), tool_calls: 20, tool_failures: 1, wall_ms: Math.round(1_200_000 + noise * 1_800_000) })
+    for (const provider of providers) {
+      const row = { machine, hour, provider, sessions_started: noise > 0.7 ? 1 : 0, turns: 1 + Math.round(noise * 5), tool_calls: 20, tool_failures: 1, wall_ms: Math.round(1_200_000 + noise * 1_800_000) }
+      activity.push(row)
+      if (project) projectActivity.push({ ...row, project })
+    }
   }
   // 一次整桶覆盖最多 500 个桶
   const keys = [...new Set(activity.map(a => `${a.machine}|${a.hour}`))]
@@ -75,10 +86,13 @@ async function demoUsage(userId: number, now: number) {
       const [machine, hour] = k.split('|')
       return { machine: machine!, hour: Number(hour) }
     })
-    await db.putBuckets(userId, self, 16, [self, other], buckets, inBatch(usage), inBatch(activity), now)
+    await db.putBuckets(userId, self, 16, [self, other], buckets, inBatch(usage), inBatch(activity), { usage: inBatch(projectUsage), activity: inBatch(projectActivity) }, now)
   }
   // 合计和活动公开，模型凭链接，harness 私有：三种级别在页面上都看得到
   await db.setVisibility(userId, JSON.stringify({ totals: 'public', activity: 'public', models: 'link' }))
+  // 项目也是三种级别各一个
+  await db.setProjectLevel(userId, 'harl', 'public')
+  await db.setProjectLevel(userId, 'audoria', 'link')
 }
 
 /** demo 账号（没有就建），返回一个新会话的令牌 */

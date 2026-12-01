@@ -6,19 +6,24 @@
 
 import type { Ctx } from './auth/session.ts'
 import { at, limited, tokenIdentity } from './auth/session.ts'
-import type { ActivityRow, UsageRow } from './db.ts'
+import type { ActivityRow, ProjectActivityRow, ProjectUsageRow, UsageRow } from './db.ts'
+import { PROJECT_NAME } from './db.ts'
 import { fail, json } from './http.ts'
 
-/** 请求体格式的版本，和客户端 cloud::SCHEMA 是同一个数 */
-const SCHEMA = 1
+/** 请求体格式的版本，和客户端 cloud::SCHEMA 是同一个数。2 多了按项目的两张表；1 是不认识项目的旧客户端，照收（它的桶里没有按项目的行） */
+const SCHEMAS = [1, 2]
 /** 一次请求最多这么多个 (机器, 小时)、这么多行、这么大 */
 const MAX_BUCKETS = 500
 const MAX_ROWS = 5000
 const MAX_BYTES = 1_000_000
 /// 一个桶（一台机器的一个小时）里最多这么多行用量：真实的数据是"几家 provider × 几个模型"，到不了这个数
 const MAX_ROWS_PER_BUCKET = 64
+/// 一个桶里按项目的用量最多这么多行：上面那个数再乘上同一个小时里碰过的几个项目
+const MAX_PROJECT_ROWS_PER_BUCKET = 256
 /// 一个账号下最多这么多台机器（含别的机器替报出来的）
 const MAX_MACHINES = 200
+/// 一个账号下最多这么多个项目
+const MAX_PROJECTS = 200
 
 const MACHINE = /^[\w-]{1,64}$/
 const PROVIDER = /^[\w.-]{1,32}$/
@@ -63,26 +68,32 @@ function model(v: unknown): string {
   return v
 }
 
-function parse(b: Record<string, unknown>, now: number) {
-  const usage: UsageRow[] = rows(b.usage).map((r) => {
-    const tokens = r.tokens
-    check(tokens && typeof tokens === 'object')
-    const t = tokens as Record<string, unknown>
-    return {
-      ...bucket(r, now),
-      provider: provider(r.provider),
-      model: model(r.model),
-      steps: count(r.steps),
-      input: count(t.input),
-      output: count(t.output),
-      cache_read: count(t.cache_read),
-      cache_write: count(t.cache_write),
-      cache_write_1h: count(t.cache_write_1h),
-      reasoning: count(t.reasoning),
-      model_ms: count(r.model_ms),
-    }
-  })
-  const activity: ActivityRow[] = rows(b.activity).map(r => ({
+function project(v: unknown): string {
+  check(typeof v === 'string' && PROJECT_NAME.test(v))
+  return v
+}
+
+function usageRow(r: Record<string, unknown>, now: number): UsageRow {
+  const tokens = r.tokens
+  check(tokens && typeof tokens === 'object')
+  const t = tokens as Record<string, unknown>
+  return {
+    ...bucket(r, now),
+    provider: provider(r.provider),
+    model: model(r.model),
+    steps: count(r.steps),
+    input: count(t.input),
+    output: count(t.output),
+    cache_read: count(t.cache_read),
+    cache_write: count(t.cache_write),
+    cache_write_1h: count(t.cache_write_1h),
+    reasoning: count(t.reasoning),
+    model_ms: count(r.model_ms),
+  }
+}
+
+function activityRow(r: Record<string, unknown>, now: number): ActivityRow {
+  return {
     ...bucket(r, now),
     provider: provider(r.provider),
     sessions_started: count(r.sessions_started),
@@ -90,17 +101,57 @@ function parse(b: Record<string, unknown>, now: number) {
     tool_calls: count(r.tool_calls),
     tool_failures: count(r.tool_failures),
     wall_ms: count(r.wall_ms),
-  }))
+  }
+}
+
+/**
+ * 按项目的行是合计的一部分：把它们按合计那张表的键加起来，每个数都不能超过合计里对应的那一行。
+ * 不然"合计减去公开的项目"会是负数，一个只带了按项目的行的桶还会让项目有数、账号的合计是 0
+ */
+function within<T extends object>(parts: T[], totals: T[], key: (r: T) => string) {
+  const sums = new Map<string, Record<string, number>>()
+  for (const r of parts) {
+    const sum = sums.get(key(r)) ?? {}
+    for (const [k, v] of Object.entries(r)) if (typeof v === 'number') sum[k] = (sum[k] ?? 0) + v
+    sums.set(key(r), sum)
+  }
+  const whole = new Map(totals.map(r => [key(r), r as Record<string, unknown>]))
+  for (const [k, sum] of sums) {
+    const total = whole.get(k)
+    check(total && Object.entries(sum).every(([field, n]) => field === 'hour' || n <= (total[field] as number)))
+  }
+}
+
+/** 一个桶里最多 max 行 */
+function capped(list: { machine: string, hour: number }[], max: number) {
+  const perBucket = new Map<string, number>()
+  for (const r of list) perBucket.set(`${r.machine}|${r.hour}`, (perBucket.get(`${r.machine}|${r.hour}`) ?? 0) + 1)
+  check([...perBucket.values()].every(n => n <= max))
+}
+
+function parse(b: Record<string, unknown>, now: number) {
+  const usage = rows(b.usage).map(r => usageRow(r, now))
+  const activity = rows(b.activity).map(r => activityRow(r, now))
+  // 按项目的行：只有认识项目的客户端（schema 2）才带。旧客户端的桶里没有它们，整桶覆盖时原有的也就清掉了
+  const withProjects = b.schema === 2
+  const projectUsage: ProjectUsageRow[] = withProjects ? rows(b.project_usage).map(r => ({ ...usageRow(r, now), project: project(r.project) })) : []
+  const projectActivity: ProjectActivityRow[] = withProjects ? rows(b.project_activity).map(r => ({ ...activityRow(r, now), project: project(r.project) })) : []
   // 现在什么都没有了的小时：只清空，不写入
   const empty = rows(b.empty).map(r => bucket(r, now))
-  check(usage.length + activity.length <= MAX_ROWS)
-  const perBucket = new Map<string, number>()
-  for (const r of usage) perBucket.set(`${r.machine}|${r.hour}`, (perBucket.get(`${r.machine}|${r.hour}`) ?? 0) + 1)
-  check([...perBucket.values()].every(n => n <= MAX_ROWS_PER_BUCKET))
-  // 同一个主键出现两次：不是 rollup 造得出来的东西，写进去也会撞主键
-  const keys = [...usage.map(r => `u|${r.machine}|${r.hour}|${r.provider}|${r.model}`), ...activity.map(r => `a|${r.machine}|${r.hour}|${r.provider}`)]
+  check(usage.length + activity.length + projectUsage.length + projectActivity.length <= MAX_ROWS)
+  capped(usage, MAX_ROWS_PER_BUCKET)
+  capped(projectUsage, MAX_PROJECT_ROWS_PER_BUCKET)
+  // 同一个主键出现两次：不是 rollup 造得出来的东西，写进去也会撞主键。项目名不分大小写
+  const keys = [
+    ...usage.map(r => `u|${r.machine}|${r.hour}|${r.provider}|${r.model}`),
+    ...activity.map(r => `a|${r.machine}|${r.hour}|${r.provider}`),
+    ...projectUsage.map(r => `pu|${r.machine}|${r.hour}|${r.project.toLowerCase()}|${r.provider}|${r.model}`),
+    ...projectActivity.map(r => `pa|${r.machine}|${r.hour}|${r.project.toLowerCase()}|${r.provider}`),
+  ]
   check(new Set(keys).size === keys.length)
-  return { statsV: count(b.stats_v), usage, activity, empty }
+  within(projectUsage, usage, r => `${r.machine}|${r.hour}|${r.provider}|${r.model}`)
+  within(projectActivity, activity, r => `${r.machine}|${r.hour}|${r.provider}`)
+  return { statsV: count(b.stats_v), usage, activity, projects: { usage: projectUsage, activity: projectActivity }, empty }
 }
 
 export async function ingestRoutes(c: Ctx): Promise<Response | null> {
@@ -118,7 +169,7 @@ export async function ingestRoutes(c: Ctx): Promise<Response | null> {
     b = JSON.parse(text) as Record<string, unknown>
     check(b && typeof b === 'object' && !Array.isArray(b))
     // 版本不认识就明说，客户端据此提示升级，而不是当成数据坏了
-    if (b.schema !== SCHEMA) return fail('bad_schema')
+    if (!SCHEMAS.includes(b.schema as number)) return fail('bad_schema')
     parsed = parse(b, c.now)
   }
   catch (e) {
@@ -126,7 +177,7 @@ export async function ingestRoutes(c: Ctx): Promise<Response | null> {
     throw e
   }
 
-  const { statsV, usage, activity, empty } = parsed
+  const { statsV, usage, activity, projects, empty } = parsed
   const all = new Map<string, { machine: string, hour: number }>()
   for (const r of [...usage, ...activity, ...empty]) all.set(`${r.machine}|${r.hour}`, { machine: r.machine, hour: r.hour })
   if (all.size > MAX_BUCKETS) return fail('too_many_hours', 413)
@@ -145,7 +196,14 @@ export async function ingestRoutes(c: Ctx): Promise<Response | null> {
   if (new Set([...states.keys(), ...accepted]).size > MAX_MACHINES) return fail('too_many_machines', 413)
   const keep = <T extends { machine: string }>(list: T[]) => list.filter(r => accepted.has(r.machine))
   const buckets = keep([...all.values()])
-  if (buckets.length) await c.db.putBuckets(t.user_id, t.machine_id, statsV, [...accepted], buckets, keep(usage), keep(activity), c.now)
+  const kept = { usage: keep(projects.usage), activity: keep(projects.activity) }
+  if (kept.usage.length + kept.activity.length) {
+    // 项目的个数封顶：已有的加上这次新来的
+    const names = new Set((await c.db.projectsOf(t.user_id)).map(p => p.name.toLowerCase()))
+    for (const r of [...kept.usage, ...kept.activity]) names.add(r.project.toLowerCase())
+    if (names.size > MAX_PROJECTS) return fail('too_many_projects', 413)
+  }
+  if (buckets.length) await c.db.putBuckets(t.user_id, t.machine_id, statsV, [...accepted], buckets, keep(usage), keep(activity), kept, c.now)
   // dropped 的机器客户端不用再推：那些数据由它自己（或口径更新的机器）负责
   return json({ hours: buckets.length, dropped })
 }

@@ -356,3 +356,114 @@ test('可见性的三级', () => {
   assert.equal(validVisibility({ totals: 'link' })?.totals, 'link')
   assert.deepEqual([keyMatches('abc', 'abc'), keyMatches('abc', 'abd'), keyMatches('abc', 'ab'), keyMatches(null, 'abc'), keyMatches('abc', null), keyMatches('', '')], [true, false, false, false, false, false])
 })
+
+/** DATA 的前两行（opus，310 万）算给 harl，codex 那行（50 万）算给 side，十月那行不属于任何项目 */
+async function withProjects(side = 'side') {
+  const svc = new Service()
+  const b = svc.browser()
+  await b.register('alice')
+  const token = await svc.machineToken(b, SELF)
+  const body = upload(DATA)
+  const of = (r: { provider: string, hour: string }) => (r.hour.startsWith('2026-10') ? null : r.provider === 'codex' ? side : 'harl')
+  const tagged = <T extends { provider: string, hour: string }>(rows: T[]) => rows.flatMap(r => (of(r) ? [{ ...r, project: of(r)! }] : []))
+  const r = await svc.cli('POST', '/v1/ingest', { bearer: token, body: { ...body, schema: 2, project_usage: tagged(body.usage), project_activity: tagged(body.activity) } })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  return { svc, b }
+}
+
+test('按项目看：本人都看得到；别人看到什么由这个项目自己的级别定', async () => {
+  const { svc, b } = await withProjects()
+  const level = (projects: Record<string, string>) => b.call('PATCH', '/v1/me', { projects })
+
+  // 本人：四个面都有，只是这个项目的数；名字不分大小写，回来的是存着的写法
+  const own = (await summary(b, '?project=HARL')).body
+  assert.deepEqual([own.project, own.facets.length, own.totals.total_tokens, own.totals.sessions, own.models.length], ['harl', 4, 3_100_000, 2, 1])
+  assert.deepEqual([(await summary(b, '?project=side')).body.totals.total_tokens, (await summary(b)).body.totals.total_tokens], [500_000, 3_600_000])
+  assert.deepEqual((await summary(b)).body.projects, ['harl', 'side'])
+
+  // 别人：私有的项目和不存在的项目是同一个样子，一个面都没有，也不回项目名
+  const [hidden, missing] = [(await summary(svc, '?project=harl')).body, (await summary(svc, '?project=nope')).body]
+  assert.deepEqual([hidden.facets, hidden.project, hidden.projects], [[], null, []])
+  assert.deepEqual(hidden, missing)
+  assert.deepEqual((await summary(b, '?project=nope')).body.facets, [])
+
+  // 公开一个项目：账号的合计还是私有的，这个项目的合计单独看得到
+  assert.deepEqual((await level({ harl: 'public' })).body.projects, [{ name: 'harl', level: 'public' }, { name: 'side', level: 'private' }])
+  const open = (await summary(svc, '?project=harl')).body
+  assert.deepEqual([open.project, open.facets, open.totals.total_tokens, open.projects], ['harl', ['totals'], 3_100_000, ['harl']])
+  assert.deepEqual([(await summary(svc)).body.facets, (await summary(svc, '?project=side')).body.facets], [[], []])
+  // 看不到活动面，只能问粗的范围
+  assert.equal((await summary(svc, '?project=harl&range=14d')).body.error, 'bad_range')
+  // 本人以访客身份预览，看到的和别人一样
+  assert.deepEqual((await summary(b, '?project=harl&as=public')).body.facets, ['totals'])
+
+  // 其余的面：账号上公开了、项目也公开了才有。模型公开之后，公开的项目带上它的模型分布
+  await publish(b, { totals: 'public', models: 'public' })
+  assert.deepEqual((await summary(svc, '?project=harl')).body.facets, ['totals', 'models'])
+  // 凭链接的项目要 key；账号上再开放也不会超过项目自己的级别
+  await level({ harl: 'link' })
+  const key = (await b.post('/v1/me/read-key')).body.read_key
+  assert.deepEqual([(await summary(svc, '?project=harl')).body.facets, (await summary(svc, `?project=harl&key=${key}`)).body.facets], [[], ['totals', 'models']])
+  assert.deepEqual([(await summary(svc)).body.projects, (await summary(svc, `?key=${key}`)).body.projects], [[], ['harl']])
+
+  // 设置：不认识的级别、不存在的项目、同一个项目用不同的大小写写了两遍
+  assert.deepEqual([(await level({ harl: 'everyone' })).body.error, (await level({ nope: 'public' })).status, (await level({ harl: 'public', HARL: 'private' })).body.error], ['bad_visibility', 404, 'bad_visibility'])
+  // 两样一起改，有一样不合格就都不动
+  const before = (await b.get('/v1/me')).body
+  assert.equal((await b.call('PATCH', '/v1/me', { visibility: { totals: 'private' }, projects: { nope: 'public' } })).status, 404)
+  assert.equal((await b.call('PATCH', '/v1/me', { visibility: { models: 'public' }, projects: { harl: 'public' } })).body.error, 'bad_visibility')
+  const after = (await b.get('/v1/me')).body
+  assert.deepEqual([after.visibility, after.projects], [before.visibility, before.projects])
+})
+
+test('project 参数只有一种读法：缓存键和取数对得上，不能拿它把别人公开的内容刷成 private', async () => {
+  const { svc, b } = await withProjects('sidekick')
+  await publish(b, { totals: 'public' })
+  await b.call('PATCH', '/v1/me', { projects: { sidekick: 'public' } })
+  // 单元测试里平时没有边缘缓存；这里放一个最简单的，键是地址
+  const store = new Map<string, Response>()
+  const holder = globalThis as { caches?: unknown }
+  holder.caches = { default: { match: async (r: Request) => store.get(r.url)?.clone(), put: async (r: Request, res: Response) => void store.set(r.url, res) } }
+  try {
+    const tokens = async (q: string) => (await summary(svc, q)).body.totals?.total_tokens
+    // 带一个空的 project 就是没带：先问它，再问不带的，两次都是整个账号的数
+    assert.deepEqual([await tokens('?project='), await tokens('')], [3_600_000, 3_600_000])
+    // 转成小写才变成字母的字符（开尔文符号 → k）不是合规的名字：它和 sidekick 不是同一个缓存键
+    assert.deepEqual([await tokens('?project=side%E2%84%AAick'), await tokens('?project=sidekick'), await tokens('?project=SideKick')], [undefined, 500_000, 500_000])
+    const badge = async (q: string) => JSON.parse((await svc.raw(`/badge/alice/tokens.json${q}`)).text).message
+    assert.deepEqual([await badge('?project='), await badge(''), await badge('?project=a%20b'), await badge('?project=sidekick')], ['3.6M', '3.6M', 'private', '500K'])
+    // 确实走了缓存：同一个项目大小写不同是同一份
+    assert.equal([...store.keys()].filter(k => k.includes('/badge/')).length, 3)
+  }
+  finally {
+    delete holder.caches
+  }
+})
+
+test('按项目的徽章和卡片', async () => {
+  const { svc, b } = await withProjects()
+  await b.call('PATCH', '/v1/me', { projects: { harl: 'public' } })
+  const badge = async (q: string) => JSON.parse((await svc.raw(`/badge/alice/${q}`)).text).message
+  // 公开的项目有数；私有的、不存在的、整个账号的都是 private
+  assert.deepEqual([await badge('tokens.json?project=harl'), await badge('hours.json?project=Harl'), await badge('sessions.json?project=harl')], ['3.1M', '2.0h', '2'])
+  assert.deepEqual([await badge('tokens.json?project=side'), await badge('tokens.json?project=nope'), await badge('tokens.json'), await badge('model.json?project=harl')], ['private', 'private', 'private', 'private'])
+  // 私有的项目和不存在的项目，徽章和卡片逐字节一样，响应头也一样
+  const whole = async (path: string) => {
+    const r = await svc.raw(path)
+    return [r.status, r.text, r.headers.get('cache-control'), r.headers.get('content-type')]
+  }
+  for (const path of ['/badge/alice/tokens.json', '/card/alice/summary.svg', '/card/alice/trend.svg']) {
+    assert.deepEqual(await whole(`${path}?project=side`), await whole(`${path}?project=nope`), path)
+    assert.deepEqual(await whole(`${path}?project=side&range=14d&tz=540&key=wrong`), await whole(`${path}?project=nope&range=14d&tz=540&key=wrong`), path)
+  }
+
+  // .svg 把项目带进里层的地址
+  const to = new URL((await svc.raw('/badge/alice/tokens.svg?project=harl&style=flat')).headers.get('location')!)
+  assert.equal(to.searchParams.get('url'), 'https://harl.test/badge/alice/tokens.json?project=harl')
+
+  // 卡片的页脚写着是哪个项目；看不到的项目不写名字
+  const shown = (await svc.raw('/card/alice/summary.svg?project=HARL')).text
+  for (const piece of ['>3.1M<', 'harl · @alice · harl · last 30 days']) assert.ok(shown.includes(piece), piece)
+  const hidden = (await svc.raw('/card/alice/summary.svg?project=side')).text
+  assert.ok(hidden.includes('>private<') && !hidden.includes('side'))
+})

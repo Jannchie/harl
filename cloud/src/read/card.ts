@@ -69,6 +69,8 @@ const WORDS: Record<Lang, Record<string, string>> = {
 
 export interface CardOptions {
   username: string
+  /** 只算了一个项目时它的名字，写在页脚里 */
+  project?: string | null
   theme: Theme
   lang: Lang
 }
@@ -85,7 +87,7 @@ function rangeText(key: string, w: Record<string, string>): string {
 
 /** 卡片的外框和页脚（谁的、什么范围）。body 画在 (PAD, PAD) 到 (width - PAD, height - 34) 之间 */
 function frame(width: number, height: number, p: Palette, o: CardOptions, range: string, body: string): string {
-  const caption = `harl · @${o.username} · ${range}`
+  const caption = ['harl', `@${o.username}`, ...(o.project ? [o.project] : []), range].join(' · ')
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(caption)}" font-family="${FONT}">`
     + `<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="12" fill="${p.bg}" stroke="${p.line}"/>`
     + body

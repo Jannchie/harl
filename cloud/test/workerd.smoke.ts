@@ -116,13 +116,25 @@ test('workerd：公开一个面之后，汇总、徽章、卡片都读得到', a
   const token = await svc.machineToken(b, 'aaaa1111bbbb2222')
   const sample = JSON.parse(readFileSync(here('../contract/upload.sample.json'), 'utf8').replaceAll('sample-machine', 'aaaa1111bbbb2222'))
   // 样例里的模型叫 m，价格目录里没有；换成快照认得的，费用才不是 0
-  for (const u of sample.usage) u.model = 'claude-opus-5'
+  for (const u of [...sample.usage, ...sample.project_usage]) u.model = 'claude-opus-5'
   assert.equal((await svc.cli('POST', '/v1/ingest', { bearer: token, body: sample })).status, 200)
 
   const own = (await b.get('/v1/users/erin/summary?range=all')).body
   assert.deepEqual([own.own, own.facets.length, own.totals.total_tokens, own.models[0].label], [true, 4, 403, 'Claude Opus 5'], JSON.stringify(own))
   assert.ok(own.totals.cost_usd > 0)
   assert.deepEqual(own.activity.daily.map((d: { date: string }) => d.date), ['2026-09-19', '2026-09-20'])
+
+  // 样例里 9 月 19 日那个小时算在项目 harl 名下：按项目的两张表在真的 D1 里也写得进、读得出，名字不分大小写
+  const mine = (await b.get('/v1/users/erin/summary?range=all&project=HARL')).body
+  assert.deepEqual([mine.project, mine.totals.total_tokens, mine.totals.sessions, own.projects], ['harl', 302, 1, ['harl']], JSON.stringify(mine))
+  assert.deepEqual((await b.get('/v1/me')).body.projects, [{ name: 'harl', level: 'private' }])
+  const said = async (q: string) => JSON.parse((await svc.raw(`/badge/erin/tokens.json${q}`)).text).message
+  assert.equal(await said('?range=7d&project=harl'), 'private')
+  assert.equal((await b.call('PATCH', '/v1/me', { projects: { Harl: 'public' } })).status, 200)
+  // 账号的合计还是私有的，公开的项目单独看得到；看不到活动面，月份这种细的范围不给
+  assert.deepEqual([await said('?range=all&project=harl'), await said('?range=all&project=HARL'), await said('?range=2026-09&project=harl')], ['302', '302', 'private'])
+  // 空的 project 就是没带，和不带是同一份缓存、同一个答案；写得不合规的名字是另一份，毒不到前面那两个
+  assert.deepEqual([await said('?range=90d&project='), await said('?range=90d'), await said('?range=all&project=a%20b'), await said('?range=all&project=harl')], ['private', 'private', 'private', '302'])
 
   const badge = async () => JSON.parse((await svc.raw('/badge/erin/tokens.json?range=all')).text)
   assert.equal((await badge()).message, 'private')

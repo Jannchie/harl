@@ -50,6 +50,43 @@ en = "reading %{path}"
 zh-CN = "读 %{path}"
 ja = "%{path} の読み込み"
 
+["main.config_write"]
+en = "writing %{path}"
+zh-CN = "写 %{path}"
+ja = "%{path} の書き込み"
+
+# config.toml 的 [[cloud.projects]]：手写的配置和 harl cloud project add / remove 报的是同一批
+
+["main.project_name_invalid"]
+en = "invalid project name %{name}: use 1-64 letters, digits, '.', '_' or '-', starting with a letter or digit"
+zh-CN = "项目名 %{name} 不能用：要 1–64 个字母、数字、. _ -，以字母或数字开头"
+ja = "プロジェクト名 %{name} は使えません：英数字と . _ - の 1〜64 文字で、先頭は英数字にしてください"
+
+["main.project_duplicate"]
+en = "project %{name} is listed twice (names are compared ignoring case)"
+zh-CN = "项目 %{name} 写了两次（名字不分大小写）"
+ja = "プロジェクト %{name} が重複しています（名前は大文字小文字を区別しません）"
+
+["main.project_no_paths"]
+en = "project %{name} needs at least one path, and none of them empty"
+zh-CN = "项目 %{name} 至少要有一个目录，而且不能是空的"
+ja = "プロジェクト %{name} には空でないパスが 1 つ以上必要です"
+
+["main.project_path_shared"]
+en = "%{path} is listed under both %{a} and %{b}; a directory belongs to one project only"
+zh-CN = "%{path} 同时写在 %{a} 和 %{b} 下；一个目录只能属于一个项目"
+ja = "%{path} が %{a} と %{b} の両方にあります。1 つのディレクトリが属せるプロジェクトは 1 つだけです"
+
+["main.project_unknown"]
+en = "no project named %{name}"
+zh-CN = "没有叫 %{name} 的项目"
+ja = "%{name} という名前のプロジェクトはありません"
+
+["main.project_path_unknown"]
+en = "%{path} is not one of the paths of %{name}"
+zh-CN = "%{path} 不在 %{name} 的目录里"
+ja = "%{path} は %{name} のパスに含まれていません"
+
 ["main.gc_done"]
 en = "derived cache: removed %{removed} stale rows, kept %{kept}; %{free} of index.db is now free pages"
 zh-CN = "派生缓存：清掉 %{removed} 行过期的，留下 %{kept} 行；index.db 里现有 %{free} 空闲页"
@@ -71,9 +108,9 @@ zh-CN = "没有可上传的内容：还没有哪个会话有带时间的 turn"
 ja = "アップロードする内容はありません：時刻のある turn を持つセッションがまだありません"
 
 ["main.cloud_scope"]
-en = "Only numbers leave this machine, keyed by machine id, UTC hour, provider and model. No project names, paths, session ids, prompts, tool names or arguments, or skill names. harl cloud preview --json prints the exact request body."
-zh-CN = "离开这台机器的只有数字，按机器 id、UTC 小时、provider 和模型分行。没有项目名、路径、会话 id、提示词、工具名与参数、skill 名。harl cloud preview --json 打印原样的请求体。"
-ja = "このマシンから出ていくのは数値だけで、マシン id・UTC の時間・provider・モデルごとの行になります。プロジェクト名、パス、セッション id、プロンプト、ツール名と引数、skill 名は含まれません。harl cloud preview --json でリクエストボディをそのまま出力できます。"
+en = "Only numbers leave this machine, keyed by machine id, UTC hour, provider and model. A project name leaves only for projects listed under [[cloud.projects]] in config.toml (harl cloud project), and it is the name you chose; paths never leave. No session ids, prompts, tool names or arguments, or skill names. harl cloud preview --json prints the exact request body."
+zh-CN = "离开这台机器的只有数字，按机器 id、UTC 小时、provider 和模型分行。项目名只有 config.toml 的 [[cloud.projects]] 里列出的项目才会上传（harl cloud project），传的是你起的名字；路径从不上传。没有会话 id、提示词、工具名与参数、skill 名。harl cloud preview --json 打印原样的请求体。"
+ja = "このマシンから出ていくのは数値だけで、マシン id・UTC の時間・provider・モデルごとの行になります。プロジェクト名が送信されるのは config.toml の [[cloud.projects]] に列挙したプロジェクト（harl cloud project）だけで、送信されるのは自分で付けた名前です。パスは決して送信されません。セッション id、プロンプト、ツール名と引数、skill 名は含まれません。harl cloud preview --json でリクエストボディをそのまま出力できます。"
 
 ["main.cloud_not_sent"]
 en = "This command sent nothing."

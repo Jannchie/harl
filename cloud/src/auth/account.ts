@@ -5,7 +5,7 @@
 // 只拿到 Cookie 的人给自己加不了通行密钥，也就变不成长期的接管。
 
 import { body, fail, json, randomFrom, randomHex, randomToken, sha256 } from '../http.ts'
-import { parseVisibility, validVisibility } from '../read/visibility.ts'
+import { LEVELS, parseLevel, parseVisibility, validVisibility } from '../read/visibility.ts'
 import { loginOptions, registrationOptions, verifyLogin, verifyRegistration } from './passkey.ts'
 import type { Ctx } from './session.ts'
 import { at, endSession, limited, session, startSession, tokenIdentity } from './session.ts'
@@ -47,11 +47,12 @@ async function signedIn(c: Ctx, userId: number, extra: Record<string, unknown>) 
 
 /** 登录后页面要的全部：资料、通行密钥、机器 */
 async function me(c: Ctx, userId: number) {
-  const [user, passkeys, machines, uploaded] = await Promise.all([
+  const [user, passkeys, machines, uploaded, projects] = await Promise.all([
     c.db.userById(userId),
     c.db.passkeysOf(userId),
     c.db.machinesOf(userId),
     c.db.uploaded(userId),
+    c.db.projectsOf(userId),
   ])
   if (!user) return null
   return {
@@ -59,6 +60,8 @@ async function me(c: Ctx, userId: number) {
     // 每个面给谁看，和"凭链接"用的只读 key（没生成过是 null）
     visibility: parseVisibility(user.visibility),
     read_key: user.read_key,
+    // 上传过的项目，每个一个级别
+    projects: projects.map(p => ({ name: p.name, level: parseLevel(p.level) })),
     passkeys: passkeys.map(p => ({ id: p.id, label: p.label, created_at: p.created_at, last_used: p.last_used })),
     machines: machines.map(m => ({ ...m, connected: !!m.connected, self_reported: !!m.self_reported })),
     uploaded,
@@ -150,10 +153,27 @@ export async function accountRoutes(c: Ctx): Promise<Response | null> {
 
   if (at(c, 'GET', '/v1/me')) return json(await me(c, uid))
   // ---------- 可见性 ----------
+  // 请求体里可以带账号各个面的 `visibility`，也可以带 `projects`（项目名 → 级别），两样都带也行
   if (at(c, 'PATCH', '/v1/me')) {
-    const visibility = validVisibility((await body(c.req)).visibility)
-    if (!visibility) return fail('bad_visibility')
-    await c.db.setVisibility(uid, JSON.stringify(visibility))
+    const b = await body(c.req)
+    const levels = b.projects
+    if (b.visibility === undefined && levels === undefined) return fail('bad_visibility')
+    if (levels !== undefined) {
+      if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return fail('bad_visibility')
+      if (Object.values(levels).some(l => !(LEVELS as readonly unknown[]).includes(l))) return fail('bad_visibility')
+      // 先确认提到的项目都在，再动手改：不留下改了一半的设置
+      const known = new Set((await c.db.projectsOf(uid)).map(p => p.name.toLowerCase()))
+      const names = Object.keys(levels).map(name => name.toLowerCase())
+      // 同一个项目用不同的大小写写了两遍：哪个算数说不清，不收
+      if (new Set(names).size !== names.length) return fail('bad_visibility')
+      if (names.some(name => !known.has(name))) return fail('not_found', 404)
+    }
+    if (b.visibility !== undefined) {
+      const visibility = validVisibility(b.visibility)
+      if (!visibility) return fail('bad_visibility')
+      await c.db.setVisibility(uid, JSON.stringify(visibility))
+    }
+    for (const [name, level] of Object.entries((levels ?? {}) as Record<string, string>)) await c.db.setProjectLevel(uid, name, level)
     return json(await me(c, uid))
   }
   // 生成或重置只读 key：旧的链接全部失效
