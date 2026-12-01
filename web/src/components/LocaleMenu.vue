@@ -77,7 +77,7 @@ function onMenuKey(e: KeyboardEvent) {
       :id="menuId"
       role="menu"
       :aria-label="t('common.language')"
-      class="popover absolute bottom-full right-0 mb-1 min-w-36"
+      class="popover absolute z-50 p-1 bottom-full right-0 mb-1 min-w-36"
       @keydown="onMenuKey"
     >
       <button
@@ -89,11 +89,11 @@ function onMenuKey(e: KeyboardEvent) {
         :aria-checked="l.id === locale"
         :lang="l.id"
         tabindex="-1"
-        class="menu-item"
+        class="menu__item"
         @click="pick(l.id)"
       >
         <span class="min-w-0 flex-1">{{ l.label }}</span>
-        <i v-if="l.id === locale" class="i-jannchie-check h-3.5 w-3.5 ink-accent" aria-hidden="true" />
+        <i v-if="l.id === locale" class="i-jannchie-check menu__check" aria-hidden="true" />
       </button>
     </div>
   </div>

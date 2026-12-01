@@ -31,7 +31,7 @@ import CompositionCard from '../components/dash/CompositionCard.vue'
 import SkillLoads from '../components/dash/SkillLoads.vue'
 import ProgramRank from '../components/dash/ProgramRank.vue'
 import { PICK_QUERY, type PickKind, type Picks } from '../lib/picks'
-import Segmented from '../components/Segmented.vue'
+import Segmented from 'harl-ui/Segmented.vue'
 import DashCard from '../components/dash/DashCard.vue'
 import AtomSpinner from '../components/AtomSpinner.vue'
 
@@ -347,7 +347,7 @@ const tzLabel = computed(() => {
         <template #serve><code>harl serve</code></template>
         <template #api><code>/api/summary</code></template>
       </i18n-t>
-      <button type="button" class="button-secondary bg-transparent" @click="load()">{{ t('common.retry') }}</button>
+      <button type="button" class="btn" @click="load()">{{ t('common.retry') }}</button>
     </div>
     <!-- 刷新失败但手里还有上一次的数据：留着，只在上面提示 -->
     <div v-else-if="error" role="alert" class="mb-3 flex items-center gap-2 rounded-xl danger-soft px-3 py-2 text-sm ink-danger">
@@ -378,7 +378,7 @@ const tzLabel = computed(() => {
     <div v-else-if="rangeEmpty" class="flex flex-col items-center gap-2 py-24 text-sm ink-soft transition-opacity" :class="{ 'opacity-55': loading }">
       <template v-if="filtered">
         <span>{{ isAll ? t('dash.dashboard.noTurnsFilter') : t('dash.dashboard.noTurnsFilterRange') }}</span>
-        <button type="button" class="button-secondary mt-2 bg-transparent" @click="clearFilter">{{ t('dash.dashboard.clearFilter') }}</button>
+        <button type="button" class="btn mt-2" @click="clearFilter">{{ t('dash.dashboard.clearFilter') }}</button>
       </template>
       <template v-else>
         <i18n-t keypath="dash.dashboard.noTurnsRange" tag="span" scope="global">
@@ -387,7 +387,7 @@ const tzLabel = computed(() => {
         <i18n-t keypath="dash.dashboard.dataSpan" tag="span" class="text-xs" scope="global">
           <template #span><span class="num">{{ bounds.min }} → {{ bounds.max }}</span></template>
         </i18n-t>
-        <button type="button" class="button-secondary mt-2 bg-transparent" @click="setRange(presetRange('all'))">
+        <button type="button" class="btn mt-2" @click="setRange(presetRange('all'))">
           {{ t('dash.dashboard.viewAll') }}
         </button>
       </template>
@@ -431,7 +431,7 @@ const tzLabel = computed(() => {
         "
       >
         <template #controls>
-          <Segmented v-model="toolView" :label="t('dash.dashboard.toolView')" :options="TOOL_VIEWS" />
+          <Segmented small v-model="toolView" :label="t('dash.dashboard.toolView')" :options="TOOL_VIEWS" />
         </template>
         <CategoryBars v-if="toolView === 'category'" :by-category="summary.by_category" />
         <ToolRank v-else :by-tool="summary.by_tool" :selected="picks.tool" @pick="(n) => togglePick('tool', n)" />

@@ -55,7 +55,7 @@ const recent = computed(() => forest(sessions.value ?? [], bySession.value).top.
     <!-- 窄屏侧栏收着，这里就是整页：加载中、失败都得有交代，不能留白 -->
     <div v-if="error && !sessions && !status" role="alert" class="flex flex-col items-center gap-3 py-20 text-center text-sm">
       <span class="ink-danger">{{ t('common.loadFailed', { error }) }}</span>
-      <button type="button" class="button-secondary bg-transparent" @click="retry">{{ t('common.retry') }}</button>
+      <button type="button" class="btn" @click="retry">{{ t('common.retry') }}</button>
     </div>
     <p v-else-if="!sessions && !status" class="flex items-center justify-center gap-2 py-20 text-sm ink-soft">
       <AtomSpinner class="h-4 w-4" /> {{ t('session.sessionHome.loading') }}

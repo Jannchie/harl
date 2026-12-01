@@ -39,7 +39,8 @@ function onKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="h-dvh flex overflow-hidden page-ground text-ink" @keydown="onKey">
+  <!-- 底色是侧栏的；页面是嵌在里面浅一档的面板（窄屏没有侧栏，面板铺满） -->
+  <div class="h-dvh flex overflow-hidden bg-rail text-ink" @keydown="onKey">
     <a
       href="#main"
       class="fixed left-2 top-2 z-60 rounded-lg px-3 py-1.5 text-sm page-ground shadow-lg kbd-ring -translate-y-20 focus:translate-y-0"
@@ -48,7 +49,7 @@ function onKey(e: KeyboardEvent) {
     </a>
 
     <Transition name="fade">
-      <div v-if="asideOpen" class="fixed inset-0 z-40 bg-black/40 md:hidden" aria-hidden="true" @click="asideOpen = false" />
+      <div v-if="asideOpen" class="fixed inset-0 z-40 bg-[var(--scrim)] md:hidden" aria-hidden="true" @click="asideOpen = false" />
     </Transition>
 
     <!-- 宽屏是一列，窄屏是盖在上面的抽屉：同一个实例，滚动位置和展开状态不丢 -->
@@ -65,7 +66,12 @@ function onKey(e: KeyboardEvent) {
       <AppSidebar />
     </div>
 
-    <main id="main" tabindex="-1" class="relative min-w-0 flex-1 overflow-y-auto outline-none" data-scroll-root :inert="(narrow && asideOpen) || undefined">
+    <main
+      id="main"
+      tabindex="-1"
+      class="relative min-w-0 flex-1 overflow-y-auto outline-none page-ground md:my-2 md:mr-2 md:border md:border-line md:rounded-xl md:border-solid"
+      data-scroll-root
+      :inert="(narrow && asideOpen) || undefined">
       <button
         ref="menuButton"
         type="button"

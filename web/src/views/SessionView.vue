@@ -18,7 +18,7 @@ import ProviderTag from '../components/ProviderTag.vue'
 import TimeStamp from '../components/TimeStamp.vue'
 import TurnBlock from '../components/TurnBlock.vue'
 import AtomSpinner from '../components/AtomSpinner.vue'
-import Segmented from '../components/Segmented.vue'
+import Segmented from 'harl-ui/Segmented.vue'
 
 // 上下文视图带 ECharts，单独切 chunk：只看对话不用下它
 const ContextView = defineAsyncComponent(() => import('../components/ctx/ContextView.vue'))

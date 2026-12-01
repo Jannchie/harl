@@ -10,7 +10,7 @@ import { fmtBig, fmtInt, fmtMoney, fmtMoneyExact, fmtMs, monthNames as monthName
 import { addDays, chartSummary, type DateRange, localDate, monthEnd, monthStart } from '../../lib/summaryModel'
 import { totalTokens } from '../../lib/tokens'
 import DashCard from './DashCard.vue'
-import Segmented from '../Segmented.vue'
+import Segmented from 'harl-ui/Segmented.vue'
 
 const props = defineProps<{
   daily: DailyAgg[]
@@ -208,7 +208,7 @@ const option = computed<EChartsOption>(() => {
     :title-hint="metric === 'sessions' ? t('dashMore.calendar.sessionsHint') : undefined"
   >
     <template #controls>
-      <Segmented v-model="metric" :label="t('dash.calendarHeat.metric')" :options="METRIC_OPTIONS" />
+      <Segmented small v-model="metric" :label="t('dash.calendarHeat.metric')" :options="METRIC_OPTIONS" />
     </template>
     <div ref="wrap"><EChart :option="option" :height="CAL_TOP + CAL_BOTTOM + cell * 7" :label="ariaLabel" @click="onClick" /></div>
   </DashCard>

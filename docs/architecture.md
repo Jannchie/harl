@@ -23,8 +23,9 @@ machines/<机器>.json
 ```
 crates/harl-core   库：hash / pack / store（raw 层）、event / normalize（canonical 层）、stats / composition / programs / resume（派生统计）
 crates/harl        CLI 二进制，含 serve（axum；web 的构建产物用 rust-embed 嵌进去）
-web                Vue 3 + Vite + TS + UnoCSS 的 UI（设计语言同 pfh）：按项目分组的会话侧栏、对话 / 事件两种视图、用量仪表盘
-cloud              harl cloud 的服务端（Cloudflare Worker + D1）和它的 web app（设计语言同 audoria），见 cloud.md
+web                Vue 3 + Vite + TS + UnoCSS 的 UI：按项目分组的会话侧栏、对话 / 事件两种视图、用量仪表盘
+cloud              harl cloud 的服务端（Cloudflare Worker + D1）和它的 web app，见 cloud.md
+ui                 两套界面（web、cloud/web）共用的设计 token、组件类和组件，见下面
 docs/backlog.md    任务池：判断"到时候再改"的项（附触发时机）和等确认的事项
 docs/adr/          架构决策记录
 ```
@@ -51,6 +52,14 @@ web/src     locales ← i18n、api ← lib ← components ← views ← 入口�
             lib/      数据推导都在这里，components/ 下只有 .vue
             worker    fleet.worker → fleetJob → context / ctxSummary / fleetScan / pricing / tokens / text / group / api：
                       这条链是纯计算，不带 vue、vue-i18n 和文案；界面那一半在 ctxView.ts、fleet.ts、format.ts
+
+ui/src      tokens.css      设计 token（表面、控件的填充、文字、状态、图表色）和元素默认样式；默认深色，
+                            <html data-scheme="light"> 换浅色（本地两种都有，云端只有深色）
+            components.css  共用的组件类：.btn、.input、.segmented、.panel、.popover、.menu、.select-trigger……
+            *.vue           带行为的组件：SelectMenu（下拉）、Segmented（分段选择）
+            uno.ts          UnoCSS 的图标集
+            两套界面长得一样靠的是这一个包：token 和组件只在这里改。它不认识用它的页面，不带文案和路由。
+            web 的模板大多还是工具类的 shortcut（web/uno.config.ts），颜色全部读这里的 token
 ```
 
 ```

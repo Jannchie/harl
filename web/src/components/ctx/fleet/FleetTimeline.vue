@@ -139,7 +139,7 @@ function markTip(m: TaskMark): string {
       <button type="button" class="segment border-0 surface ink-muted" :disabled="!shown.length" @click="emit('pick', shown.at(-1)?.key ?? null)">
         {{ t('ctxFleet.timeline.latest') }}<i class="i-jannchie-arrow-up h-3 w-3 rotate-90" aria-hidden="true" />
       </button>
-      <input v-model="query" type="search" class="field max-w-52 py-1 text-xs" :placeholder="t('ctxFleet.timeline.search')" :aria-label="t('ctxFleet.timeline.search')" />
+      <input v-model="query" type="search" class="input input--sm max-w-52 py-1 text-xs" :placeholder="t('ctxFleet.timeline.search')" :aria-label="t('ctxFleet.timeline.search')" />
     </header>
 
     <p v-if="!model.records.length && !model.marks.length" class="m-0 py-4 text-center text-xs ink-soft">
@@ -208,7 +208,7 @@ function markTip(m: TaskMark): string {
               type="button"
               class="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 border-0 p-0 kbd-ring"
               :class="[SHAPE[r.kind], picked === r.key ? 'ring-2 ring-[var(--fg)] z-2' : '']"
-              :style="{ left: `${xOf(r.ts)}%`, top: `${laneY.get(r.lane)}px`, background: r.kind === 'report' ? 'var(--bg)' : colorOf(r.lane), boxShadow: r.kind === 'report' ? `inset 0 0 0 2px ${colorOf(r.lane)}` : undefined }"
+              :style="{ left: `${xOf(r.ts)}%`, top: `${laneY.get(r.lane)}px`, background: r.kind === 'report' ? 'var(--surface)' : colorOf(r.lane), boxShadow: r.kind === 'report' ? `inset 0 0 0 2px ${colorOf(r.lane)}` : undefined }"
               :title="label(r)"
               :aria-label="label(r)"
               @mouseenter="hoverKey = r.key"

@@ -21,7 +21,7 @@ const ICON: Record<CtxEventKind, string> = {
   inject: 'i-jannchie-plus-circle',
   compaction: 'i-jannchie-scissors',
   prune: 'i-jannchie-minus-circle',
-  model: 'i-jannchie-arrows-horizontal',
+  model: 'i-jannchie-arrows-left-right',
   mode: 'i-jannchie-flag',
 }
 

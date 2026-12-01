@@ -7,7 +7,7 @@ import { useChartTheme } from '../../../lib/chartTheme'
 import { lineageColor, taskTouches, type FleetModel, type FleetTask } from '../../../lib/fleet'
 import { fmtInt, tn } from '../../../lib/format'
 import { truncate } from '../../../lib/text'
-import Segmented from '../../Segmented.vue'
+import Segmented from 'harl-ui/Segmented.vue'
 import TimeStamp from '../../TimeStamp.vue'
 
 const props = defineProps<{ model: FleetModel; selected: string | null; task: string | null }>()
@@ -82,8 +82,8 @@ watch(
       </h3>
       <span class="text-xs ink-soft num">{{ t('ctxFleet.tasks.sub', { shown: fmtInt(list.length), total: fmtInt(total) }) }}</span>
       <span class="flex-1" />
-      <Segmented v-model="bucket" :options="OPTIONS" :label="t('ctxFleet.tasks.filterLabel')" />
-      <input v-model="query" type="search" class="field max-w-52 py-1 text-xs" :placeholder="t('ctxFleet.tasks.search')" :aria-label="t('ctxFleet.tasks.search')" />
+      <Segmented small v-model="bucket" :options="OPTIONS" :label="t('ctxFleet.tasks.filterLabel')" />
+      <input v-model="query" type="search" class="input input--sm max-w-52 py-1 text-xs" :placeholder="t('ctxFleet.tasks.search')" :aria-label="t('ctxFleet.tasks.search')" />
     </header>
     <p v-if="!total" class="m-0 py-4 text-center text-xs ink-soft">{{ t('ctxFleet.tasks.none') }}</p>
     <p v-else-if="!list.length" class="m-0 py-4 text-center text-xs ink-soft">{{ t('ctxFleet.tasks.noMatch') }}</p>
@@ -95,7 +95,7 @@ watch(
           :key="x.key"
           :data-task="x.key"
           class="list-none rounded-lg text-xs"
-          :class="task === x.key ? 'surface-strong ring-1 ring-[var(--accent)]' : 'surface'"
+          :class="task === x.key ? 'surface-strong ring-1 ring-[var(--focus)]' : 'surface'"
           :style="{ boxShadow: `inset 3px 0 0 ${colorOf(x.ownerId)}` }"
         >
           <div class="flex min-w-0 items-center gap-2 px-2.5 py-1.5">

@@ -20,7 +20,7 @@ import {
 import { usePref } from '../../lib/prefs'
 import { fmtInt, fmtMs, shortenPath } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
-import Segmented from '../Segmented.vue'
+import Segmented from 'harl-ui/Segmented.vue'
 import TimeStamp from '../TimeStamp.vue'
 
 const props = defineProps<{
@@ -170,7 +170,7 @@ function toggleProgram(name: string) {
 const STATUS_ICON: Record<CmdStatus, string> = {
   running: 'i-jannchie-loader',
   completed: 'i-jannchie-check-circle',
-  failed: 'i-jannchie-x-circle',
+  failed: 'i-jannchie-x-square',
   killed: 'i-jannchie-ban',
   stopped: 'i-jannchie-stop',
 }
@@ -235,7 +235,7 @@ function toggle(r: CmdRow) {
 <template>
   <DashCard icon="i-jannchie-terminal" :title="t('ctxCmds.title')" :caption="t('ctxCmds.caption')" :title-hint="t('ctxCmds.titleHint')">
     <template v-if="log.rows.length" #controls>
-      <Segmented v-model="sort" :label="t('ctxCmds.sortLabel')" :options="SORTS" />
+      <Segmented small v-model="sort" :label="t('ctxCmds.sortLabel')" :options="SORTS" />
     </template>
 
     <p v-if="!log.rows.length" class="m-0 py-6 text-center text-xs ink-soft">{{ t('ctxCmds.empty') }}</p>
@@ -304,7 +304,7 @@ function toggle(r: CmdRow) {
             v-if="log.programs.length > 6 || programQuery"
             v-model="programQuery"
             type="search"
-            class="field py-1 text-xs"
+            class="input input--sm py-1 text-xs"
             :placeholder="t('ctxCmds.programs.search')"
             :aria-label="t('ctxCmds.programs.search')"
           />
@@ -353,7 +353,7 @@ function toggle(r: CmdRow) {
             <span class="font-mono">{{ program }}</span> <i class="i-jannchie-x h-3 w-3" aria-hidden="true" />
           </button>
           <span class="flex-1" />
-          <input v-model="query" type="search" class="field max-w-56 py-1 text-xs" :placeholder="t('ctxCmds.search')" :aria-label="t('ctxCmds.search')" />
+          <input v-model="query" type="search" class="input input--sm max-w-56 py-1 text-xs" :placeholder="t('ctxCmds.search')" :aria-label="t('ctxCmds.search')" />
         </div>
 
         <p v-if="!shown.length" class="m-0 py-6 text-center text-xs ink-soft">{{ t('ctxCmds.noMatch') }}</p>

@@ -74,6 +74,9 @@ importers:
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
+      harl-ui:
+        specifier: workspace:*
+        version: link:../ui
       llm-pricing:
         specifier: ^0.18.0
         version: 0.18.0
@@ -90,9 +93,6 @@ importers:
         specifier: ^4.6.4
         version: 4.6.4(vue@3.5.43(typescript@5.9.3))
     devDependencies:
-      '@jannchie/iconify-json':
-        specifier: ^0.4.0
-        version: 0.4.0
       '@types/markdown-it':
         specifier: ^14.2.0
         version: 14.2.0
@@ -522,9 +522,6 @@ packages:
   '@jannchie/iconify-json@0.20.0':
     resolution: {integrity: sha512-Oq2oeIkc94kiNjgl3p/vXGlcW41Bq1fMLCziJRldL4rAQSdfOoH4SlgQKJ8yHUkgQvA1RN2TRcteSuFwrveQdg==}
     engines: {node: '>=18.20'}
-
-  '@jannchie/iconify-json@0.4.0':
-    resolution: {integrity: sha512-9GQibzZOeL22zQZn2UYfLZqDnvMOTAXI9kLDAwQdZ0nxnk3Tn6MF2WbAJL84Sk27w1wyPIeftIoAvkZhar5XSA==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1933,8 +1930,6 @@ snapshots:
   '@intlify/shared@11.4.14': {}
 
   '@jannchie/iconify-json@0.20.0': {}
-
-  '@jannchie/iconify-json@0.4.0': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

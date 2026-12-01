@@ -38,7 +38,7 @@ import { catColor, catLabel } from '../../lib/ctxView'
 import { usePref } from '../../lib/prefs'
 import { fmtBig, fmtInt, fmtSigned } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
-import Segmented from '../Segmented.vue'
+import Segmented from 'harl-ui/Segmented.vue'
 import CtxBlockMap, { groupKey, groupSub, type MapBlock } from './CtxBlockMap.vue'
 import CtxItem from './CtxItem.vue'
 
@@ -461,7 +461,7 @@ watch(
       >
         <i class="i-jannchie-chart-treemap h-4 w-4" />
       </button>
-      <Segmented v-model="shownLayout" :label="t('ctx.browser.title')" :options="LAYOUT_OPTIONS" />
+      <Segmented small v-model="shownLayout" :label="t('ctx.browser.title')" :options="LAYOUT_OPTIONS" />
     </template>
 
     <div class="flex flex-col gap-3">
@@ -471,7 +471,7 @@ watch(
           <i class="i-jannchie-chevron-left h-4 w-4" />
         </button>
         <select
-          class="field min-w-0 flex-1 py-1 text-xs"
+          class="input input--sm min-w-0 flex-1 py-1 text-xs"
           :value="selected"
           :aria-label="t('ctx.browser.title')"
           @change="emit('select', Number(($event.target as HTMLSelectElement).value))"
@@ -489,7 +489,7 @@ watch(
       </div>
       <!-- 增减徽标的基准 -->
       <div v-if="selected > 0" class="flex flex-wrap items-center gap-2 text-xs ink-soft" :title="t('ctxBrowser.base.tip')">
-        <Segmented v-model="diffBase" :label="t('ctxBrowser.base.label')" :options="BASE_OPTIONS" />
+        <Segmented small v-model="diffBase" :label="t('ctxBrowser.base.label')" :options="BASE_OPTIONS" />
         <span class="num">{{ prev ? t('ctxBrowser.base.vs', { n: prev.idx + 1 }) : t('ctxBrowser.base.none') }}</span>
       </div>
       <p v-if="asm.step?.approximate" class="m-0 rounded-lg px-3 py-2 text-xs ink-warning surface">{{ t('ctx.browser.approximate') }}</p>
@@ -526,8 +526,8 @@ watch(
 
           <div v-if="openCats.has(c)" class="ml-5 mt-1 mb-2 flex flex-col gap-1.5">
             <div v-if="byCat[c].length > 6 || c === 'assistant' || c === 'tools' || c === groupCat" class="flex flex-wrap items-center gap-2">
-              <input v-model="filters[c]" type="search" class="field max-w-64 py-1 text-xs" :placeholder="t('ctxBrowser.filter')" :aria-label="t('ctx.browser.filter')" />
-              <Segmented v-if="c === 'tools'" v-model="toolSort" :label="t('ctx.browser.sortSize')" :options="SORT_OPTIONS" />
+              <input v-model="filters[c]" type="search" class="input input--sm max-w-64 py-1 text-xs" :placeholder="t('ctxBrowser.filter')" :aria-label="t('ctx.browser.filter')" />
+              <Segmented small v-if="c === 'tools'" v-model="toolSort" :label="t('ctx.browser.sortSize')" :options="SORT_OPTIONS" />
               <template v-if="c === 'assistant'">
                 <button
                   v-for="k in (['thinking', 'tools', 'answer'] as const)"
