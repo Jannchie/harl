@@ -54,25 +54,28 @@ const hour = (h: number) => `${String(h).padStart(2, '0')}:00`
         {{ t('stats.more') }}
       </span>
     </div>
-    <table class="sr-only">
-      <caption>
-        {{ t('stats.rhythm') }}
-      </caption>
-      <thead>
-        <tr>
-          <th>{{ t('stats.weekday') }}</th>
-          <th>{{ t('stats.hour') }}</th>
-          <th>{{ t('stats.turns', { n: '' }) }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="c in cells" :key="`${c.weekday}-${c.hour}`">
-          <td>{{ weekdays[c.weekday] }}</td>
-          <td>{{ hour(c.hour) }}</td>
-          <td>{{ c.turns }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <!-- 表格不认 height 和 overflow：把 sr-only 直接加在 table 上，它还是占着整张表的高，页面底下会多出一截能滚的空白 -->
+    <div class="sr-only">
+      <table>
+        <caption>
+          {{ t('stats.rhythm') }}
+        </caption>
+        <thead>
+          <tr>
+            <th>{{ t('stats.weekday') }}</th>
+            <th>{{ t('stats.hour') }}</th>
+            <th>{{ t('stats.turns', { n: '' }) }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="c in cells" :key="`${c.weekday}-${c.hour}`">
+            <td>{{ weekdays[c.weekday] }}</td>
+            <td>{{ hour(c.hour) }}</td>
+            <td>{{ c.turns }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
 

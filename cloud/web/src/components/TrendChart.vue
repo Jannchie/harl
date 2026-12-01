@@ -42,23 +42,26 @@ const label = (p: Point) => (props.weekly ? t('stats.weekOf', { date: localDate(
       <span>{{ shortDate(points[0]!.date) }}</span>
       <span>{{ shortDate(points[points.length - 1]!.date) }}</span>
     </div>
-    <table class="sr-only">
-      <caption>
-        {{ weekly ? t('stats.weekly') : t('stats.daily') }}
-      </caption>
-      <thead>
-        <tr>
-          <th>{{ t('stats.date') }}</th>
-          <th>{{ metric === 'cost' ? t('stats.cost') : t('stats.tokens') }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="p in points" :key="p.date">
-          <td>{{ label(p) }}</td>
-          <td>{{ format(value(p)) }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <!-- 表格不认 height 和 overflow：把 sr-only 直接加在 table 上，它还是占着整张表的高，页面底下会多出一截能滚的空白 -->
+    <div class="sr-only">
+      <table>
+        <caption>
+          {{ weekly ? t('stats.weekly') : t('stats.daily') }}
+        </caption>
+        <thead>
+          <tr>
+            <th>{{ t('stats.date') }}</th>
+            <th>{{ metric === 'cost' ? t('stats.cost') : t('stats.tokens') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="p in points" :key="p.date">
+            <td>{{ label(p) }}</td>
+            <td>{{ format(value(p)) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
 
