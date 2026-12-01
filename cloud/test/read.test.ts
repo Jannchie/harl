@@ -191,6 +191,37 @@ test('限流按什么算：页面的接口按来源或账号，徽章和卡片�
   assert.deepEqual(['1.2.3.4', '::ffff:1.2.3.4', '2001:DB8::1', '2001:db8:0:0:1::', '::1', null].map(sourceOf), ['1.2.3.4', '::ffff:1.2.3.4', '2001:db8:0:0::/64', '2001:db8:0:0::/64', '0:0:0:0::/64', 'local'])
 })
 
+test('一个账号每分钟算多少次汇总是有数的：满了是 429，本人和别人各算各的', async () => {
+  const { svc, b } = await seeded()
+  await publish(b, { totals: 'public', activity: 'public' })
+  const counted = async () => (await svc.env.DB.prepare('SELECT key, n FROM attempts WHERE key LIKE ? OR key LIKE ? ORDER BY key').bind('read:%', 'own:%').all<{ key: string, n: number }>()).results.map(r => `${r.key.split(':')[0]}=${r.n}`)
+  const anon = (q: string) => svc.cli('GET', `/v1/users/alice/summary${q}`)
+
+  // 测试里没有边缘缓存，每一次都要扫表：60 次之内都答
+  for (let i = 1; i <= 60; i++) assert.equal((await anon(`?range=${i}d`)).status, 200, String(i))
+  // 第 61 次起是 429，汇总、徽章、卡片用的是同一份额度；被拒的不再往库里写
+  const refused = [await anon('?range=61d'), await svc.raw('/badge/alice/tokens.json'), await svc.raw('/card/alice/summary.svg')]
+  assert.deepEqual(refused.map(r => r.status), [429, 429, 429])
+  assert.equal((refused[0] as { body: { error: string } }).body.error, 'slow_down')
+  assert.deepEqual(await counted(), ['read=60'])
+
+  // 本人看自己（包括以访客身份预览）是另一份额度：别人把这个账号刷满了，本人照样看得到
+  assert.deepEqual([(await summary(b)).status, (await summary(b, '?as=public')).status], [200, 200])
+  assert.deepEqual(await counted(), ['own=2', 'read=60'])
+
+  // 不用扫表的不占额度：没有这个用户、对来的人什么都不公开、范围不对
+  const bob = svc.browser()
+  await bob.register('bob')
+  for (let i = 0; i < 70; i++) assert.equal(JSON.parse((await svc.raw(`/badge/bob/tokens.json?range=${i % 2 ? '7d' : '30d'}`)).text).message, 'private')
+  assert.equal((await svc.cli('GET', '/v1/users/bob/summary')).status, 200)
+  assert.equal((await svc.cli('GET', '/v1/users/nobody/summary')).status, 404)
+  assert.deepEqual(await counted(), ['own=2', 'read=60'])
+
+  // 下一分钟重新数
+  svc.advance(60_000)
+  assert.equal((await anon('?range=61d')).status, 200)
+})
+
 test('费用：快照认得的模型有价，价格表盖在快照上，都没有的算未定价', async () => {
   const { svc, b } = await seeded()
   const before = (await summary(b)).body

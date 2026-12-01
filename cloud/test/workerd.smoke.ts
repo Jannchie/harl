@@ -138,6 +138,12 @@ test('workerd：公开一个面之后，汇总、徽章、卡片都读得到', a
   assert.deepEqual([card.status, card.headers.get('content-type')], [200, 'image/svg+xml; charset=utf-8'])
   assert.ok(card.text.includes('<title>2026-09-19  302</title>'), card.text.slice(0, 300))
   assert.equal((await svc.cli('GET', '/v1/users/erin/summary?range=all')).body.facets.join(), 'totals,activity')
+
+  // 每分钟 60 次的额度数在真的 D1 里。这里的钟是真的，跨过整分钟会重新数一次，所以 125 次里最多放行 120 次
+  const statuses: number[] = []
+  for (let i = 1; i <= 125; i++) statuses.push((await svc.raw(`/badge/erin/tokens.json?range=${i}d`)).status)
+  const passed = statuses.filter(x => x === 200).length
+  assert.ok(passed >= 1 && passed <= 120 && statuses.every(x => x === 200 || x === 429), `${passed} of ${statuses.length} passed`)
 })
 
 test('workerd：命令行登录、令牌、吊销、删号', async () => {
