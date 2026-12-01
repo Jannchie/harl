@@ -73,7 +73,7 @@ test('workerd：注册、登录、加第二把通行密钥', async () => {
   // 计数器写回去了：第二次登录也过
   await b.post('/v1/auth/logout')
   assert.equal((await b.login()).status, 200)
-  const o = await b.post('/v1/me/passkeys/options')
+  const o = await b.post('/v1/me/passkeys/options', await b.assertion())
   assert.equal(o.body.options.excludeCredentials.length, 1)
 })
 

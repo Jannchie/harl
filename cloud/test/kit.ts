@@ -18,6 +18,8 @@ interface CallOptions {
   bearer?: string
   /** 浏览器发的 Origin；null 表示不带（命令行、脚本） */
   origin?: string | null
+  /** 请求从哪个地址来（cf-connecting-ip） */
+  ip?: string
 }
 
 /** 把请求送进服务：默认直接调 app.ts 的 handle；workerd 的冒烟测试换成 miniflare 的 dispatchFetch */
@@ -39,6 +41,7 @@ export class Service {
     if (cookie) headers.set('cookie', cookie)
     if (o.bearer) headers.set('authorization', `Bearer ${o.bearer}`)
     if (o.origin) headers.set('origin', o.origin)
+    if (o.ip) headers.set('cf-connecting-ip', o.ip)
     const res = await this.dispatch(ORIGIN + path, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) })
     const set = res.headers.get('set-cookie')
     return { status: res.status, body: await res.json(), cookie: set ? set.split(';')[0]! : null }
@@ -81,7 +84,7 @@ export class Browser {
     return this.post('/v1/auth/passkey/register/verify', { flowId: o.body.flowId, response, label: 'test' })
   }
 
-  /** 一次通行密钥断言：登录、删号确认都用它 */
+  /** 一次通行密钥断言：登录，以及加、删通行密钥和删号前的确认都用它 */
   async assertion() {
     const o = await this.post('/v1/auth/passkey/login/options')
     const response = await this.passkeys.get(o.body.options as PublicKeyCredentialRequestOptionsJSON)

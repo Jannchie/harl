@@ -1,10 +1,13 @@
 // 账号的接口：注册、登录、恢复、登出、自己的资料、通行密钥和机器的管理。
 // 账号 = 用户名 + 通行密钥，没有密码。恢复码在注册时给一次，丢了全部通行密钥时凭它再绑一把。
+//
+// 会话 Cookie 不等于全部权限：加、删通行密钥和删号都要当场再做一次通行密钥断言（`reverify`）。
+// 只拿到 Cookie 的人给自己加不了通行密钥，也就变不成长期的接管。
 
 import { body, fail, json, randomFrom, randomHex, sha256 } from '../http.ts'
 import { loginOptions, registrationOptions, verifyLogin, verifyRegistration } from './passkey.ts'
 import type { Ctx } from './session.ts'
-import { at, endSession, limited, sessionUser, startSession, tokenIdentity } from './session.ts'
+import { at, endSession, limited, session, startSession, tokenIdentity } from './session.ts'
 
 const USERNAME = /^[a-z0-9_]{3,20}$/
 /** 留给服务自己的名字：看起来像官方账号的不让注册 */
@@ -27,6 +30,18 @@ function label(v: unknown) {
 /** 机器名：去掉首尾空白，最多 40 个字符；空的不算 */
 export function machineName(v: unknown) {
   return String(v ?? '').trim().slice(0, 40)
+}
+
+/** 请求体里带着的通行密钥断言是不是这个账号的 */
+async function reverify(c: Ctx, userId: number, b: Record<string, unknown>) {
+  return (await verifyLogin(c, b.flowId, b.response))?.userId === userId
+}
+
+/** 登录成功的应答：建会话，带上页面要的全部。账号在这一刻被删了就当通行密钥不认 */
+async function signedIn(c: Ctx, userId: number, extra: Record<string, unknown>) {
+  const cookie = await startSession(c, userId)
+  const body = cookie && (await me(c, userId))
+  return cookie && body ? json({ ...body, ...extra }, 200, cookie) : fail('passkey_failed', 401)
 }
 
 /** 登录后页面要的全部：资料、通行密钥、机器 */
@@ -57,14 +72,14 @@ export async function accountRoutes(c: Ctx): Promise<Response | null> {
     const cred = await verifyRegistration(c, flow, b.response)
     if (!cred) return fail('passkey_failed')
     const recovery = recoveryCode()
-    const userId = await c.db.createUser(
+    const userId = await c.db.register(
       { username: flow.username, webauthn_id: flow.webauthn_id, recovery_hash: await sha256(normRecovery(recovery)) },
+      { id: cred.id, public_key: cred.publicKey, counter: cred.counter, transports: cred.transports ?? [], label: label(b.label) },
       c.now,
     )
-    // 选项和校验之间被别人抢注了
-    if (userId == null) return fail('username_taken', 409)
-    await c.db.addPasskey({ id: cred.id, user_id: userId, public_key: cred.publicKey, counter: cred.counter, transports: cred.transports ?? [], label: label(b.label) }, c.now)
-    return json({ ...(await me(c, userId)), recovery, credId: cred.id }, 200, await startSession(c, userId))
+    // 没建成：选项和校验之间被别人抢注了，或者这个凭证 id 已经登记在别的账号上
+    if (userId == null) return (await c.db.userByName(flow.username)) ? fail('username_taken', 409) : fail('passkey_failed')
+    return signedIn(c, userId, { recovery, credId: cred.id })
   }
 
   // ---------- 登录 ----------
@@ -75,16 +90,15 @@ export async function accountRoutes(c: Ctx): Promise<Response | null> {
     const b = await body(c.req)
     const r = await verifyLogin(c, b.flowId, b.response)
     if (!r) return fail('passkey_failed', 401)
-    return json({ ...(await me(c, r.userId)), credId: r.credId }, 200, await startSession(c, r.userId))
+    return signedIn(c, r.userId, { credId: r.credId })
   }
 
   // ---------- 恢复：用户名 + 恢复码，绑一把新的通行密钥 ----------
   if (at(c, 'POST', '/v1/auth/recover/options')) {
     const b = await body(c.req)
     const username = String(b.username ?? '').toLowerCase()
-    // 不像用户名的不进限流表（key 是用户给的，别让它无限长）
-    if (!USERNAME.test(username)) return fail('bad_recovery', 401)
-    const slow = (await limited(c, `recover:${c.ip}`, 10)) ?? (await limited(c, `recover-name:${username}`, 5))
+    // 只按 IP 限流。恢复码有约 99 位熵，不怕猜；按用户名限流反而让任何人都能把别人的恢复锁死
+    const slow = await limited(c, `recover:${c.ip}`, 10)
     if (slow) return slow
     const row = await c.db.recoveryHash(username)
     if (!row || row.recovery_hash !== (await sha256(normRecovery(b.code)))) return fail('bad_recovery', 401)
@@ -98,14 +112,15 @@ export async function accountRoutes(c: Ctx): Promise<Response | null> {
     const cred = await verifyRegistration(c, flow, b.response)
     if (!cred) return fail('passkey_failed')
     const added = await c.db.addPasskey(
-      { id: cred.id, user_id: flow.user_id, public_key: cred.publicKey, counter: cred.counter, transports: cred.transports ?? [], label: label(b.label) },
+      flow.user_id,
+      { id: cred.id, public_key: cred.publicKey, counter: cred.counter, transports: cred.transports ?? [], label: label(b.label) },
       c.now,
     )
     if (!added) return fail('passkey_failed')
-    // 用过的恢复码作废，换一张新的
+    // 用过的恢复码作废，换一张新的；凭旧码开的别的恢复流程、别处的登录一起作废
     const recovery = recoveryCode()
-    await c.db.setRecoveryHash(flow.user_id, await sha256(normRecovery(recovery)))
-    return json({ ...(await me(c, flow.user_id)), recovery, credId: cred.id }, 200, await startSession(c, flow.user_id))
+    await c.db.afterRecovery(flow.user_id, await sha256(normRecovery(recovery)))
+    return signedIn(c, flow.user_id, { recovery, credId: cred.id })
   }
 
   if (at(c, 'POST', '/v1/auth/logout')) return json({ ok: true }, 200, await endSession(c))
@@ -119,21 +134,20 @@ export async function accountRoutes(c: Ctx): Promise<Response | null> {
     if (t) return json({ user: { username: t.username }, machine: { id: t.machine_id, name: t.machine_name } })
   }
 
-  const uid = await sessionUser(c)
-  if (uid == null) return fail('unauthorized', 401)
+  const s = await session(c)
+  if (!s) return fail('unauthorized', 401)
+  const uid = s.userId
 
   if (at(c, 'GET', '/v1/me')) return json(await me(c, uid))
   if (at(c, 'DELETE', '/v1/me')) {
-    // 删号要用通行密钥再确认一次：光有 Cookie 不够
-    const b = await body(c.req)
-    const r = await verifyLogin(c, b.flowId, b.response)
-    if (r?.userId !== uid) return fail('passkey_failed', 401)
+    if (!(await reverify(c, uid, await body(c.req)))) return fail('passkey_failed', 401)
     await c.db.purgeUser(uid)
     return json({ ok: true }, 200, await endSession(c))
   }
 
-  // ---------- 通行密钥管理 ----------
+  // ---------- 通行密钥管理：每一步都要现有通行密钥的断言 ----------
   if (at(c, 'POST', '/v1/me/passkeys/options')) {
+    if (!(await reverify(c, uid, await body(c.req)))) return fail('passkey_failed', 401)
     const user = (await c.db.userById(uid))!
     return registrationOptions(c, { kind: 'add', user_id: uid }, { name: user.username, webauthnId: user.webauthn_id }, await c.db.passkeysOf(uid))
   }
@@ -144,16 +158,21 @@ export async function accountRoutes(c: Ctx): Promise<Response | null> {
     const cred = await verifyRegistration(c, flow, b.response)
     if (!cred) return fail('passkey_failed')
     const added = await c.db.addPasskey(
-      { id: cred.id, user_id: uid, public_key: cred.publicKey, counter: cred.counter, transports: cred.transports ?? [], label: label(b.label) },
+      uid,
+      { id: cred.id, public_key: cred.publicKey, counter: cred.counter, transports: cred.transports ?? [], label: label(b.label) },
       c.now,
     )
     return added ? json({ ...(await me(c, uid)), credId: cred.id }) : fail('passkey_failed')
   }
   const passkey = /^\/v1\/me\/passkeys\/([\w-]{8,})$/.exec(p)
   if (passkey && c.req.method === 'DELETE') {
+    if (!(await reverify(c, uid, await body(c.req)))) return fail('passkey_failed', 401)
     const r = await c.db.deletePasskey(uid, passkey[1]!)
     if (r === 'last') return fail('last_passkey')
-    return r === 'missing' ? fail('not_found', 404) : json(await me(c, uid))
+    if (r === 'missing') return fail('not_found', 404)
+    // 删通行密钥多半是因为那台设备丢了：它上面的登录一起退出
+    await c.db.deleteOtherSessions(uid, s.hash)
+    return json(await me(c, uid))
   }
 
   // ---------- 机器管理 ----------

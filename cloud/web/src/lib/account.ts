@@ -62,7 +62,7 @@ export async function load() {
   }
 }
 
-/** 一次通行密钥断言：登录、删号确认都用它 */
+/** 一次通行密钥断言：登录，以及加、删通行密钥和删号前的确认都用它 */
 async function assertion() {
   const o = await api<AuthOptions>('POST', '/v1/auth/passkey/login/options', { credIds: known() })
   return { flowId: o.flowId, response: await startAuthentication({ optionsJSON: o.options }) }
@@ -88,8 +88,9 @@ export async function recover(username: string, code: string) {
   return (await finishRegistration(o, '/v1/auth/recover/verify'))!
 }
 
+/** 先用现有的通行密钥确认是本人，再创建新的：系统会弹两次 */
 export async function addPasskey() {
-  const o = await api<RegOptions>('POST', '/v1/me/passkeys/options')
+  const o = await api<RegOptions>('POST', '/v1/me/passkeys/options', await assertion())
   await finishRegistration(o, '/v1/me/passkeys/verify')
 }
 
@@ -99,7 +100,7 @@ export async function signOut() {
 }
 
 export async function deletePasskey(id: string) {
-  me.value = await api<Me>('DELETE', `/v1/me/passkeys/${id}`)
+  me.value = await api<Me>('DELETE', `/v1/me/passkeys/${id}`, await assertion())
 }
 
 export async function renameMachine(id: string, name: string) {

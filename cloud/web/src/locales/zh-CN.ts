@@ -54,7 +54,7 @@ export default {
     lastUsed: '最近使用 {date}',
     lastPasskey: '最后一把不能删',
     removePasskeyTitle: '删除 {name}',
-    removePasskeyBody: '删除后不能再用它登录。',
+    removePasskeyBody: '删除后不能再用它登录，其他设备上的登录会退出。需要用通行密钥确认。',
     deleteAccount: '删除账号',
     deleteAccountBody: '账号、通行密钥、机器和已上传的数据全部删除，无法恢复。需要用通行密钥确认。',
   },

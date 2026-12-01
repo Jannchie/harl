@@ -114,24 +114,41 @@ test('恢复码：绑一把新的通行密钥，旧码作废', async () => {
   assert.equal((await b.login()).status, 200)
 })
 
-test('恢复码按用户名限流：一分钟第 6 次起 429', async () => {
+test('恢复码只按 IP 限流：别人拿错的码试，锁不住本人', async () => {
   const svc = new Service()
   const { recovery } = (await svc.browser().register('alice')).body
-  const b = svc.browser()
+  const attempt = (ip: string, code: string) =>
+    svc.call('POST', '/v1/auth/recover/options', null, { body: { username: 'alice', code }, origin: ORIGIN, ip })
   const tries = []
-  for (let i = 0; i < 6; i++) tries.push((await b.post('/v1/auth/recover/options', { username: 'alice', code: 'WRONG' })).status)
-  assert.deepEqual(tries, [401, 401, 401, 401, 401, 429])
-  // 限流期间对的码也不行；过了这一分钟就好了
-  assert.equal((await b.post('/v1/auth/recover/options', { username: 'alice', code: recovery })).status, 429)
-  svc.advance(MIN)
-  assert.equal((await b.post('/v1/auth/recover/options', { username: 'alice', code: recovery })).status, 200)
+  for (let i = 0; i < 11; i++) tries.push((await attempt('203.0.113.9', 'WRONG')).status)
+  assert.deepEqual([tries.slice(0, 10).every(s => s === 401), tries[10]], [true, 429])
+  // 攻击者自己被限流了，本人从别的地址照样能用
+  assert.equal((await attempt('203.0.113.9', recovery)).status, 429)
+  assert.equal((await attempt('198.51.100.7', recovery)).status, 200)
+})
+
+test('恢复成功后：同一张码开的别的流程作废，别处的登录退出', async () => {
+  const svc = new Service()
+  const old = svc.browser()
+  const { recovery } = (await old.register('alice')).body
+  const [a, b] = [svc.browser(), svc.browser()]
+  const [oa, ob] = [await a.post('/v1/auth/recover/options', { username: 'alice', code: recovery }), await b.post('/v1/auth/recover/options', { username: 'alice', code: recovery })]
+  const first = await a.post('/v1/auth/recover/verify', { flowId: oa.body.flowId, response: await a.passkeys.create(oa.body.options) })
+  assert.equal(first.status, 200)
+  // 第二个流程是凭已经作废的码开的
+  const second = await b.post('/v1/auth/recover/verify', { flowId: ob.body.flowId, response: await b.passkeys.create(ob.body.options) })
+  assert.deepEqual([second.status, second.body.error], [400, 'flow_expired'])
+  // 第一次给的新码还有效
+  assert.equal((await b.post('/v1/auth/recover/options', { username: 'alice', code: first.body.recovery })).status, 200)
+  assert.equal((await old.get('/v1/me')).status, 401)
+  assert.equal((await a.get('/v1/me')).status, 200)
 })
 
 test('加、删通行密钥；最后一把不让删', async () => {
   const svc = new Service()
   const b = svc.browser()
   const first = (await b.register('alice')).body.credId
-  const o = await b.post('/v1/me/passkeys/options')
+  const o = await b.post('/v1/me/passkeys/options', await b.assertion())
   // 已有的凭证在排除名单里：同一个认证器不会登记两次
   assert.deepEqual(o.body.options.excludeCredentials.map((c: { id: string }) => c.id), [first])
   const phone = new Authenticator(ORIGIN)
@@ -141,14 +158,78 @@ test('加、删通行密钥；最后一把不让删', async () => {
   // 别人删不了我的
   const other = svc.browser()
   await other.register('bob')
-  assert.equal((await other.call('DELETE', `/v1/me/passkeys/${first}`)).status, 404)
+  assert.equal((await other.call('DELETE', `/v1/me/passkeys/${first}`, await other.assertion())).status, 404)
 
-  assert.equal((await b.call('DELETE', `/v1/me/passkeys/${first}`)).body.passkeys.length, 1)
-  const last = await b.call('DELETE', `/v1/me/passkeys/${added.body.credId}`)
+  // 删掉第一把（用它自己确认）；剩下手机上那一把，是最后一把
+  assert.equal((await b.call('DELETE', `/v1/me/passkeys/${first}`, await b.assertion())).body.passkeys.length, 1)
+  const laptop = b.passkeys
+  b.passkeys = phone
+  const last = await b.call('DELETE', `/v1/me/passkeys/${added.body.credId}`, await b.assertion())
   assert.deepEqual([last.status, last.body.error], [400, 'last_passkey'])
-  // 删掉的那把登不了了
+  // 删掉的那把登不了了，留下的那把可以
   await b.post('/v1/auth/logout')
+  assert.equal((await b.login()).status, 200)
+  b.passkeys = laptop
   assert.equal((await b.login()).status, 401)
+})
+
+test('只有 Cookie 加不了、删不了通行密钥；删一把会退出别处的登录', async () => {
+  const svc = new Service()
+  const b = svc.browser()
+  const first = (await b.register('alice')).body.credId
+  const other = svc.browser()
+  await other.register('bob')
+
+  // 没有断言、或者拿别人的断言：都不行
+  assert.equal((await b.post('/v1/me/passkeys/options')).status, 401)
+  assert.equal((await b.post('/v1/me/passkeys/options', await other.assertion())).status, 401)
+  assert.equal((await b.call('DELETE', `/v1/me/passkeys/${first}`, {})).status, 401)
+  assert.equal((await b.get('/v1/me')).body.passkeys.length, 1)
+
+  // 加第二把（另一个认证器），那边也登录着
+  const o = await b.post('/v1/me/passkeys/options', await b.assertion())
+  const elsewhere = svc.browser()
+  const second = (await b.post('/v1/me/passkeys/verify', { flowId: o.body.flowId, response: await elsewhere.passkeys.create(o.body.options) })).body.credId
+  assert.equal((await elsewhere.login()).status, 200)
+
+  // 删掉那一把：它登着的会话退出，之后也登不上
+  const removed = await b.call('DELETE', `/v1/me/passkeys/${second}`, await b.assertion())
+  assert.deepEqual([removed.status, removed.body.passkeys.length], [200, 1])
+  assert.equal((await elsewhere.get('/v1/me')).status, 401)
+  assert.equal((await elsewhere.login()).status, 401)
+  assert.equal((await b.get('/v1/me')).status, 200)
+})
+
+test('删掉的账号的 id 不再发给别人；指着旧 id 的会话不算数', async () => {
+  const svc = new Service()
+  await svc.browser().register('alice')
+  const bob = svc.browser()
+  await bob.register('bob')
+  const users = async () => (await svc.env.DB.prepare('SELECT id, username FROM users ORDER BY id').all<{ id: number, username: string }>()).results
+  const bobId = (await users())[1]!.id
+  await bob.call('DELETE', '/v1/me', await bob.assertion())
+  // 模拟登录和删号撞上：删完之后才落下来的一条会话。'sha256("orphan")' 对应的 Cookie 是 orphan
+  const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('orphan'))).toString('hex')
+  await svc.env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(hash, bobId, svc.now + 1e9).run()
+
+  await svc.browser().register('carol')
+  assert.deepEqual((await users()).map(u => [u.id, u.username]), [[bobId - 1, 'alice'], [bobId + 1, 'carol']])
+  assert.equal((await svc.call('GET', '/v1/me', '__Host-harl=orphan')).status, 401)
+})
+
+test('冒用别人凭证 id 的认证器：注册不成，用户名也不被占', async () => {
+  const svc = new Service()
+  const alice = svc.browser()
+  const taken = (await alice.register('alice')).body.credId
+  const b = svc.browser()
+  const o = await b.post('/v1/auth/passkey/register/options', { username: 'bob' })
+  const response = await b.passkeys.create(o.body.options, Buffer.from(taken, 'base64url'))
+  const r = await b.post('/v1/auth/passkey/register/verify', { flowId: o.body.flowId, response })
+  assert.deepEqual([r.status, r.body.error, b.cookie], [400, 'passkey_failed', null])
+  assert.equal((await svc.browser().register('bob')).status, 200)
+  // alice 的那把没被换掉
+  await alice.post('/v1/auth/logout')
+  assert.equal((await alice.login()).status, 200)
 })
 
 test('删号要用通行密钥再确认，删完什么都不剩', async () => {

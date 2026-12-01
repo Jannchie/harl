@@ -53,10 +53,10 @@ export class Authenticator {
     return utf8(JSON.stringify({ type, challenge, origin: this.origin, crossOrigin: false }))
   }
 
-  async create(options: PublicKeyCredentialCreationOptionsJSON): Promise<RegistrationResponseJSON> {
+  /** credId：凭证 id 是认证器自己定的；指定一个已有的，就是一个想冒用别人凭证 id 的认证器 */
+  async create(options: PublicKeyCredentialCreationOptionsJSON, credId: Uint8Array = crypto.getRandomValues(new Uint8Array(16))): Promise<RegistrationResponseJSON> {
     const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
     const jwk = await crypto.subtle.exportKey('jwk', keys.publicKey)
-    const credId = crypto.getRandomValues(new Uint8Array(16))
     const id = b64(credId)
     this.creds.set(id, { keys, counter: 0, userHandle: options.user.id })
     // COSE：kty EC2、alg ES256、crv P-256、x、y

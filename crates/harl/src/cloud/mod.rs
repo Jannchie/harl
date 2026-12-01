@@ -23,7 +23,8 @@ pub use state::Credentials;
 const MIN_POLL: Duration = Duration::from_millis(200);
 
 /// 命令行登录（设备授权）：向 `url` 要一对码，`show` 把网址和码给用户看，然后轮询到用户在浏览器里确认。
-/// 成功后凭据落盘。同一台机器再登录一次，服务端会让旧令牌作废
+/// 成功后凭据落盘。同一个账号下再登录一次，服务端会让这台机器的旧令牌作废；
+/// 换了账号或换了服务，旧令牌服务端不会自己作废，这里顺手吊销（尽力而为）
 pub async fn login(
     data_dir: &Path,
     url: &str,
@@ -39,6 +40,9 @@ pub async fn login(
         tokio::time::sleep(interval.max(MIN_POLL)).await;
         match client.device_token(&code.device_code).await? {
             Poll::Pending => {}
+            // 一次没问成不算完：用户可能正在浏览器里点允许。到期还问不成，把最后这次的原因报出来
+            Poll::Retry(e) if Instant::now() >= deadline => return Err(e),
+            Poll::Retry(_) => {}
             // RFC 8628：被嫌太勤就把间隔加 5 秒
             Poll::SlowDown => interval += Duration::from_secs(5),
             Poll::Denied => bail!(t!("cloud.denied")),
@@ -50,7 +54,11 @@ pub async fn login(
                     machine: g.machine,
                     token: g.token,
                 };
+                let previous = state::load(data_dir).ok().flatten();
                 state::save(data_dir, &cred)?;
+                if let Some(old) = previous.filter(|old| old.url != cred.url || old.username != cred.username) {
+                    let _ = async { Client::new(&old.url)?.revoke(&old.token).await }.await;
+                }
                 return Ok(cred);
             }
         }
@@ -86,6 +94,7 @@ mod tests {
 
     use axum::extract::State;
     use axum::http::{HeaderMap, StatusCode};
+    use axum::response::{IntoResponse, Response};
     use axum::routing::post;
     use axum::{Json, Router};
     use serde_json::{Value, json};
@@ -101,10 +110,18 @@ mod tests {
         pending: usize,
         /// 确认之后回什么错误；None 就发令牌
         ends_with: Option<&'static str>,
+        /// 头几次轮询网关出错（502，不是 JSON）
+        hiccups: usize,
+        /// 确认页的地址；None 是正常的 https 地址
+        uri: Option<&'static str>,
+        /// 发出去的令牌属于谁；None 是 alice
+        user: Option<&'static str>,
+        /// 被吊销了几次
+        revoked: Arc<AtomicUsize>,
     }
 
-    fn fail(code: &str) -> (StatusCode, Json<Value>) {
-        (StatusCode::BAD_REQUEST, Json(json!({ "error": code })))
+    fn fail(code: &str) -> Response {
+        (StatusCode::BAD_REQUEST, Json(json!({ "error": code }))).into_response()
     }
 
     /// 一个只会设备授权那三个接口的假服务，返回它的地址
@@ -112,11 +129,13 @@ mod tests {
         let app = Router::new()
             .route(
                 "/v1/device",
-                post(|Json(b): Json<Value>| async move {
+                post(|State(f): State<Fake>, Json(b): Json<Value>| async move {
                     assert_eq!(b, json!({ "machine_id": MACHINE, "machine_name": "machine-3e56da" }));
                     Json(json!({
-                        "device_code": "dc", "user_code": "ABCD-2345", "verification_uri": "https://x/device",
-                        "verification_uri_complete": "https://x/device?code=ABCD-2345", "expires_in": 600, "interval": 0,
+                        "device_code": "dc", "user_code": "ABCD\u{1b}[31m-2345", "verification_uri": "https://x/device",
+                        "verification_uri_complete": f.uri.unwrap_or("https://x/device?code=ABCD-2345"),
+                        // 离谱的数：客户端要夹住，不能溢出也不能睡一年
+                        "expires_in": u64::MAX, "interval": 0,
                     }))
                 }),
             )
@@ -124,24 +143,32 @@ mod tests {
                 "/v1/device/token",
                 post(|State(f): State<Fake>, Json(b): Json<Value>| async move {
                     assert_eq!(b, json!({ "device_code": "dc" }));
-                    if f.polls.fetch_add(1, Ordering::SeqCst) < f.pending {
+                    let n = f.polls.fetch_add(1, Ordering::SeqCst);
+                    if n < f.hiccups {
+                        return (StatusCode::BAD_GATEWAY, "<html>bad gateway</html>").into_response();
+                    }
+                    if n < f.hiccups + f.pending {
                         return fail("authorization_pending");
                     }
+                    let user = f.user.unwrap_or("alice");
                     match f.ends_with {
                         Some(code) => fail(code),
-                        None => (
-                            StatusCode::OK,
-                            Json(json!({ "token": "harl_secret", "user": { "username": "alice" }, "machine": { "id": MACHINE, "name": "desk" } })),
-                        ),
+                        None => Json(json!({
+                            "token": format!("harl_{user}"), "user": { "username": user }, "machine": { "id": MACHINE, "name": "desk" },
+                        }))
+                        .into_response(),
                     }
                 }),
             )
             .route(
                 "/v1/auth/revoke",
-                post(|headers: HeaderMap| async move {
+                post(|State(f): State<Fake>, headers: HeaderMap| async move {
                     match headers.get("authorization").and_then(|v| v.to_str().ok()) {
-                        Some("Bearer harl_secret") => (StatusCode::OK, Json(json!({ "ok": true }))),
-                        _ => (StatusCode::UNAUTHORIZED, Json(json!({ "error": "unauthorized" }))),
+                        Some("Bearer harl_alice") => {
+                            f.revoked.fetch_add(1, Ordering::SeqCst);
+                            Json(json!({ "ok": true })).into_response()
+                        }
+                        _ => (StatusCode::UNAUTHORIZED, Json(json!({ "error": "unauthorized" }))).into_response(),
                     }
                 }),
             )
@@ -167,16 +194,19 @@ mod tests {
         assert!(credentials(&dir).unwrap().is_none());
 
         let mut shown = None;
-        let cred = login(&dir, &url, MACHINE, |c| shown = Some(c.verification_uri_complete.clone())).await.unwrap();
-        assert_eq!(shown.as_deref(), Some("https://x/device?code=ABCD-2345"));
+        let show =
+            |c: &DeviceCode| shown = Some((c.verification_uri_complete.clone(), c.user_code.clone(), c.expires_in));
+        let cred = login(&dir, &url, MACHINE, show).await.unwrap();
+        // 给人看的码里的控制字符去掉了，有效期夹到了上限
+        assert_eq!(shown, Some(("https://x/device?code=ABCD-2345".into(), "ABCD[31m-2345".into(), 1800)));
         assert_eq!(fake.polls.load(Ordering::SeqCst), 2);
         assert_eq!(
             (cred.username.as_str(), cred.machine.name.as_str(), cred.token.as_str()),
-            ("alice", "desk", "harl_secret")
+            ("alice", "desk", "harl_alice")
         );
         // 存下来的地址不带结尾斜杠，拼路径时不会多一个
         let saved = credentials(&dir).unwrap().unwrap();
-        assert_eq!((saved.url.as_str(), saved.token.as_str()), (url.trim_end_matches('/'), "harl_secret"));
+        assert_eq!((saved.url.as_str(), saved.token.as_str()), (url.trim_end_matches('/'), "harl_alice"));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -202,6 +232,53 @@ mod tests {
         }
     }
 
+    // 轮询时网关出一次错不算完：授权还在，接着问
+    #[tokio::test]
+    async fn polling_survives_a_bad_reply() {
+        let dir = temp("hiccup");
+        let fake = Fake { hiccups: 1, pending: 1, ..Default::default() };
+        let url = serve(fake.clone()).await;
+        assert_eq!(login(&dir, &url, MACHINE, |_| {}).await.unwrap().username, "alice");
+        assert_eq!(fake.polls.load(Ordering::SeqCst), 3);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // 服务端给的确认页地址要交给系统去打开：不是 https（或回环上的 http）就不认，也不去轮询
+    #[tokio::test]
+    async fn verification_url_must_be_web() {
+        let bad = [
+            "file:///C:/Windows/System32/calc.exe",
+            r"\\evil\share\x",
+            "http://evil.example/device",
+            "javascript:alert(1)",
+        ];
+        for uri in bad {
+            let dir = temp("uri");
+            let fake = Fake { uri: Some(uri), ..Default::default() };
+            let url = serve(fake.clone()).await;
+            let mut shown = false;
+            assert!(login(&dir, &url, MACHINE, |_| shown = true).await.is_err(), "{uri}");
+            assert!(!shown && fake.polls.load(Ordering::SeqCst) == 0, "{uri}");
+        }
+    }
+
+    // 换了账号或换了服务：旧令牌服务端不会自己作废，客户端顺手吊销；同一个账号再登录不用（服务端会换）
+    #[tokio::test]
+    async fn switching_account_revokes_the_old_token() {
+        let dir = temp("switch");
+        let fake = Fake::default();
+        let url = serve(fake.clone()).await;
+        login(&dir, &url, MACHINE, |_| {}).await.unwrap();
+        login(&dir, &url, MACHINE, |_| {}).await.unwrap();
+        assert_eq!(fake.revoked.load(Ordering::SeqCst), 0);
+        // 登到另一个服务上的 bob：alice 的令牌要发回原来的地址去吊销
+        let other = serve(Fake { user: Some("bob"), ..Default::default() }).await;
+        let cred = login(&dir, &other, MACHINE, |_| {}).await.unwrap();
+        assert_eq!(cred.username, "bob");
+        assert_eq!(fake.revoked.load(Ordering::SeqCst), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     // 服务端连不上：登出照样删本地凭据，并把没吊销成这件事带回来
     #[tokio::test]
     async fn logout_offline_still_clears() {
@@ -211,7 +288,7 @@ mod tests {
             url: "http://127.0.0.1:9".into(),
             username: "alice".into(),
             machine: client::MachineRef { id: MACHINE.into(), name: "desk".into() },
-            token: "harl_secret".into(),
+            token: "harl_alice".into(),
         };
         state::save(&dir, &cred).unwrap();
         let out = logout(&dir).await.unwrap().unwrap();

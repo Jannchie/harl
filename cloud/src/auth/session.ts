@@ -25,11 +25,11 @@ function setCookie(c: Ctx, value: string, maxAgeSec: number) {
   return `${cookieName(c)}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure}`
 }
 
-/** 开一个会话，返回要带上的 set-cookie */
-export async function startSession(c: Ctx, userId: number): Promise<Record<string, string>> {
+/** 开一个会话，返回要带上的 set-cookie；账号已经不在了（登录和删号撞上）返回 null */
+export async function startSession(c: Ctx, userId: number): Promise<Record<string, string> | null> {
   const token = randomToken()
-  await c.db.putSession(await sha256(token), userId, c.now + SESSION_MS)
-  return { 'set-cookie': setCookie(c, token, SESSION_MS / 1000) }
+  const ok = await c.db.putSession(await sha256(token), userId, c.now + SESSION_MS)
+  return ok ? { 'set-cookie': setCookie(c, token, SESSION_MS / 1000) } : null
 }
 
 export async function endSession(c: Ctx): Promise<Record<string, string>> {
@@ -42,11 +42,18 @@ export async function endSession(c: Ctx): Promise<Record<string, string>> {
  * 会话 Cookie 对应的账号。写请求必须带着本站的 Origin：`*.jannchie.com` 的别的站点在浏览器看来是同站，
  * SameSite 挡不住它们；不带 Origin 的写请求（脚本、命令行）不认 Cookie。Origin 不是本站的请求在 app.ts 就拒了
  */
-export async function sessionUser(c: Ctx): Promise<number | null> {
+export async function session(c: Ctx): Promise<{ userId: number, hash: string } | null> {
   const write = c.req.method !== 'GET' && c.req.method !== 'HEAD'
   if (write && c.req.headers.get('origin') !== c.origin) return null
   const token = readCookie(c.req, cookieName(c))
-  return token ? c.db.sessionUser(await sha256(token), c.now) : null
+  if (!token) return null
+  const hash = await sha256(token)
+  const userId = await c.db.sessionUser(hash, c.now)
+  return userId == null ? null : { userId, hash }
+}
+
+export async function sessionUser(c: Ctx): Promise<number | null> {
+  return (await session(c))?.userId ?? null
 }
 
 /** 机器令牌对应的账号和机器 */

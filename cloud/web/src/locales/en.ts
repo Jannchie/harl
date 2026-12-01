@@ -55,7 +55,7 @@ export default {
     lastUsed: 'Last used {date}',
     lastPasskey: 'The last passkey cannot be deleted',
     removePasskeyTitle: 'Delete {name}',
-    removePasskeyBody: 'It can no longer be used to sign in.',
+    removePasskeyBody: 'It can no longer be used to sign in, and other devices are signed out. Confirm with a passkey.',
     deleteAccount: 'Delete account',
     deleteAccountBody: 'The account, its passkeys, machines and uploaded data are all deleted. This cannot be undone. Confirm with a passkey.',
   },

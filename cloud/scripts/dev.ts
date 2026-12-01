@@ -33,10 +33,14 @@ async function demoSession() {
   const now = Date.now()
   let user = await db.userByName('demo')
   if (!user) {
-    const id = (await db.createUser({ username: 'demo', webauthn_id: 'de'.repeat(16), recovery_hash: await sha256('DEMO') }, now))!
-    // 公钥是假的：这把通行密钥只用来让列表里有东西，登不了
-    await db.addPasskey({ id: 'demo-passkey-1', user_id: id, public_key: new Uint8Array(77), counter: 0, transports: ['internal'], label: 'Windows · Chrome' }, now)
-    await db.addPasskey({ id: 'demo-passkey-2', user_id: id, public_key: new Uint8Array(77), counter: 0, transports: ['hybrid'], label: 'iOS · Safari' }, now)
+    // 公钥是假的：这两把通行密钥只用来让列表里有东西，登不了
+    const fake = (id: string, transport: string, label: string) => ({ id, public_key: new Uint8Array(77), counter: 0, transports: [transport], label })
+    const id = (await db.register(
+      { username: 'demo', webauthn_id: 'de'.repeat(16), recovery_hash: await sha256('DEMO') },
+      fake('demo-passkey-1', 'internal', 'Windows · Chrome'),
+      now,
+    ))!
+    await db.addPasskey(id, fake('demo-passkey-2', 'hybrid', 'iOS · Safari'), now)
     await addMachine(id, '3e56da01c77690e0f996400a6f16db0c', now)
     await addMachine(id, 'a91b04f2c8d34e6f8a7b5c2d1e0f9a8b', now)
     user = (await db.userById(id))!

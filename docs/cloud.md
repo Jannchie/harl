@@ -68,7 +68,9 @@ README ──▶ shields.jannchie.com ──(取 JSON)─┘
 
 - 注册：用户名（3–20 位小写字母、数字、下划线，就是 `/u/<用户名>`）加一把通行密钥。没有密码。
 - 注册成功时给一次**恢复码**（4 段 × 5 位），服务端只存 sha256。所有通行密钥都丢了的时候，凭用户名和恢复码绑一把新的，同时换发新的恢复码。
-- 登录后可以再加通行密钥；最后一把不让删。删号要用通行密钥再确认一次。
+- 登录后可以再加通行密钥；最后一把不让删。
+- 会话 Cookie 不等于全部权限：加、删通行密钥和删号都要当场再做一次通行密钥断言。只拿到 Cookie 的人给自己加不了通行密钥，变不成长期的接管。
+- 删掉一把通行密钥、或者用恢复码恢复之后，这个账号别处的登录全部退出。
 - 会话令牌 32 字节随机数，服务端只存 sha256，30 天过期。
 
 ### 命令行：`harl cloud login`
@@ -80,7 +82,8 @@ README ──▶ shields.jannchie.com ──(取 JSON)─┘
    确认后拿到 **机器令牌**（`harl_` + 32 字节随机数，服务端只存 sha256）。设备码只能换一次。
 5. 客户端把令牌写进 `<数据目录>/cloud.json`（Unix 下权限 0600）。
 
-- 每台机器一个令牌：同一台机器再登录一次，旧令牌作废。可以在设置页单独吊销。
+- 每台机器一个令牌：同一个账号下同一台机器再登录一次，旧令牌作废；换了账号或换了服务，旧令牌由客户端在登录成功后顺手吊销。在设置页删除机器，它的令牌一起吊销。
+- 服务端给的确认页地址要交给系统去打开、授权码要打到终端上，客户端先查一遍：地址必须是 https（或回环上的 http），控制字符去掉；轮询时一次没问成（断网、网关出错）接着问，到期才算失败。
 - `harl cloud logout` 调 `POST /v1/auth/revoke` 吊销令牌，再删除本地凭据。服务端连不上也照样删本地的。
 - 机器名默认是 `machine-<id 前 6 位>`（不用 hostname），在设置页改。
 
@@ -105,7 +108,7 @@ README ──▶ shields.jannchie.com ──(取 JSON)─┘
   - `turns`、`tool_calls`、`tool_failures`、`wall_ms`。
 
 归属规则：一个 turn 的全部 token 和计数都记到该 turn `ts` 所在的小时。跨整点的 turn 不拆分，没有 `ts` 的 turn 不计。
-这和本地仪表盘是同一口径，所以全部桶加起来等于不带过滤的 `/api/summary` 合计（`crates/harl/src/cloud.rs` 的测试守着）。
+这和本地仪表盘是同一口径，所以全部桶加起来等于不带过滤的 `/api/summary` 合计（`crates/harl/src/cloud/rollup.rs` 的测试守着）。
 
 **不上传**：项目名、路径、session id、提示词、工具名与参数（MCP 工具名里带服务器名）、skill 名（自定义 skill 名可能暴露私有信息）。机器名默认是 `machine-<id 前 6 位>`，不用 hostname，用户可以自己改。
 
@@ -148,13 +151,14 @@ README ──▶ shields.jannchie.com ──(取 JSON)─┘
 | `POST /v1/auth/passkey/register/options`、`…/verify` | – | 注册：用户名 + 通行密钥，返回恢复码 |
 | `POST /v1/auth/passkey/login/options`、`…/verify` | – | 通行密钥登录 |
 | `POST /v1/auth/recover/options`、`…/verify` | – | 用户名 + 恢复码，绑一把新的通行密钥 |
-| `POST /v1/auth/logout` | 会话 | |
+| `POST /v1/auth/logout` | – / 会话 | 有会话就结束它，没有也回成功 |
 | `POST /v1/auth/revoke` | 令牌 | 吊销当前令牌 |
 | `POST /v1/device`、`POST /v1/device/token` | – | 设备授权：要码、换令牌 |
 | `GET  /v1/device/grant?code=`、`POST /v1/device/approve` | 会话 | 确认页：看是哪台机器、确认或拒绝 |
 | `GET  /v1/me` | 会话 / 令牌 | 会话：资料、通行密钥、机器列表；令牌：用户名和这台机器 |
 | `DELETE /v1/me` | 会话 + 通行密钥断言 | 删除账号和全部数据 |
-| `POST /v1/me/passkeys/options`、`…/verify`，`DELETE /v1/me/passkeys/{id}` | 会话 | 加、删通行密钥 |
+| `POST /v1/me/passkeys/options`、`DELETE /v1/me/passkeys/{id}` | 会话 + 通行密钥断言 | 开始加一把、删一把 |
+| `POST /v1/me/passkeys/verify` | 会话 | 加通行密钥的第二步（流程是上一步开的） |
 | `PATCH /v1/me/machines/{id}`、`DELETE /v1/me/machines/{id}` | 会话 | 改机器名；删除一台机器的数据并吊销它的令牌 |
 | `POST /v1/ingest` | 令牌 | 上传（第 3 阶段） |
 | `PATCH /v1/me` | 会话 | 修改可见性、重置只读 key（第 4 阶段） |
@@ -170,7 +174,7 @@ README ──▶ shields.jannchie.com ──(取 JSON)─┘
 迁移在 `cloud/migrations/`，一个阶段加一份。账号这部分（`0001_init.sql`）：
 
 ```sql
-users         (id, username UNIQUE, webauthn_id UNIQUE, recovery_hash, created_at)
+users         (id AUTOINCREMENT, username UNIQUE, webauthn_id UNIQUE, recovery_hash, created_at)
 passkeys      (id PK,  user_id, public_key, counter, transports, label, created_at, last_used)
 sessions      (token_hash PK, user_id, expires_at)
 flows         (id PK, kind, challenge, username, webauthn_id, user_id, expires_at)   -- 一次通行密钥流程，用一次就删
@@ -198,6 +202,14 @@ CREATE TABLE activity (
 ```
 
 可见性（第 4 阶段）给 `users` 加两列：`visibility`（面 → `link` / `public`，没写的面是私有）和 `read_key`（只读 key 的 sha256）。
+
+几条靠测试守着的不变式（独立审查指出的问题修成了这样，改这部分代码前先看）：
+
+- **用户 id 不复用**（`AUTOINCREMENT`），并且会话、通行密钥、令牌写入和读出时都确认账号还在。
+  别的表都按 `user_id` 认人；删号和登录撞上时可能留下指着旧 id 的行，id 一旦发给下一个注册的人，他就继承了那条会话。
+- **注册是一个事务**：账号和第一把通行密钥要么都有要么都没有。凭证 id 是认证器自己定的，撞上已有的就整个不建。
+- **换令牌是一个事务**：建机器、作废旧令牌、发新令牌、删授权一起做，授权只能取走一次。
+- **恢复码只按 IP 限流**：它有约 99 位熵，不怕猜；按用户名限流会让任何人都能把别人的恢复锁死。
 
 数据量估算：重度用户每天 24 小时 × 3 个模型，一年约 2.6 万行 usage，在 D1 的承受范围内。以后需要再加按天的物化表。
 
@@ -281,7 +293,7 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 - `<数据目录>/cloud.json`：登录到哪个服务、用户名、机器令牌（已实现）；第 3 阶段再加 `cloud-state.json` 记已上传的桶。
 - 命令 `harl cloud login`、`harl cloud logout`（已实现）；`harl status` 里显示云端状态。
 - `crates/harl/src/cloud/`：`rollup`（纯计算）、`client`（HTTP）、`state`（凭据文件），`mod.rs` 把它们接成登录 / 登出。
-- 小时桶聚合在 `crates/harl/src/cloud.rs` 的 `rollup`（已实现）：和 `summary::build` 一样是对全部最新快照的纯聚合，输入是各会话的 `turn_stats`，输出是 usage 行和 activity 行。`harl cloud preview` 打印它的结果。
+- 小时桶聚合在 `crates/harl/src/cloud/rollup.rs` 的 `rollup`（已实现）：和 `summary::build` 一样是对全部最新快照的纯聚合，输入是各会话的 `turn_stats`，输出是 usage 行和 activity 行。`harl cloud preview` 打印它的结果。
 - `serve` 新增 `/api/cloud/*` 接口；WebUI 侧栏加登录入口，设置页显示上传状态。
 
 ## 开发与部署
@@ -305,7 +317,11 @@ pnpm migrate                         # 把 migrations/ 应用到线上的 D1
 pnpm run deploy                      # 构建页面并发布，域名 harl.jannchie.com 由 wrangler.jsonc 的 routes 绑定
 ```
 
-还没做的加固：页面的响应头现在只有禁止嵌入、不带 Referer、nosniff；完整的 CSP 要在真实的构建产物上调（样式和图标有内联的），放在第一次部署之后。
+还没做的加固：
+
+- 页面的响应头现在只有禁止嵌入、不带 Referer、nosniff；完整的 CSP 要在真实的构建产物上调（样式和图标有内联的），放在第一次部署之后。
+- 没有"退出所有设备"的按钮：现在只有删通行密钥和恢复会顺带退出别处的登录。
+- 第一次部署后在真实浏览器里走一遍注册、登录和授权确认：通行密钥的弹窗和线上响应头的组合，自动测试覆盖不到。
 
 ## 分阶段
 

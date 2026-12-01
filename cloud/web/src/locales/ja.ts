@@ -55,7 +55,7 @@ export default {
     lastUsed: '最終使用 {date}',
     lastPasskey: '最後のパスキーは削除できません',
     removePasskeyTitle: '{name} を削除',
-    removePasskeyBody: '削除するとこのパスキーではログインできなくなります。',
+    removePasskeyBody: '削除するとこのパスキーではログインできなくなり、他のデバイスはログアウトされます。パスキーでの確認が必要です。',
     deleteAccount: 'アカウントを削除',
     deleteAccountBody: 'アカウント、パスキー、マシン、アップロード済みのデータをすべて削除します。元に戻せません。パスキーでの確認が必要です。',
   },

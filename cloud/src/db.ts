@@ -34,6 +34,15 @@ export interface Passkey {
   last_used: number
 }
 
+/** 一把要登记的通行密钥 */
+export interface NewPasskey {
+  id: string
+  public_key: Uint8Array
+  counter: number
+  transports: string[]
+  label: string
+}
+
 export type FlowKind = 'register' | 'login' | 'add' | 'recover'
 
 export interface Flow {
@@ -96,15 +105,30 @@ export class Db {
     return this.q(`SELECT ${USER_COLS} FROM users WHERE username = ?`, username).first<User>()
   }
 
-  /** 用户名被占了返回 null */
-  async createUser(u: { username: string, webauthn_id: string, recovery_hash: string }, now: number): Promise<number | null> {
-    const row = await this.q(
-      'INSERT INTO users (username, webauthn_id, recovery_hash, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id',
-      u.username,
-      u.webauthn_id,
-      u.recovery_hash,
-      now,
-    ).first<{ id: number }>()
+  /**
+   * 注册：账号和它的第一把通行密钥在一个事务里建，要么都有要么都没有（没有通行密钥的账号谁也登不上）。
+   * 用户名被占了、或者这个凭证 id 已经登记过，返回 null
+   */
+  async register(u: { username: string, webauthn_id: string, recovery_hash: string }, p: NewPasskey, now: number): Promise<number | null> {
+    try {
+      await this.d1.batch([
+        this.q('INSERT INTO users (username, webauthn_id, recovery_hash, created_at) VALUES (?, ?, ?, ?)', u.username, u.webauthn_id, u.recovery_hash, now),
+        this.q(
+          'INSERT INTO passkeys (id, user_id, public_key, counter, transports, label, created_at) SELECT ?, id, ?, ?, ?, ?, ? FROM users WHERE webauthn_id = ?',
+          p.id,
+          p.public_key,
+          p.counter,
+          JSON.stringify(p.transports),
+          p.label,
+          now,
+          u.webauthn_id,
+        ),
+      ])
+    }
+    catch {
+      return null
+    }
+    const row = await this.q('SELECT id FROM users WHERE webauthn_id = ?', u.webauthn_id).first<{ id: number }>()
     return row?.id ?? null
   }
 
@@ -112,8 +136,13 @@ export class Db {
     return this.q('SELECT id, recovery_hash FROM users WHERE username = ?', username).first<{ id: number, recovery_hash: string }>()
   }
 
-  async setRecoveryHash(userId: number, hash: string) {
-    await this.q('UPDATE users SET recovery_hash = ? WHERE id = ?', hash, userId).run()
+  /** 恢复成功之后：换一张恢复码，这个账号别的恢复流程和别的会话全部作废（凭旧码开的流程不能再用，别处的登录都退出） */
+  async afterRecovery(userId: number, recoveryHash: string) {
+    await this.d1.batch([
+      this.q('UPDATE users SET recovery_hash = ? WHERE id = ?', recoveryHash, userId),
+      this.q("DELETE FROM flows WHERE user_id = ? AND kind = 'recover'", userId),
+      this.q('DELETE FROM sessions WHERE user_id = ?', userId),
+    ])
   }
 
   /** 删号：账号名下的东西一起删，一个事务 */
@@ -138,17 +167,18 @@ export class Db {
     return r.results
   }
 
-  /** 这个凭证 id 已经登记过（不管是谁的）返回 false */
-  async addPasskey(p: { id: string, user_id: number, public_key: Uint8Array, counter: number, transports: string[], label: string }, now: number) {
+  /** 给已有的账号加一把。这个凭证 id 已经登记过（不管是谁的）、或者账号已经不在了，返回 false */
+  async addPasskey(userId: number, p: NewPasskey, now: number) {
     const r = await this.q(
-      'INSERT INTO passkeys (id, user_id, public_key, counter, transports, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
+      `INSERT INTO passkeys (id, user_id, public_key, counter, transports, label, created_at)
+       SELECT ?, id, ?, ?, ?, ?, ? FROM users WHERE id = ? ON CONFLICT DO NOTHING`,
       p.id,
-      p.user_id,
       p.public_key,
       p.counter,
       JSON.stringify(p.transports),
       p.label,
       now,
+      userId,
     ).run()
     return r.meta.changes > 0
   }
@@ -192,13 +222,25 @@ export class Db {
 
   // ---------- 会话 ----------
 
+  /** 账号已经不在了（登录和删号撞上）就不建，返回 false */
   async putSession(tokenHash: string, userId: number, expiresAt: number) {
-    await this.q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', tokenHash, userId, expiresAt).run()
+    const r = await this.q('INSERT INTO sessions (token_hash, user_id, expires_at) SELECT ?, id, ? FROM users WHERE id = ?', tokenHash, expiresAt, userId).run()
+    return r.meta.changes > 0
   }
 
+  /** 会话对应的账号；账号不在了的会话不算数 */
   async sessionUser(tokenHash: string, now: number) {
-    const r = await this.q('SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?', tokenHash, now).first<{ user_id: number }>()
+    const r = await this.q(
+      'SELECT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?',
+      tokenHash,
+      now,
+    ).first<{ user_id: number }>()
     return r?.user_id ?? null
+  }
+
+  /** 退出这个账号别处的登录，只留当前这一个会话 */
+  async deleteOtherSessions(userId: number, keepHash: string) {
+    await this.q('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', userId, keepHash).run()
   }
 
   async deleteSession(tokenHash: string) {
@@ -249,14 +291,18 @@ export class Db {
     await this.q('DELETE FROM device_grants WHERE device_hash = ?', deviceHash).run()
   }
 
-  /** 把确认过的授权换成机器令牌：授权只能取走一次。这台机器之前的令牌作废，机器已经在账号下就留着原来的名字 */
+  /**
+   * 把确认过的授权换成机器令牌，一个事务：建机器（已经在账号下就留着原来的名字）、作废这台机器之前的令牌、
+   * 发新令牌、删掉授权。授权只能取走一次：第二个来换的在事务里已经看不到它，什么都发不出来。
+   * 确认的人删号了也发不出来（JOIN users）
+   */
   async redeemGrant(deviceHash: string, tokenHash: string, now: number): Promise<TokenIdentity | null> {
-    const g = await this.q("DELETE FROM device_grants WHERE device_hash = ? AND status = 'approved' AND expires_at > ? RETURNING *", deviceHash, now).first<Grant>()
-    if (!g || g.user_id == null) return null
+    const grant = `FROM device_grants g JOIN users u ON u.id = g.user_id WHERE g.device_hash = ? AND g.status = 'approved' AND g.expires_at > ?`
     await this.d1.batch([
-      this.q('INSERT INTO machines (user_id, id, name, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING', g.user_id, g.machine_id, g.machine_name, now),
-      this.q('DELETE FROM tokens WHERE user_id = ? AND machine_id = ?', g.user_id, g.machine_id),
-      this.q('INSERT INTO tokens (hash, user_id, machine_id, created_at, last_used) VALUES (?, ?, ?, ?, ?)', tokenHash, g.user_id, g.machine_id, now, now),
+      this.q(`INSERT INTO machines (user_id, id, name, created_at) SELECT g.user_id, g.machine_id, g.machine_name, ? ${grant} ON CONFLICT DO NOTHING`, now, deviceHash, now),
+      this.q(`DELETE FROM tokens WHERE EXISTS (SELECT 1 ${grant} AND g.user_id = tokens.user_id AND g.machine_id = tokens.machine_id)`, deviceHash, now),
+      this.q(`INSERT INTO tokens (hash, user_id, machine_id, created_at, last_used) SELECT ?, g.user_id, g.machine_id, ?, ? ${grant}`, tokenHash, now, now, deviceHash, now),
+      this.q('DELETE FROM device_grants WHERE device_hash = ?', deviceHash),
     ])
     return this.tokenIdentity(tokenHash)
   }

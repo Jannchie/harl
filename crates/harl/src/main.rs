@@ -233,7 +233,8 @@ fn cloud_login(store: &Store, url: &str, no_browser: bool) -> Result<()> {
         println!("  {}", code.verification_uri_complete);
         println!("{}", t!("cloud.code", code = code.user_code, minutes = code.expires_in / 60));
         if !no_browser {
-            let _ = open::that(&code.verification_uri_complete);
+            // 不等它退出：没有图形界面的机器上可能拉起一个占着终端的文本浏览器
+            let _ = open::that_detached(&code.verification_uri_complete);
         }
     };
     let cred = rt.block_on(cloud::login(store.root(), url, store.machine(), show))?;
