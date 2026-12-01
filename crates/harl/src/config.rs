@@ -18,6 +18,7 @@
 //! ```toml
 //! [cloud]
 //! url = "https://harl.jannchie.com"    # harl cloud 的地址，自建时改；登录凭据不在这里，在 cloud.json
+//! upload = true                        # 登录之后 serve / agent 在后台上传统计汇总；想登录着但不传就设 false
 //! ```
 
 use std::collections::BTreeMap;
@@ -41,11 +42,13 @@ pub struct Config {
 #[serde(default, deny_unknown_fields)]
 pub struct CloudConfig {
     pub url: String,
+    /// 登录之后后台上传；手动的 `harl cloud upload` 不看它
+    pub upload: bool,
 }
 
 impl Default for CloudConfig {
     fn default() -> Self {
-        Self { url: "https://harl.jannchie.com".into() }
+        Self { url: "https://harl.jannchie.com".into(), upload: true }
     }
 }
 

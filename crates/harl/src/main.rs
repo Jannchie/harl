@@ -99,7 +99,7 @@ enum Cmd {
         #[arg(long)]
         check: bool,
     },
-    // harl cloud：云服务的账号和统计上传（上传还没做，preview 可以看会上传什么）
+    // harl cloud：云服务的账号和统计上传
     Cloud {
         #[command(subcommand)]
         action: CloudCmd,
@@ -137,6 +137,8 @@ enum CloudCmd {
     },
     // 吊销这台机器的令牌并删除本地凭据
     Logout,
+    // 现在就上传一轮（平时由 serve / agent 在后台做）
+    Upload,
     // 看登录后会上传什么：只读本地数据，不联网
     Preview {
         // 原样打印请求体（JSON），而不是摘要
@@ -239,6 +241,20 @@ fn cloud_login(store: &Store, url: &str, no_browser: bool) -> Result<()> {
     };
     let cred = rt.block_on(cloud::login(store.root(), url, store.machine(), show))?;
     println!("{}", t!("cloud.logged_in", url = cred.url, user = cred.username, machine = cred.machine.name));
+    println!("{}", t!("cloud.upload_notice"));
+    Ok(())
+}
+
+/// `harl cloud upload`：现在就推一轮。和后台循环是同一个函数，只是不等那五分钟
+fn cloud_upload(store: &Store) -> Result<()> {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    if cloud::credentials(store.root())?.is_none() {
+        println!("{}", t!("cloud.not_logged_in"));
+        return Ok(());
+    }
+    if let Some(outcome) = rt.block_on(cloud::upload(store.root(), &derived::snapshots(store)?))? {
+        println!("{outcome}");
+    }
     Ok(())
 }
 
@@ -497,7 +513,16 @@ fn main() -> Result<()> {
             let roots = if *no_watch { None } else { Some(capture::roots_or_default(roots)?) };
             let remote = config.remote.as_ref().map(sync::Remote::new).transpose()?;
             let http = Some(serve::Http { host: host.clone(), port: *port, open: *open });
-            daemon::run(store, daemon::Options { http, watch_roots: roots, remote, update: config.update.clone() })
+            daemon::run(
+                store,
+                daemon::Options {
+                    http,
+                    watch_roots: roots,
+                    remote,
+                    update: config.update.clone(),
+                    cloud_upload: config.cloud.upload,
+                },
+            )
         }
         Cmd::Agent { roots } => {
             let remote = config.remote.as_ref().map(sync::Remote::new).transpose()?;
@@ -512,6 +537,7 @@ fn main() -> Result<()> {
                     watch_roots: Some(capture::roots_or_default(roots)?),
                     remote,
                     update: config.update.clone(),
+                    cloud_upload: config.cloud.upload,
                 },
             )
         }
@@ -537,6 +563,7 @@ fn main() -> Result<()> {
         Cmd::Cloud { action } => match action {
             CloudCmd::Login { no_browser } => cloud_login(&store, &config.cloud.url, *no_browser),
             CloudCmd::Logout => cloud_logout(&store),
+            CloudCmd::Upload => cloud_upload(&store),
             CloudCmd::Preview { json } => cloud_preview(&store, *json),
         },
     }

@@ -76,6 +76,6 @@ zh-CN = "离开这台机器的只有数字，按机器 id、UTC 小时、provide
 ja = "このマシンから出ていくのは数値だけで、マシン id・UTC の時間・provider・モデルごとの行になります。プロジェクト名、パス、セッション id、プロンプト、ツール名と引数、skill 名は含まれません。harl cloud preview --json でリクエストボディをそのまま出力できます。"
 
 ["main.cloud_not_sent"]
-en = "Nothing has been sent: this version of harl cannot upload yet."
-zh-CN = "什么都没有发出去：这个版本的 harl 还不会上传。"
-ja = "何も送信していません：このバージョンの harl はまだアップロードできません。"
+en = "This command sent nothing."
+zh-CN = "这条命令什么都没有发出去。"
+ja = "このコマンドは何も送信していません。"

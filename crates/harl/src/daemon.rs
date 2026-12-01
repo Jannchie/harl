@@ -1,5 +1,5 @@
-//! `harl serve` / `harl agent` 的常驻部分：监听会话目录增量 capture、后台同步、预热派生缓存、自动更新；
-//! 有 UI 时再起 HTTP（`serve`）。
+//! `harl serve` / `harl agent` 的常驻部分：监听会话目录增量 capture、后台同步、预热派生缓存、
+//! 往 harl cloud 上传统计汇总、自动更新；有 UI 时再起 HTTP（`serve`）。
 //!
 //! Store 不是 Sync（rusqlite）。写的一方（capture、同步）共用放在 Mutex 里的那个句柄；
 //! 读的一方（HTTP 请求、预热）从读句柄池借（`serve::Pool`）。
@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
 use anyhow::Result;
 use rust_i18n::t;
@@ -15,6 +16,7 @@ use harl_core::normalize;
 use harl_core::store::{Record, Store};
 
 use crate::capture::{self, Changes};
+use crate::cloud;
 use crate::config::UpdateConfig;
 use crate::derived;
 use crate::serve::{self, Http, Pool};
@@ -113,6 +115,49 @@ fn watch(state: Shared, roots: Vec<PathBuf>, after: AfterCapture) -> Result<()> 
     Ok(())
 }
 
+/// 两轮上传之间隔多久；进程启动后先等一会儿，让第一轮 capture 先写完
+const CLOUD_INTERVAL: Duration = Duration::from_secs(300);
+const CLOUD_START_DELAY: Duration = Duration::from_secs(30);
+
+/// 后台上传到 harl cloud：登录着就每隔一阵把统计汇总推一轮（只推变了的小时），没登录就空转——
+/// 每轮都重新看凭据，所以 `harl cloud login` / `logout` 之后不用重启。用自己的读句柄，不挡 capture。
+/// `keep_parsed`：有页面时解析好的统计本来就留着给请求用；只采集时推完就放掉
+fn cloud_loop(store: Store, keep_parsed: bool) {
+    let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        Ok(rt) => rt,
+        Err(e) => return warn(t!("cloud.upload_failed", error = e)),
+    };
+    // 同一个错（断网、令牌被吊销）每五分钟报一遍没有意义：只在它变了的时候说
+    let mut last_error = String::new();
+    std::thread::sleep(CLOUD_START_DELAY);
+    loop {
+        let round = cloud::credentials(store.root()).and_then(|cred| match cred {
+            // 没登录就不去算快照
+            None => Ok(None),
+            Some(_) => rt.block_on(cloud::upload(store.root(), &derived::snapshots(&store)?)),
+        });
+        if !keep_parsed {
+            derived::release();
+        }
+        match round {
+            Ok(outcome) => {
+                last_error.clear();
+                if let Some(o) = outcome.filter(|o| !o.is_noop()) {
+                    println!("cloud  {o}");
+                }
+            }
+            Err(e) => {
+                let message = format!("{e:#}");
+                if message != last_error {
+                    warn(t!("cloud.upload_failed", error = message));
+                    last_error = message;
+                }
+            }
+        }
+        std::thread::sleep(CLOUD_INTERVAL);
+    }
+}
+
 pub struct Options {
     /// None：不起 HTTP，只采集（`harl agent`）
     pub http: Option<Http>,
@@ -122,9 +167,15 @@ pub struct Options {
     pub remote: Option<Remote>,
     /// 新版本检查（UI 上提示）和自动更新
     pub update: UpdateConfig,
+    /// 登录了 harl cloud 就在后台上传统计汇总
+    pub cloud_upload: bool,
 }
 
 pub fn run(store: Store, opts: Options) -> Result<()> {
+    if opts.cloud_upload {
+        let (reader, keep_parsed) = (store.reopen()?, opts.http.is_some());
+        std::thread::spawn(move || cloud_loop(reader, keep_parsed));
+    }
     let state: Shared = Arc::new(Mutex::new(store));
     let kick = opts.remote.map(|remote| {
         let (tx, rx) = mpsc::channel();

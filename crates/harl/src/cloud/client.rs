@@ -64,6 +64,32 @@ pub enum Poll {
     Retry(anyhow::Error),
 }
 
+/// 服务端没收的一台机器，和为什么
+#[derive(Deserialize)]
+pub struct Dropped {
+    pub machine: String,
+    /// `self_reported`（它自己报过，只认它自己）或 `older_stats`（这边的统计口径比已有数据旧）
+    pub reason: String,
+}
+
+#[derive(Deserialize)]
+struct IngestReply {
+    dropped: Vec<Dropped>,
+}
+
+/// 一次上传的结果
+pub enum Ingest {
+    Accepted {
+        dropped: Vec<Dropped>,
+    },
+    /// 被限流，过一会儿再推
+    SlowDown,
+    /// 令牌不认了（被吊销、机器被删）
+    Unauthorized,
+    /// 服务端不认这个版本的请求体：客户端太旧或太新
+    BadSchema,
+}
+
 #[derive(Deserialize)]
 struct ErrorBody {
     error: String,
@@ -153,6 +179,19 @@ impl Client {
                 "slow_down" => Poll::SlowDown,
                 "access_denied" => Poll::Denied,
                 "expired_token" => Poll::Expired,
+                _ => return Err(self.refused(&code)),
+            },
+        })
+    }
+
+    /// 上传一批桶（请求体见 upload.rs）
+    pub async fn ingest(&self, token: &str, body: &impl Serialize) -> Result<Ingest> {
+        Ok(match self.post::<IngestReply>("/v1/ingest", body, Some(token)).await? {
+            Ok(reply) => Ingest::Accepted { dropped: reply.dropped },
+            Err(code) => match code.as_str() {
+                "slow_down" => Ingest::SlowDown,
+                "unauthorized" => Ingest::Unauthorized,
+                "bad_schema" => Ingest::BadSchema,
                 _ => return Err(self.refused(&code)),
             },
         })

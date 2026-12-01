@@ -51,7 +51,7 @@ const RUST = [
       service: ['common'],
       update: ['common', 'service', 'term'],
       serve: ['common', 'derived', 'events', 'head', 'summary', 'update'],
-      daemon: ['capture', 'config', 'derived', 'serve', 'sync', 'term', 'update'],
+      daemon: ['capture', 'cloud', 'config', 'derived', 'serve', 'sync', 'term', 'update'],
     },
     // 别的 crate 里不许碰的路径：summary 和 cloud 是纯聚合，不碰存储
     forbid: {

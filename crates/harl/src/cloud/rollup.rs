@@ -207,39 +207,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    // 请求体的形状：改了字段要同时改 SCHEMA 和 docs/cloud.md。行里只有这些键
+    // 请求体的形状：和服务端的测试对着同一份样例（cloud/contract/upload.sample.json）。
+    // 改了字段要同时改 SCHEMA、那份样例和 docs/cloud.md；只改这一边，另一边的测试会红
     #[test]
     fn wire_format() {
         let (dir, store) = two_sessions();
-        let machine = store.machine().to_string();
         let up = serde_json::to_value(rollup(&derived::snapshots(&store).unwrap())).unwrap();
-        let zero =
-            json!({ "input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "cache_write_1h": 0, "reasoning": 0 });
-        let tokens = |input: u64, output: u64| {
-            let mut t = zero.clone();
-            t["input"] = input.into();
-            t["output"] = output.into();
-            t
-        };
-        assert_eq!(
-            up,
-            json!({
-                "schema": 1,
-                "stats_v": STATS_VERSION,
-                "usage": [
-                    { "machine": machine, "hour": "2026-09-19T00:00:00Z", "provider": "claude-code", "model": "m",
-                      "steps": 2, "tokens": tokens(300, 2), "model_ms": 2000 },
-                    { "machine": machine, "hour": "2026-09-20T00:00:00Z", "provider": "claude-code", "model": "m",
-                      "steps": 1, "tokens": tokens(100, 1), "model_ms": 1000 },
-                ],
-                "activity": [
-                    { "machine": machine, "hour": "2026-09-19T00:00:00Z", "provider": "claude-code",
-                      "sessions_started": 1, "turns": 1, "tool_calls": 2, "tool_failures": 0, "wall_ms": 4000 },
-                    { "machine": machine, "hour": "2026-09-20T00:00:00Z", "provider": "claude-code",
-                      "sessions_started": 1, "turns": 1, "tool_calls": 1, "tool_failures": 0, "wall_ms": 2000 },
-                ],
-            })
-        );
+        let sample = include_str!("../../../../cloud/contract/upload.sample.json");
+        let mut want: serde_json::Value =
+            serde_json::from_str(&sample.replace("sample-machine", store.machine())).unwrap();
+        want["stats_v"] = STATS_VERSION.into();
+        assert_eq!(up, want);
         drop(store);
         let _ = std::fs::remove_dir_all(dir);
     }

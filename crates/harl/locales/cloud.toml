@@ -81,3 +81,23 @@ ja = "%{path} の読み込み"
 en = "write %{path}"
 zh-CN = "写入 %{path}"
 ja = "%{path} の書き込み"
+
+["cloud.upload_notice"]
+en = "This machine now uploads usage totals in the background (harl cloud preview shows what is sent; harl cloud upload sends a round now). To stop: harl cloud logout, or upload = false under [cloud] in config.toml."
+zh-CN = "这台机器从现在起在后台上传统计汇总（harl cloud preview 看上传的内容；harl cloud upload 现在就传一轮）。要停：harl cloud logout，或在 config.toml 的 [cloud] 下设 upload = false。"
+ja = "このマシンは今後、利用統計の集計をバックグラウンドでアップロードします（harl cloud preview で送信内容を確認、harl cloud upload で今すぐ送信）。止めるには harl cloud logout、または config.toml の [cloud] に upload = false を設定してください。"
+
+["cloud.upload_failed"]
+en = "cloud upload failed: %{error}"
+zh-CN = "上传到 cloud 失败: %{error}"
+ja = "cloud へのアップロードに失敗: %{error}"
+
+["cloud.token_rejected"]
+en = "%{url} no longer accepts this machine's token; run harl cloud login again"
+zh-CN = "%{url} 不认这台机器的令牌了；重新运行 harl cloud login"
+ja = "%{url} はこのマシンのトークンを受け付けなくなりました。harl cloud login を再実行してください"
+
+["cloud.schema_rejected"]
+en = "%{url} does not accept this upload format; harl and the service are on different versions"
+zh-CN = "%{url} 不接受这个上传格式；harl 和服务的版本对不上"
+ja = "%{url} はこのアップロード形式を受け付けません。harl とサービスのバージョンが合っていません"

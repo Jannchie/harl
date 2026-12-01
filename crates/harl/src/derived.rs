@@ -121,6 +121,12 @@ pub fn snapshots(store: &Store) -> Result<Vec<Snapshot>> {
         .collect()
 }
 
+/// 放掉进程内留着的解析结果。只采集的进程（`harl agent`）用：它没有页面要服务，每五分钟为上传算一轮，
+/// 中间没必要把几千个会话的统计一直留在内存里——下一轮从 index.db 的缓存读回来，一秒左右
+pub fn release() {
+    *parsed_memo() = None;
+}
+
 /// 后台预热：算好（或从 index.db 读出）这些快照的 stats 和 head，并放进进程内缓存，第一次打开仪表盘也不用等。
 /// 并行（`parse_many`）；已经在进程内缓存里的、没有 normalizer 的跳过。一个快照失败不影响别的，失败的连同错误返回
 pub fn prime(store: &Store, recs: &[Record]) -> Result<Vec<(String, anyhow::Error)>> {

@@ -6,6 +6,7 @@
 mod client;
 mod rollup;
 mod state;
+mod upload;
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -18,6 +19,9 @@ use client::{Client, Poll};
 pub use client::DeviceCode;
 pub use rollup::{Activity, machine_name, rollup};
 pub use state::Credentials;
+pub use upload::Outcome;
+
+use crate::derived::Snapshot;
 
 /// 轮询间隔的下限：服务端给多少就睡多少，但不低于这个（防着应答里是 0）
 const MIN_POLL: Duration = Duration::from_millis(200);
@@ -87,10 +91,17 @@ pub fn credentials(data_dir: &Path) -> Result<Option<Credentials>> {
     state::load(data_dir)
 }
 
+/// 上传一轮：把全部最新快照汇总成小时桶，只推和上次不一样的。没登录返回 None。
+/// 后台循环和 `harl cloud upload` 都走这里
+pub async fn upload(data_dir: &Path, snapshots: &[Snapshot]) -> Result<Option<Outcome>> {
+    let Some(cred) = state::load(data_dir)? else { return Ok(None) };
+    Ok(Some(upload::push(data_dir, &cred, &rollup(snapshots), chrono::Utc::now()).await?))
+}
+
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
 
     use axum::extract::State;
     use axum::http::{HeaderMap, StatusCode};
@@ -118,6 +129,12 @@ mod tests {
         user: Option<&'static str>,
         /// 被吊销了几次
         revoked: Arc<AtomicUsize>,
+        /// 收到的上传请求体
+        ingests: Arc<Mutex<Vec<Value>>>,
+        /// 收下这么多次上传之后开始限流
+        ingest_limit: Option<usize>,
+        /// 这台机器"自己报过"，替它报的不收
+        self_reporting: Option<&'static str>,
     }
 
     fn fail(code: &str) -> Response {
@@ -170,6 +187,31 @@ mod tests {
                         }
                         _ => (StatusCode::UNAUTHORIZED, Json(json!({ "error": "unauthorized" }))).into_response(),
                     }
+                }),
+            )
+            .route(
+                "/v1/ingest",
+                post(|State(f): State<Fake>, headers: HeaderMap, Json(b): Json<Value>| async move {
+                    if headers.get("authorization").and_then(|v| v.to_str().ok()) != Some("Bearer harl_alice") {
+                        return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "unauthorized" }))).into_response();
+                    }
+                    let mut seen = f.ingests.lock().unwrap();
+                    if f.ingest_limit.is_some_and(|n| seen.len() >= n) {
+                        return (StatusCode::TOO_MANY_REQUESTS, Json(json!({ "error": "slow_down" }))).into_response();
+                    }
+                    let machines = |key: &str| -> Vec<String> {
+                        let rows = b[key].as_array().cloned().unwrap_or_default();
+                        rows.iter().map(|r| r["machine"].as_str().unwrap().to_string()).collect()
+                    };
+                    let all = [machines("usage"), machines("activity"), machines("empty")].concat();
+                    let dropped: Vec<Value> = f
+                        .self_reporting
+                        .filter(|m| all.iter().any(|x| x == m))
+                        .map(|m| json!({ "machine": m, "reason": "self_reported" }))
+                        .into_iter()
+                        .collect();
+                    seen.push(b);
+                    Json(json!({ "hours": 0, "dropped": dropped })).into_response()
                 }),
             )
             .with_state(fake);
@@ -294,6 +336,176 @@ mod tests {
         let out = logout(&dir).await.unwrap().unwrap();
         assert!(out.revoke_error.is_some());
         assert!(credentials(&dir).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    const OTHER: &str = "cccc3333dddd4444";
+
+    fn cred(url: &str, username: &str) -> Credentials {
+        Credentials {
+            url: url.trim_end_matches('/').into(),
+            username: username.into(),
+            machine: client::MachineRef { id: MACHINE.into(), name: "desk".into() },
+            token: "harl_alice".into(),
+        }
+    }
+
+    /// 2026-10-01 起第 n 个小时
+    fn hour(n: i64) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::from_timestamp(1_790_812_800 + n * 3600, 0).unwrap()
+    }
+
+    /// 手造一份汇总：每项是 (机器, 第几个小时, input tokens)，一个桶一行用量一行活动
+    fn rolled(rows: &[(&str, i64, u64)]) -> rollup::Upload {
+        use harl_core::stats::{ModelAgg, Tokens};
+        let usage = rows.iter().map(|(m, h, input)| rollup::UsageRow {
+            machine: m.to_string(),
+            hour: hour(*h),
+            provider: "codex".into(),
+            model: "x".into(),
+            agg: ModelAgg { steps: 1, tokens: Tokens { input: *input, ..Default::default() }, model_ms: 1 },
+        });
+        let activity = rows.iter().map(|(m, h, _)| rollup::ActivityRow {
+            machine: m.to_string(),
+            hour: hour(*h),
+            provider: "codex".into(),
+            counts: Activity { turns: 1, ..Default::default() },
+        });
+        rollup::Upload { schema: rollup::SCHEMA, stats_v: 16, usage: usage.collect(), activity: activity.collect() }
+    }
+
+    /// 一次上传请求里的 (机器, 小时, input)；清空的桶 input 记成 None
+    fn sent(body: &Value) -> Vec<(String, String, Option<u64>)> {
+        let key = |r: &Value| (r["machine"].as_str().unwrap().to_string(), r["hour"].as_str().unwrap().to_string());
+        let usage = body["usage"].as_array().unwrap().iter().map(|r| {
+            let (m, h) = key(r);
+            (m, h, r["tokens"]["input"].as_u64())
+        });
+        let empty = body["empty"].as_array().unwrap().iter().map(|r| {
+            let (m, h) = key(r);
+            (m, h, None)
+        });
+        usage.chain(empty).collect()
+    }
+
+    // 只推和上次不一样的小时：新的在前；没变的不推；没了的清空
+    #[tokio::test]
+    async fn only_changed_hours_are_sent() {
+        let dir = temp("push");
+        std::fs::create_dir_all(&dir).unwrap();
+        let fake = Fake::default();
+        let c = cred(&serve(fake.clone()).await, "alice");
+        let now = chrono::Utc::now();
+        let push = |up: rollup::Upload| {
+            let (dir, c) = (dir.clone(), c.clone());
+            async move { upload::push(&dir, &c, &up, now).await.unwrap() }
+        };
+
+        let first = push(rolled(&[(MACHINE, 0, 10), (MACHINE, 1, 20), (MACHINE, 2, 30)])).await;
+        assert_eq!((first.sent, first.unchanged), (3, 0));
+        let bodies = fake.ingests.lock().unwrap().clone();
+        assert_eq!(bodies.len(), 1);
+        assert_eq!((bodies[0]["schema"].as_u64(), bodies[0]["stats_v"].as_u64()), (Some(1), Some(16)));
+        let hours: Vec<_> = sent(&bodies[0]).into_iter().map(|(_, h, input)| (h, input)).collect();
+        assert_eq!(
+            hours,
+            [
+                ("2026-10-01T02:00:00Z".to_string(), Some(30)),
+                ("2026-10-01T01:00:00Z".to_string(), Some(20)),
+                ("2026-10-01T00:00:00Z".to_string(), Some(10)),
+            ]
+        );
+
+        // 什么都没变：不发请求
+        let again = push(rolled(&[(MACHINE, 0, 10), (MACHINE, 1, 20), (MACHINE, 2, 30)])).await;
+        assert_eq!((again.sent, again.unchanged, again.is_noop()), (0, 3, true));
+        assert_eq!(fake.ingests.lock().unwrap().len(), 1);
+
+        // 第 1 个小时变了，第 2 个小时没了，多了第 3 个小时
+        let third = push(rolled(&[(MACHINE, 0, 10), (MACHINE, 1, 21), (MACHINE, 3, 40)])).await;
+        assert_eq!((third.sent, third.unchanged), (3, 1));
+        let body = fake.ingests.lock().unwrap()[1].clone();
+        let hours: Vec<_> = sent(&body).into_iter().map(|(_, h, input)| (h, input)).collect();
+        assert_eq!(
+            hours,
+            [
+                ("2026-10-01T03:00:00Z".to_string(), Some(40)),
+                ("2026-10-01T01:00:00Z".to_string(), Some(21)),
+                ("2026-10-01T02:00:00Z".to_string(), None),
+            ]
+        );
+        assert!(push(rolled(&[(MACHINE, 0, 10), (MACHINE, 1, 21), (MACHINE, 3, 40)])).await.is_noop());
+
+        // 换了账号：推过什么不算数了，全部重推
+        let bob = cred(&c.url, "bob");
+        let all = upload::push(&dir, &bob, &rolled(&[(MACHINE, 0, 10), (MACHINE, 1, 21)]), now).await.unwrap();
+        assert_eq!((all.sent, all.unchanged), (2, 0));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // 桶多了分批推；被限流就停，推过的记下了，下一轮只推剩下的
+    #[tokio::test]
+    async fn batches_and_resumes_after_rate_limit() {
+        let dir = temp("batch");
+        std::fs::create_dir_all(&dir).unwrap();
+        let rows: Vec<(&str, i64, u64)> = (0..900).map(|h| (MACHINE, h, 1)).collect();
+        let fake = Fake { ingest_limit: Some(2), ..Default::default() };
+        let c = cred(&serve(fake.clone()).await, "alice");
+        let now = chrono::Utc::now();
+
+        let first = upload::push(&dir, &c, &rolled(&rows), now).await.unwrap();
+        assert_eq!((first.sent, first.pending), (800, 100));
+        let sizes: Vec<usize> = fake.ingests.lock().unwrap().iter().map(|b| sent(b).len()).collect();
+        assert_eq!(sizes, [400, 400]);
+        // 最新的先走：第一批是第 899 到 500 个小时
+        assert_eq!(sent(&fake.ingests.lock().unwrap()[0])[0].1, "2026-11-07T11:00:00Z");
+
+        // 下一轮（限流放开了）：只推剩下的 100 个
+        let relaxed = Fake { ingests: fake.ingests.clone(), ..Default::default() };
+        let c2 = cred(&serve(relaxed).await, "alice");
+        // 地址变了算换了服务，会全部重推；所以把状态里的账号对上
+        let state = std::fs::read_to_string(dir.join("cloud-state.json")).unwrap().replace(&c.url, &c2.url);
+        std::fs::write(dir.join("cloud-state.json"), state).unwrap();
+        let second = upload::push(&dir, &c2, &rolled(&rows), now).await.unwrap();
+        assert_eq!((second.sent, second.unchanged, second.pending), (100, 800, 0));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // 服务端说某台机器只认它自己报的：之后一天内不再替它报；本机的照推
+    #[tokio::test]
+    async fn machines_reporting_for_themselves_are_left_alone() {
+        let dir = temp("skip");
+        std::fs::create_dir_all(&dir).unwrap();
+        let fake = Fake { self_reporting: Some(OTHER), ..Default::default() };
+        let c = cred(&serve(fake.clone()).await, "alice");
+        let now = chrono::Utc::now();
+
+        let first = upload::push(&dir, &c, &rolled(&[(MACHINE, 0, 1), (OTHER, 0, 2)]), now).await.unwrap();
+        assert_eq!((first.sent, first.dropped.get(OTHER).map(String::as_str)), (1, Some("self_reported")));
+        assert_eq!(first.to_string(), "1 hours sent, 0 unchanged  |  not accepted for machine-cccc33 (self_reported)");
+        // 两台机器都有新数据：只推本机的
+        let second = upload::push(&dir, &c, &rolled(&[(MACHINE, 0, 5), (OTHER, 0, 6)]), now).await.unwrap();
+        assert_eq!((second.sent, second.dropped.len()), (1, 0));
+        let machines: Vec<String> = sent(&fake.ingests.lock().unwrap()[1]).into_iter().map(|(m, _, _)| m).collect();
+        assert_eq!(machines, [MACHINE]);
+        // 过了一天再试一次（那台机器可能已经不自己报了）
+        let later = now + chrono::TimeDelta::hours(25);
+        upload::push(&dir, &c, &rolled(&[(MACHINE, 0, 5), (OTHER, 0, 6)]), later).await.unwrap();
+        let machines: Vec<String> = sent(&fake.ingests.lock().unwrap()[2]).into_iter().map(|(m, _, _)| m).collect();
+        assert_eq!(machines, [OTHER]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // 令牌被吊销：报错，说清楚要重新登录；什么都不记
+    #[tokio::test]
+    async fn rejected_token_is_an_error() {
+        let dir = temp("rejected");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut c = cred(&serve(Fake::default()).await, "alice");
+        c.token = "harl_revoked".into();
+        let e = upload::push(&dir, &c, &rolled(&[(MACHINE, 0, 1)]), chrono::Utc::now()).await.unwrap_err();
+        assert!(format!("{e:#}").contains("harl cloud login"), "{e:#}");
+        assert!(!dir.join("cloud-state.json").exists());
         let _ = std::fs::remove_dir_all(dir);
     }
 
