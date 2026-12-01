@@ -23,7 +23,7 @@ interface CallOptions {
 }
 
 /** 把请求送进服务：默认直接调 app.ts 的 handle；workerd 的冒烟测试换成 miniflare 的 dispatchFetch */
-export type Dispatch = (url: string, init: { method: string, headers: Headers, body?: string }) => Promise<{ status: number, headers: { get: (k: string) => string | null }, json: () => Promise<unknown> }>
+export type Dispatch = (url: string, init: { method: string, headers: Headers, body?: string }) => Promise<{ status: number, headers: { get: (k: string) => string | null }, json: () => Promise<unknown>, text: () => Promise<string> }>
 
 export class Service {
   env: Env = { DB: memoryD1() }
@@ -45,6 +45,14 @@ export class Service {
     const res = await this.dispatch(ORIGIN + path, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) })
     const set = res.headers.get('set-cookie')
     return { status: res.status, body: await res.json(), cookie: set ? set.split(';')[0]! : null }
+  }
+
+  /** 一个 GET 的原样应答（徽章的跳转、卡片的 SVG 不是 JSON） */
+  async raw(path: string, cookie: string | null = null) {
+    const headers = new Headers()
+    if (cookie) headers.set('cookie', cookie)
+    const res = await this.dispatch(ORIGIN + path, { method: 'GET', headers })
+    return { status: res.status, headers: res.headers, text: await res.text() }
   }
 
   /** 不带 Cookie、不带 Origin：命令行 */

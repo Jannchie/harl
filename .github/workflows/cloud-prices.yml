@@ -1,0 +1,28 @@
+# harl cloud 的价格表：每天把数据里出现过的模型在在线价格目录（models.dev）里的价格写进 D1。
+# Worker 折算费用只读这张表和库内置的快照，自己不拉目录（几 MB，不适合在每个实例里解析）。
+# 所以新出的模型最迟一天后有价；等不及可以在 Actions 页面手动跑一次。发布之后也会跑（deploy-cloud.yml）。
+# 需要的仓库密钥和发布相同：CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID。
+name: cloud-prices
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter harl-cloud run prices

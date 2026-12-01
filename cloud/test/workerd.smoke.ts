@@ -110,6 +110,34 @@ test('workerd：上传样例请求体，整桶覆盖，替报的规则', async (
   assert.equal((await b.get('/v1/me')).body.uploaded.hours, 2)
 })
 
+test('workerd：公开一个面之后，汇总、徽章、卡片都读得到', async () => {
+  const b = svc.browser()
+  await b.register('erin')
+  const token = await svc.machineToken(b, 'aaaa1111bbbb2222')
+  const sample = JSON.parse(readFileSync(here('../contract/upload.sample.json'), 'utf8').replaceAll('sample-machine', 'aaaa1111bbbb2222'))
+  // 样例里的模型叫 m，价格目录里没有；换成快照认得的，费用才不是 0
+  for (const u of sample.usage) u.model = 'claude-opus-5'
+  assert.equal((await svc.cli('POST', '/v1/ingest', { bearer: token, body: sample })).status, 200)
+
+  const own = (await b.get('/v1/users/erin/summary?range=all')).body
+  assert.deepEqual([own.own, own.facets.length, own.totals.total_tokens, own.models[0].label], [true, 4, 403, 'Claude Opus 5'], JSON.stringify(own))
+  assert.ok(own.totals.cost_usd > 0)
+  assert.deepEqual(own.activity.daily.map((d: { date: string }) => d.date), ['2026-09-19', '2026-09-20'])
+
+  const badge = async () => JSON.parse((await svc.raw('/badge/erin/tokens.json?range=all')).text)
+  assert.equal((await badge()).message, 'private')
+  assert.equal((await b.call('PATCH', '/v1/me', { visibility: { totals: 'public', activity: 'public' } })).status, 200)
+  // 同一个地址五分钟内走边缘缓存，换一个地址才看得到新的可见性
+  const fresh = JSON.parse((await svc.raw('/badge/erin/tokens.json?range=all&tz=0')).text)
+  assert.deepEqual([fresh.message, fresh.color], ['403', 'blue'])
+  assert.equal((await badge()).message, 'private')
+
+  const card = await svc.raw('/card/erin/heatmap.svg?range=all')
+  assert.deepEqual([card.status, card.headers.get('content-type')], [200, 'image/svg+xml; charset=utf-8'])
+  assert.ok(card.text.includes('<title>2026-09-19  302</title>'), card.text.slice(0, 300))
+  assert.equal((await svc.cli('GET', '/v1/users/erin/summary?range=all')).body.facets.join(), 'totals,activity')
+})
+
 test('workerd：命令行登录、令牌、吊销、删号', async () => {
   const b = svc.browser()
   await b.register('carol')

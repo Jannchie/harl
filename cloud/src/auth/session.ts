@@ -11,6 +11,8 @@ export interface Ctx {
   /** 本站的来源（`https://harl.jannchie.com`）：WebAuthn 的 origin、写请求的来源校验都按它 */
   origin: string
   ip: string
+  /** 公开读接口的限流（Cloudflare 的 rate limiting 绑定）；本地开发和测试里没有 */
+  readLimit?: { limit: (o: { key: string }) => Promise<{ success: boolean }> }
 }
 
 const SESSION_MS = 30 * 86_400_000
