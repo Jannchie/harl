@@ -1,0 +1,54 @@
+# harl cloud 的发布：master 上动了 cloud/（或它从 web/ 借的那几个文件）就发到 https://harl.jannchie.com。
+# 发之前在这里把 cloud 自己的测试再跑一遍——这个工作流不等 ci.yml，改动只碰 cloud 时两边是并行的。
+# 需要两个仓库密钥：CLOUDFLARE_API_TOKEN（Workers 脚本、Workers 路由、D1 的编辑权限）和 CLOUDFLARE_ACCOUNT_ID。
+name: deploy-cloud
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - cloud/**
+      # cloud/web 的设计系统和分段控件是从 web/ 引的
+      - web/uno.config.ts
+      - web/src/style.css
+      - web/src/components/Segmented.vue
+  # 手动再发一次（比如回滚之后，或者只改了这个文件想试一下）
+  workflow_dispatch:
+
+# 一次只发一个，排队而不是打断：迁移和发布做到一半被取消比晚几分钟糟
+concurrency:
+  group: deploy-cloud
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: 类型检查与测试
+        run: pnpm --filter harl-cloud typecheck && pnpm --filter harl-cloud test
+      - name: 在 workerd 上的冒烟测试
+        run: pnpm --filter harl-cloud smoke
+
+      # 先迁移后发布：新代码要的表得先在。所以迁移要让还在跑的旧代码也能用（只加不删，删的事放到下一次）
+      - name: 应用迁移
+        run: pnpm --filter harl-cloud run migrate
+      - name: 构建页面并发布
+        run: pnpm --filter harl-cloud run deploy
+
+      - name: 线上检查
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' https://harl.jannchie.com/)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' https://harl.jannchie.com/v1/me)" = 401

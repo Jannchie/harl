@@ -307,7 +307,13 @@ pnpm --filter harl-cloud smoke       # 同样的主流程在 workerd + D1 上再
 本地不用登录 Cloudflare，也不经过 wrangler。`/__dev/login` 建一个 demo 账号并登录，`/__dev/grant` 再造一个待确认的命令行授权——
 只想看登录后的页面时不用真的注册。让本机的 harl 连本地服务：在一个临时数据目录的 `config.toml` 里写 `[cloud] url = "http://127.0.0.1:7465"`。
 
-发布（数据库已经建好，id 在 `wrangler.jsonc` 里；有新的迁移时先跑第二条）：
+发布是自动的：master 上动了 `cloud/`（或它从 `web/` 借的那几个文件），`.github/workflows/deploy-cloud.yml` 就把 cloud 的测试再跑一遍、
+应用迁移、发布、最后查一下线上。也可以在 Actions 页面手动跑这个工作流。它要两个仓库密钥：`CLOUDFLARE_API_TOKEN`
+（Workers 脚本、Workers 路由、D1 的编辑权限）和 `CLOUDFLARE_ACCOUNT_ID`。
+
+迁移先于发布，所以一份迁移要让还在跑的旧代码也能用：只加表加列，删东西放到下一次。
+
+从自己的机器上发（数据库已经建好，id 在 `wrangler.jsonc` 里）：
 
 ```
 cd cloud
