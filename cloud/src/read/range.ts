@@ -1,7 +1,13 @@
 // 时间范围：`7d` / `30d` / `90d` / `365d`（含今天的最近 N 个本地日）、`all`、`2026-11`（一个月）、`2026-W48`（一个 ISO 周）。
 // 服务端只有 UTC 小时桶，"一天"从哪开始由访问者的时区定：tz 是本地时间比 UTC 快多少分钟（东八区 480）。
+//
+// 范围有粗细两档。细的是任意的 N 天、任意的时区；粗的只有上面那几个固定的天数（月和周照旧），日界按 UTC。
+// 看不到"活动"面的人只能问粗的：合计本身不说哪天用了多少，但要是范围的两头能随便挪，两次合计一减就是一天，
+// 挪时区再一减就是一个小时——比活动面给的还细。
 
 const DAY = 86_400
+/** 粗的那一档认的天数 */
+const COARSE_DAYS = [7, 30, 90, 365]
 
 export interface Range {
   /** 规范化后的写法，原样回给客户端 */
@@ -30,25 +36,28 @@ function dayOf(year: number, month: number, date: number): number {
   return Math.floor(Date.UTC(year, month - 1, date) / 1000 / DAY)
 }
 
-/** 看不懂的写法返回 null */
-export function parseRange(raw: string | null, tz: number, now: number): Range | null {
+/** 看不懂的写法返回 null。`fine` 为假时只收粗的那一档，时区一律当 UTC */
+export function parseRange(raw: string | null, tzGiven: number, now: number, fine = true): Range | null {
   const key = raw ?? '30d'
+  const tz = fine ? tzGiven : 0
   const nowSecs = Math.floor(now / 1000)
-  // 到下一个整点为止：当前这个小时的桶也算进去
-  const upTo = (Math.floor(nowSecs / 3600) + 1) * 3600
+  const today = localDay(nowSecs, tz)
+  // 到下一个整点为止：当前这个小时的桶也算进去。时区带半小时的，下一个整点可能已经是本地的明天，那就到今天结束为止
+  const upTo = Math.min((Math.floor(nowSecs / 3600) + 1) * 3600, dayStart(today + 1, tz))
 
   if (key === 'all') return { key, from: 0, to: upTo, previous: null, tz }
 
-  const days = /^(\d{1,4})d$/.exec(key)
+  // 不收前导零：同一个范围只有一种写法
+  const days = /^([1-9]\d{0,3})d$/.exec(key)
   if (days) {
     const n = Number(days[1])
-    if (n < 1 || n > 3660) return null
-    const first = localDay(nowSecs, tz) - (n - 1)
+    if (n > 3660 || (!fine && !COARSE_DAYS.includes(n))) return null
+    const first = today - (n - 1)
     const from = dayStart(first, tz)
     return { key, from, to: upTo, previous: { from: from - n * DAY, to: from }, tz }
   }
 
-  const month = /^(\d{4})-(\d{2})$/.exec(key)
+  const month = /^(2[01]\d{2})-(\d{2})$/.exec(key)
   if (month) {
     const [y, m] = [Number(month[1]), Number(month[2])]
     if (m < 1 || m > 12) return null
@@ -56,13 +65,15 @@ export function parseRange(raw: string | null, tz: number, now: number): Range |
     return { key, from: dayStart(start, tz), to: dayStart(end, tz), previous: { from: dayStart(before, tz), to: dayStart(start, tz) }, tz }
   }
 
-  const week = /^(\d{4})-W(\d{2})$/.exec(key)
+  const week = /^(2[01]\d{2})-W(\d{2})$/.exec(key)
   if (week) {
     const [y, w] = [Number(week[1]), Number(week[2])]
     if (w < 1 || w > 53) return null
     // ISO 周：第 1 周是含 1 月 4 日的那一周，周一开始。1970-01-01（日序号 0）是周四
     const jan4 = dayOf(y, 1, 4)
     const monday = jan4 - ((jan4 + 3) % 7) + (w - 1) * 7
+    // 第 53 周不是每年都有：一周算哪一年看它的周四
+    if (new Date((monday + 3) * DAY * 1000).getUTCFullYear() !== y) return null
     return { key, from: dayStart(monday, tz), to: dayStart(monday + 7, tz), previous: { from: dayStart(monday - 7, tz), to: dayStart(monday, tz) }, tz }
   }
   return null

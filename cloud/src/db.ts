@@ -547,7 +547,8 @@ export class Db {
 
   /** 价格表的全部行（几十行）。写入不走这里，见 scripts/prices.ts */
   async prices() {
-    const r = await this.q('SELECT model, schedule FROM prices').all<{ model: string, schedule: string }>()
+    // 这张表由 scripts/prices.ts 写，行数它自己封了顶；这里再封一道，表万一被灌大了也不至于每个实例都整张读进来
+    const r = await this.q('SELECT model, schedule FROM prices ORDER BY updated_at DESC LIMIT 2000').all<{ model: string, schedule: string }>()
     return r.results
   }
 

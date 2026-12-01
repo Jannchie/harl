@@ -11,6 +11,13 @@ export type Level = (typeof LEVELS)[number]
 
 export type Visibility = Record<Facet, Level>
 
+/**
+ * 合计是其余各面的前提：按模型、按 harness、按天的数字加起来就是合计，公开了它们就等于公开了合计。
+ * 所以别的面不能比合计更开放——设置交上来时这么验，库里读出来时也这么夹一遍
+ */
+const rank = (l: Level) => LEVELS.indexOf(l)
+const consistent = (v: Visibility) => FACETS.every(f => rank(v[f]) <= rank(v.totals))
+
 /** owner：登录的本人；key：带着对的只读 key；anon：其余所有人 */
 export type Viewer = 'owner' | 'key' | 'anon'
 
@@ -25,16 +32,18 @@ export function parseVisibility(json: string): Visibility {
     // 当成什么都没写
   }
   const level = (v: unknown): Level => (LEVELS as readonly unknown[]).includes(v) ? (v as Level) : 'private'
-  return Object.fromEntries(FACETS.map(f => [f, level(stored[f])])) as Visibility
+  const totals = level(stored.totals)
+  return Object.fromEntries(FACETS.map(f => [f, rank(level(stored[f])) > rank(totals) ? totals : level(stored[f])])) as Visibility
 }
 
-/** 设置页交上来的可见性：只认已知的面和级别，别的一概不收；不合格返回 null */
+/** 设置页交上来的可见性：只认已知的面和级别，别的面不能比合计更开放；不合格返回 null */
 export function validVisibility(v: unknown): Visibility | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null
   const given = v as Record<string, unknown>
   if (Object.keys(given).some(k => !(FACETS as readonly string[]).includes(k))) return null
   if (Object.values(given).some(l => !(LEVELS as readonly unknown[]).includes(l))) return null
-  return Object.fromEntries(FACETS.map(f => [f, (given[f] as Level | undefined) ?? 'private'])) as Visibility
+  const full = Object.fromEntries(FACETS.map(f => [f, (given[f] as Level | undefined) ?? 'private'])) as Visibility
+  return consistent(full) ? full : null
 }
 
 /** 这个访问者看得到哪些面 */

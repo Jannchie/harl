@@ -28,7 +28,10 @@ export function duration(ms: number): string {
   return `${hours >= 100 ? compact(hours) : hours.toFixed(hours < 10 ? 1 : 0)}h`
 }
 
-/** 进 XML / SVG 的文字：模型名、用户名都是别人给的字符串 */
+/** XML 1.0 不许出现的码位：控制字符（制表、换行除外）、U+FFFE、U+FFFF */
+const ILLEGAL =new RegExp(`[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F${String.fromCharCode(0xFFFE, 0xFFFF)}]`, 'g')
+
+/** 进 XML / SVG 的文字：模型名、用户名都是别人给的字符串。不合法的码位直接去掉，不然整张图不是合法的 XML */
 export function esc(s: string): string {
-  return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll('\'', '&#39;')
+  return s.replace(ILLEGAL, '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll('\'', '&#39;')
 }
