@@ -16,12 +16,12 @@
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
+    "harl-ui": "workspace:*",
     "llm-pricing": "^0.20.0",
     "vue": "^3.5.43",
     "vue-i18n": "11.4.14"
   },
   "devDependencies": {
-    "@jannchie/iconify-json": "^0.20.0",
     "@types/node": "^24.0.0",
     "@unocss/reset": "^66.13.0",
     "@vitejs/plugin-vue": "^6.0.9",

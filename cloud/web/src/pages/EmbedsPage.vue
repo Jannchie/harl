@@ -3,6 +3,8 @@
 // 预览用的就是那个公开地址，不带登录状态——这里看到什么，别人就看到什么。
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Segmented from 'harl-ui/Segmented.vue'
+import SelectMenu from 'harl-ui/SelectMenu.vue'
 import CopyField from '../components/CopyField.vue'
 import { locale } from '../i18n'
 import { me, resetReadKey } from '../lib/account'
@@ -29,6 +31,26 @@ const error = ref('')
 const failed = ref('')
 
 const rangeLabels: Record<string, string> = { '7d': 'range.d7', '30d': 'range.d30', '90d': 'range.d90', '365d': 'range.d365', all: 'range.all' }
+const defaultRange = computed(() => (kind.value === 'card' ? CARD_RANGE[card.value] : '30d'))
+const kindOptions = computed(() => [
+  { value: 'card' as const, label: t('embeds.card') },
+  { value: 'badge' as const, label: t('embeds.badge') },
+])
+const themeOptions = computed(() => [
+  { value: 'dark' as const, label: t('embeds.dark') },
+  { value: 'light' as const, label: t('embeds.light') },
+])
+const projectOptions = computed(() => [{ value: '', label: t('projects.all') }, ...projects.value.map((p) => ({ value: p.name, label: p.name }))])
+const metricOptions = computed(() => METRICS.map((m) => ({ value: m, label: t(`embeds.metrics.${m}`) })))
+const cardOptions = computed(() => CARDS.map((c) => ({ value: c, label: t(`embeds.cards.${c}`) })))
+// 这种内容默认的那个范围记成空值：地址里不写它
+const rangeOptions = computed(() => PRESETS.map((p) => ({ value: p === defaultRange.value ? '' : p, label: t(rangeLabels[p]!) })))
+const styleOptions = BADGE_STYLES.map((s) => ({ value: s, label: s }))
+const langOptions = [
+  { value: 'en', label: 'English' },
+  { value: 'zh-CN', label: '简体中文' },
+  { value: 'ja', label: '日本語' },
+]
 const facet = computed(() => (kind.value === 'badge' ? METRIC_FACET[metric.value] : CARD_FACET[card.value]))
 const projects = computed(() => me.value?.projects ?? [])
 // 只看一个项目时，合计用这个项目自己的级别；别的面取账号上的设置和项目级别里更严的那个（和服务端同一条规则）
@@ -40,7 +62,7 @@ const byProject = computed(() => {
 const level = computed<Level>(() => (byProject.value ? projectLevel.value! : me.value!.visibility[facet.value]))
 // 提示里说的是谁的级别：项目的，还是账号上那个面的
 const subject = computed(() => (byProject.value ? project.value : t(`facets.${facet.value}`)))
-const effectiveRange = computed(() => range.value || (kind.value === 'card' ? CARD_RANGE[card.value] : '30d'))
+const effectiveRange = computed(() => range.value || defaultRange.value)
 const key = computed(() => (level.value === 'link' ? me.value!.read_key : null))
 
 const url = computed(() => {
@@ -73,58 +95,37 @@ async function makeKey() {
       <section class="panel embeds__form">
         <div class="field">
           <span class="field__label">{{ t('embeds.kind') }}</span>
-          <div class="segmented segmented--wide" role="radiogroup" :aria-label="t('embeds.kind')">
-            <button type="button" role="radio" class="segmented__option" :class="{ 'is-active': kind === 'card' }" :aria-checked="kind === 'card'" @click="kind = 'card'">{{ t('embeds.card') }}</button>
-            <button type="button" role="radio" class="segmented__option" :class="{ 'is-active': kind === 'badge' }" :aria-checked="kind === 'badge'" @click="kind = 'badge'">{{ t('embeds.badge') }}</button>
-          </div>
+          <Segmented v-model="kind" wide :options="kindOptions" :label="t('embeds.kind')" />
         </div>
 
-        <label v-if="projects.length" class="field">
+        <div v-if="projects.length" class="field">
           <span class="field__label">{{ t('projects.label') }}</span>
-          <select v-model="project" class="input">
-            <option value="">{{ t('projects.all') }}</option>
-            <option v-for="p in projects" :key="p.name" :value="p.name">{{ p.name }}</option>
-          </select>
-        </label>
+          <SelectMenu v-model="project" block :options="projectOptions" :label="t('projects.label')" />
+        </div>
 
-        <label class="field">
+        <div class="field">
           <span class="field__label">{{ t('embeds.content') }}</span>
-          <select v-if="kind === 'badge'" v-model="metric" class="input">
-            <option v-for="m in METRICS" :key="m" :value="m">{{ t(`embeds.metrics.${m}`) }}</option>
-          </select>
-          <select v-else v-model="card" class="input">
-            <option v-for="c in CARDS" :key="c" :value="c">{{ t(`embeds.cards.${c}`) }}</option>
-          </select>
-        </label>
+          <SelectMenu v-if="kind === 'badge'" v-model="metric" block :options="metricOptions" :label="t('embeds.content')" />
+          <SelectMenu v-else v-model="card" block :options="cardOptions" :label="t('embeds.content')" />
+        </div>
 
-        <label class="field">
+        <div class="field">
           <span class="field__label">{{ t('range.label') }}</span>
-          <select v-model="range" class="input">
-            <option v-for="p in PRESETS" :key="p" :value="p === (kind === 'card' ? CARD_RANGE[card] : '30d') ? '' : p">{{ t(rangeLabels[p]!) }}</option>
-          </select>
-        </label>
+          <SelectMenu v-model="range" block :options="rangeOptions" :label="t('range.label')" />
+        </div>
 
-        <label v-if="kind === 'badge'" class="field">
+        <div v-if="kind === 'badge'" class="field">
           <span class="field__label">{{ t('embeds.style') }}</span>
-          <select v-model="style" class="input">
-            <option v-for="s in BADGE_STYLES" :key="s" :value="s">{{ s }}</option>
-          </select>
-        </label>
+          <SelectMenu v-model="style" block :options="styleOptions" :label="t('embeds.style')" />
+        </div>
         <div v-else class="field">
           <span class="field__label">{{ t('embeds.theme') }}</span>
-          <div class="segmented segmented--wide" role="radiogroup" :aria-label="t('embeds.theme')">
-            <button type="button" role="radio" class="segmented__option" :class="{ 'is-active': theme === 'dark' }" :aria-checked="theme === 'dark'" @click="theme = 'dark'">{{ t('embeds.dark') }}</button>
-            <button type="button" role="radio" class="segmented__option" :class="{ 'is-active': theme === 'light' }" :aria-checked="theme === 'light'" @click="theme = 'light'">{{ t('embeds.light') }}</button>
-          </div>
+          <Segmented v-model="theme" wide :options="themeOptions" :label="t('embeds.theme')" />
         </div>
-        <label class="field">
+        <div class="field">
           <span class="field__label">{{ t('nav.language') }}</span>
-          <select v-model="lang" class="input">
-            <option value="en">English</option>
-            <option value="zh-CN">简体中文</option>
-            <option value="ja">日本語</option>
-          </select>
-        </label>
+          <SelectMenu v-model="lang" block :options="langOptions" :label="t('nav.language')" />
+        </div>
       </section>
 
       <div class="embeds__out">

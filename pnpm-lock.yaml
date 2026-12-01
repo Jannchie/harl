@@ -16,6 +16,9 @@ importers:
       '@simplewebauthn/server':
         specifier: ^14.1.0
         version: 14.1.0
+      harl-ui:
+        specifier: workspace:*
+        version: link:../ui
       llm-pricing:
         specifier: ^0.20.0
         version: 0.20.0
@@ -26,9 +29,6 @@ importers:
         specifier: 11.4.14
         version: 11.4.14(vue@3.5.43(typescript@5.9.3))
     devDependencies:
-      '@jannchie/iconify-json':
-        specifier: ^0.20.0
-        version: 0.20.0
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -56,6 +56,18 @@ importers:
       wrangler:
         specifier: ^4.169.1
         version: 4.169.1(@types/node@24.19.4)
+
+  ui:
+    dependencies:
+      '@jannchie/iconify-json':
+        specifier: ^0.20.0
+        version: 0.20.0
+      unocss:
+        specifier: ^66.10.5
+        version: 66.10.5(cac@7.0.0)(rollup@4.63.3)(srvx@1.0.5)(vite@7.3.6(@types/node@24.19.4)(jiti@2.7.0))
+      vue:
+        specifier: ^3.5.43
+        version: 3.5.43(typescript@5.9.3)
 
   web:
     dependencies:

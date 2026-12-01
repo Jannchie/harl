@@ -74,6 +74,7 @@ export default {
     models: 'Models',
     providers: 'Harnesses',
     rhythm: 'Active hours',
+    peak: 'Busiest: {when} · {turns}',
     turns: '{n} turns',
     sessionCount: '{n} sessions',
     less: 'Less',

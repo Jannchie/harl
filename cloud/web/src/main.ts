@@ -4,9 +4,9 @@ import { i18n } from './i18n'
 import { router } from './router'
 import '@unocss/reset/tailwind.css'
 // 共用的组件类在工具类之前、token 在之后：同一个元素上工具类赢，token 盖掉预设里同名的变量
-import './styles/components.css'
+import 'harl-ui/components.css'
 import './styles/bare.css'
 import 'virtual:uno.css'
-import './style.css'
+import 'harl-ui/tokens.css'
 
 createApp(App).use(i18n).use(router).mount('#app')

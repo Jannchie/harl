@@ -3,6 +3,7 @@
 // 概览页（本人看全部）和个人主页（按可见性裁剪过）用的是同一个：没有的面那一块就不画。
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Segmented from 'harl-ui/Segmented.vue'
 import type { Summary } from '../lib/api'
 import { compact, delta, duration, plain, usd } from '../lib/format'
 import { series } from '../lib/summary'
@@ -14,6 +15,10 @@ const props = defineProps<{ summary: Summary }>()
 const { t } = useI18n()
 
 const metric = ref<'tokens' | 'cost'>('tokens')
+const metrics = computed(() => [
+  { value: 'tokens' as const, label: t('stats.tokens') },
+  { value: 'cost' as const, label: t('stats.cost') },
+])
 
 interface Figure {
   key: string
@@ -68,14 +73,7 @@ const providers = computed(() => props.summary.providers?.map((p) => ({ name: p.
     <section v-if="trend" class="panel block">
       <div class="block__head">
         <h2 class="section-title">{{ trend.weekly ? t('stats.weekly') : t('stats.daily') }}</h2>
-        <div class="segmented segmented--sm" role="radiogroup" :aria-label="t('stats.metric')">
-          <button type="button" role="radio" class="segmented__option" :class="{ 'is-active': metric === 'tokens' }" :aria-checked="metric === 'tokens'" @click="metric = 'tokens'">
-            {{ t('stats.tokens') }}
-          </button>
-          <button type="button" role="radio" class="segmented__option" :class="{ 'is-active': metric === 'cost' }" :aria-checked="metric === 'cost'" @click="metric = 'cost'">
-            {{ t('stats.cost') }}
-          </button>
-        </div>
+        <Segmented v-model="metric" small :options="metrics" :label="t('stats.metric')" />
       </div>
       <TrendChart :points="trend.points" :weekly="trend.weekly" :metric="metric" />
     </section>

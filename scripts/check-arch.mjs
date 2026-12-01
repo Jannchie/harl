@@ -268,6 +268,27 @@ const WORKER_BANNED = ['vue', 'vue-i18n', 'vue-router', 'echarts']
   }
 }
 
+// ---- ui ----
+// 两套界面共用的包（设计 token、组件类、几个组件）。它不认识用它的页面：不引 web/、cloud/ 下的东西，也不带文案和路由
+// ——要显示的字由用它的页面传进来。
+const UI_DIR = 'ui/src'
+const UI_BANNED = ['vue-i18n', 'vue-router', 'echarts']
+for (const file of walk(path.join(root, UI_DIR), ['.ts', '.vue'])) {
+  checked++
+  const text = readFileSync(file, 'utf8')
+  const specs = [
+    ...text.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g),
+    ...text.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g),
+    ...text.matchAll(/^\s*import\s+['"]([^'"]+)['"]/gm),
+  ]
+  for (const m of specs) {
+    const outside = m[1].startsWith('.') && path.relative(path.join(root, UI_DIR), path.resolve(path.dirname(file), m[1])).startsWith('..')
+    if (outside || UI_BANNED.includes(m[1])) {
+      problems.push(`${rel(file)}:${lineOf(text, m.index)}: ui 不该 import ${m[1]}（它不认识用它的页面，也不带文案和路由）`)
+    }
+  }
+}
+
 if (problems.length) {
   console.error(`架构约束：${problems.length} 处违反\n` + problems.map(p => '  ' + p).join('\n'))
   process.exit(1)

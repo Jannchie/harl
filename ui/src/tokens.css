@@ -1,14 +1,7 @@
 /*
- * harl cloud 的设计 token 和元素默认样式。设计语言照搬自 audoria（E:/code/audoria/web/src/style.css）：
+ * harl 两套界面（本地的 web/、云端的 cloud/web/）共用的设计 token 和元素默认样式。设计语言源自 audoria：
  * 侧栏在底色上，页面是嵌在里面浅一档的面板；字小而紧，层级靠字重、颜色和间距；控件没有描边，靠填充色区分；
- * 线只用来分结构。只有深色。图表的颜色（--chart-*、--seq-*）是这里加的，原文件没有。下面是原文件的说明。
- *
- * Design tokens and element defaults.
- *
- * The interface is a quiet tool: a sidebar on the app base, the page in an
- * inset panel one step lighter, compact type. Hierarchy comes from weight,
- * colour and spacing rather than size. Controls have no outline; they are told
- * apart by their fill. Lines only separate structure.
+ * 线只用来分结构。默认深色；<html data-scheme="light"> 换成浅色（云端不设这个属性，所以只有深色）。
  *
  * Tokens
  *   Surfaces  --bg (app base, sidebar) < --surface (the page panel)
@@ -20,8 +13,10 @@
  *             surface carries which ladder is listed at the roles below).
  *   Lines     --line (structure) < --line-2 (floating layers) < --line-3
  *   Text      --text / --text-2 / --text-3 / --text-disabled
- *   Accent    --accent (light fill) with --accent-hover / --accent-contrast
+ *   Accent    --accent (the strongest fill) with --accent-hover / --accent-contrast
  *   Status    --danger / --success / --warning / --info, each with a -soft fill
+ *   Charts    --chart-1…8 (categorical, fixed order), --chart-other,
+ *             --seq-1…7 (one hue, near zero → large), --chart-grid / --chart-axis
  *   Shape     --radius-sm 6 / --radius-md 8 / --radius-lg 12 / --radius-full
  *   Motion    --duration-fast 120ms / --duration-base 160ms, --ease
  *   Layout    --page-pad, --page-narrow, --sidebar-w
@@ -29,8 +24,7 @@
  * This file loads after UnoCSS so the tokens also override the preset theme
  * variables of the same name (--font-sans, --font-mono, --radius-*). The
  * shared classes (.btn, .input, .list-row, ...) are plain global CSS in
- * styles/components.css, which loads before UnoCSS so a utility on the same
- * element still wins.
+ * components.css, which loads before UnoCSS.
  */
 
 @font-face {
@@ -57,7 +51,7 @@
   font-family: 'Berkeley Mono';
   src: url('https://cdn.jannchie.com/fonts/variants/BerkeleyMono-Bold.woff2') format('woff2');
   font-style: normal;
-  font-weight: 500;
+  font-weight: 500 700;
   font-display: swap;
   /* Latin only — CJK glyphs fall through to the monospace fallbacks below. */
   unicode-range: U+0000-02FF, U+0300-036F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F, U+2190-21FF, U+2300-23FF;
@@ -67,7 +61,7 @@
   font-family: 'Berkeley Mono';
   src: url('https://cdn.jannchie.com/fonts/variants/BerkeleyMono-Bold-Oblique.woff2') format('woff2');
   font-style: oblique;
-  font-weight: 500;
+  font-weight: 500 700;
   font-display: swap;
   /* Latin only — CJK glyphs fall through to the monospace fallbacks below. */
   unicode-range: U+0000-02FF, U+0300-036F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F, U+2190-21FF, U+2300-23FF;
@@ -110,16 +104,21 @@
   --groove: var(--surface-4);
   /* Where content is still to come: skeletons. */
   --placeholder: var(--surface-2);
+  /* The same ladder on a raised box (.panel, .dialog, .popover). */
+  --raised-fill: var(--surface-4);
+  --raised-fill-hover: var(--line-2);
+  --raised-fill-active: var(--line-3);
 
   /* ---- Lines: structure only, never on a control ---- */
   --line: #2a2a2f;
   --line-2: #38383f;
   --line-3: #48484f;
 
-  /* ---- Text ---- */
+  /* ---- Text ----
+     --text-3（图注、次要的数字）在页面和卡片上都过 4.5:1。 */
   --text: #ededf0;
   --text-2: #a1a1aa;
-  --text-3: #7c7c86;
+  --text-3: #8e8e98;
   --text-disabled: #5a5a62;
 
   /* ---- Accent: a light fill. Anything filled with it takes --accent-contrast text. ---- */
@@ -138,19 +137,30 @@
   --info-soft: rgba(106, 166, 248, 0.12);
 
   /* ---- 图表 ----
-     分类色按这个顺序发，不循环；第 6 个系列起并进"其他"。在 --surface 和 --surface-2 上的可辨度
-     （含三种色盲模拟）用 dataviz 的校验脚本跑过。文字不用这些颜色，系列的身份靠旁边的色块。 */
+     分类色按这个顺序发，不循环；放不下的系列并进"其他"。在各层表面上的可辨度（含三种色盲模拟）用 dataviz
+     的校验脚本跑过，改色前重跑。文字不用这些颜色，系列的身份靠旁边的色块。
+     深色下分类色的明度压在 OKLCH L ≤ 0.67 以内；--chart-6-soft 是 --chart-6 同色相退后一档。 */
   --chart-1: #4f8fe6;
   --chart-2: #ae4e22;
   --chart-3: #1cab93;
   --chart-4: #bb8b1c;
   --chart-5: #cf6f96;
+  --chart-6: #68a74b;
+  --chart-6-soft: #3a7716;
+  --chart-7: #9288d0;
+  --chart-8: #d96f6f;
   --chart-other: #6b6b70;
-  /* 量的大小：同一个色相，由暗到亮 4 档；没有数据是 --groove */
-  --seq-1: #184f95;
-  --seq-2: #256abf;
-  --seq-3: #3987e5;
-  --seq-4: #9ec5f4;
+  /* 量的大小：同一个色相 7 档，近零退到表面，越大越亮；没有数据是 --groove */
+  --seq-1: #172235;
+  --seq-2: #184f95;
+  --seq-3: #256abf;
+  --seq-4: #3987e5;
+  --seq-5: #6da7ec;
+  --seq-6: #9ec5f4;
+  --seq-7: #cde2fb;
+  /* 网格线和轴：退到后面的细线，在卡片上也看得见 */
+  --chart-grid: #323238;
+  --chart-axis: #48484f;
 
   /* ---- Shape ---- */
   --radius-sm: 6px;
@@ -166,6 +176,7 @@
   /* ---- Focus and floating layers ---- */
   --focus: rgba(237, 237, 240, 0.6);
   --focus-ring: 0 0 0 2px rgba(237, 237, 240, 0.18);
+  --selection: rgba(237, 237, 240, 0.2);
   /* Flat: floating layers stand apart by their lighter fill and a --line-2 border. */
   --shadow-pop: none;
 
@@ -188,6 +199,79 @@
   color: var(--text);
 }
 
+/*
+ * 浅色：同一套结构，明暗反过来。侧栏的底色是浅灰，页面面板是白的，卡片和控件的填充比它所在的表面深，
+ * 越“用力”（悬停、选中）越深。浮层是白底，靠 --line-2 的边和一层很淡的投影和页面分开。
+ */
+:root[data-scheme='light'] {
+  color-scheme: light;
+
+  --bg: #f0f0f3;
+  --surface: #ffffff;
+  --surface-2: #f4f4f6;
+  --surface-3: #ececf0;
+  --surface-4: #e2e2e7;
+  --pop: #ffffff;
+  --scrim: rgba(0, 0, 0, 0.32);
+
+  --fill: #e6e6ea;
+  --fill-hover: #dcdce1;
+  --fill-active: #d0d0d6;
+  --groove: #dcdce1;
+  --placeholder: #ececf0;
+  --raised-fill: #e6e6ea;
+  --raised-fill-hover: #dcdce1;
+  --raised-fill-active: #d0d0d6;
+
+  --line: #e2e2e6;
+  --line-2: #d0d0d6;
+  --line-3: #b4b4bc;
+
+  --text: #18181b;
+  --text-2: #4b4b54;
+  --text-3: #62626b;
+  --text-disabled: #a1a1aa;
+
+  --accent: #18181b;
+  --accent-hover: #2e2e33;
+  --accent-contrast: #fafafa;
+
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.1);
+  --success: #15803d;
+  --success-soft: rgba(21, 128, 61, 0.1);
+  --warning: #9a5b06;
+  --warning-soft: rgba(154, 91, 6, 0.12);
+  --info: #1d4ed8;
+  --info-soft: rgba(29, 78, 216, 0.1);
+
+  --chart-1: #2a78d6;
+  --chart-2: #c45920;
+  --chart-3: #12a594;
+  --chart-4: #d6960a;
+  --chart-5: #d9709a;
+  --chart-6: #4f8d27;
+  --chart-6-soft: #7fbf5c;
+  --chart-7: #6f63b8;
+  --chart-8: #d9595a;
+  --chart-other: #8f8f94;
+  /* 浅色下顺序渐变正向：近零贴着表面，越大越深 */
+  --seq-1: #dbe8fb;
+  --seq-2: #9ec5f4;
+  --seq-3: #6da7ec;
+  --seq-4: #3987e5;
+  --seq-5: #256abf;
+  --seq-6: #184f95;
+  --seq-7: #0d366b;
+  --chart-grid: #e6e6ea;
+  --chart-axis: #c8c8cf;
+
+  --focus: rgba(24, 24, 27, 0.55);
+  --focus-ring: 0 0 0 2px rgba(24, 24, 27, 0.14);
+  --selection: rgba(24, 24, 27, 0.14);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
 @media (min-width: 768px) {
   :root {
     --page-pad: 1.5rem;
@@ -195,17 +279,16 @@
 }
 
 /* A raised surface is itself one of the lighter greys, so a fill made for the
-   page would sink into it. On it the same ladder starts two steps higher; its
-   top steps are the greys the stronger lines use. This is the only place a
-   surface changes how controls look: the controls themselves never ask where
-   they are. */
+   page would sink into it. On it the same ladder starts two steps higher. This
+   is the only place a surface changes how controls look: the controls
+   themselves never ask where they are. */
 .panel,
 .dialog,
 .popover {
-  --fill: var(--surface-4);
-  --fill-hover: var(--line-2);
-  --fill-active: var(--line-3);
-  --placeholder: var(--surface-4);
+  --fill: var(--raised-fill);
+  --fill-hover: var(--raised-fill-hover);
+  --fill-active: var(--raised-fill-active);
+  --placeholder: var(--raised-fill);
 }
 
 :focus {
@@ -261,7 +344,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 ::selection {
-  background-color: rgba(237, 237, 240, 0.2);
+  background-color: var(--selection);
 }
 
 /* Prevent iOS Safari from auto-zooming when inputs are focused.
