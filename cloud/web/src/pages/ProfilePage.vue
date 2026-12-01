@@ -34,7 +34,7 @@ const notFound = computed(() => error.value instanceof ApiError && error.value.c
         <span v-if="own" class="chip chip--sm">{{ t('profile.asVisitor') }}</span>
       </div>
       <div v-if="data?.facets.length" class="page-header__actions">
-        <RangePicker v-model="range" />
+        <RangePicker v-model="range" :months="data.facets.includes('activity')" />
       </div>
     </header>
 

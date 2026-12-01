@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// 时间范围：几个预设，或者挑一个月。值就是接口的 range 参数（7d / all / 2026-11）
+// 时间范围：几个预设，或者挑一个月。值就是接口的 range 参数（7d / all / 2026-11）。
+// 月份只有看得到"活动"面的人能问（服务端的规则，见 cloud/src/read/range.ts）：`months` 为假时不给这个输入框
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isMonth, PRESETS } from '../lib/summary'
 
 const model = defineModel<string>({ required: true })
+withDefaults(defineProps<{ months?: boolean }>(), { months: true })
 const { t } = useI18n()
 
 const labels: Record<(typeof PRESETS)[number], string> = { '7d': 'range.d7', '30d': 'range.d30', '90d': 'range.d90', '365d': 'range.d365', all: 'range.all' }
@@ -31,7 +33,7 @@ const month = computed({
         {{ t(labels[p]) }}
       </button>
     </div>
-    <input v-model="month" type="month" class="input range__month num" :class="{ 'is-set': month }" :aria-label="t('range.month')" />
+    <input v-if="months" v-model="month" type="month" class="input range__month num" :class="{ 'is-set': month }" :aria-label="t('range.month')" />
   </div>
 </template>
 

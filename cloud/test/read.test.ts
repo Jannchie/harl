@@ -138,9 +138,9 @@ test('合计是其余各面的前提：别的面不能比合计更开放', async
 test('看不到活动面的人只能问粗的范围：合计不能被挪着范围和时区减出每天、每小时的数', async () => {
   const { svc, b } = await seeded()
   await publish(b, { totals: 'public' })
-  // 任意的 N 天不收；固定的那几个、月、周、全部照常
-  for (const fine of ['1d', '2d', '14d', '31d']) assert.equal((await summary(svc, `?range=${fine}`)).body.error, 'bad_range', fine)
-  for (const coarse of ['7d', '30d', '90d', '365d', 'all', '2026-11', '2026-W49']) assert.equal((await summary(svc, `?range=${coarse}`)).status, 200, coarse)
+  // 任意的 N 天不收，月和周也不收：它们的两头和"最近 N 天"的对不齐，周六问 7d 和本周，一减就是上周日那一天
+  for (const fine of ['1d', '2d', '14d', '31d', '2026-11', '2026-W49']) assert.equal((await summary(svc, `?range=${fine}`)).body.error, 'bad_range', fine)
+  for (const coarse of ['7d', '30d', '90d', '365d', 'all']) assert.equal((await summary(svc, `?range=${coarse}`)).status, 200, coarse)
   // 时区不听他的：日界一律按 UTC。东九区的本人看到今天从 15:00Z 开始，别人看到的还是 00:00Z
   const [utc, shifted, own] = [(await summary(svc, '?range=30d')).body, (await summary(svc, '?range=30d&tz=540')).body, (await summary(b, '?range=30d&tz=540')).body]
   assert.deepEqual([shifted.range, shifted.totals], [utc.range, utc.totals])
@@ -343,7 +343,7 @@ test('范围的边界', () => {
   const india = parseRange('1d', 330 * 60, late)!
   assert.deepEqual([iso(india.from), iso(india.to)], ['2026-11-30T18:30:00.000Z', '2026-12-01T18:30:00.000Z'])
   // 粗的一档：只有固定的天数，时区当 UTC
-  assert.equal(parseRange('14d', 0, now, false), null)
+  for (const fine of ['14d', '2026-11', '2026-W49']) assert.equal(parseRange(fine, 0, now, false), null, fine)
   assert.deepEqual([parseRange('7d', 540 * 60, now, false)!.tz, iso(parseRange('7d', 540 * 60, now, false)!.from)], [0, '2026-11-25T00:00:00.000Z'])
   assert.deepEqual([tzSeconds('540'), tzSeconds('-9999'), tzSeconds('9999'), tzSeconds('abc'), tzSeconds(null)], [32_400, -43_200, 50_400, 0, 0])
 })
