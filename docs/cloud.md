@@ -1,12 +1,12 @@
-# harl cloud：登录、统计上传、个人主页、报表与徽章
+# harl cloud：登录、统计上传、个人主页、报表、徽章与卡片
 
-状态：前 3 个阶段已实现（本地汇总和 `harl cloud preview`；服务端骨架、通行密钥账号、`harl cloud login`；上传），2026-12-01 起部署在 <https://harl.jannchie.com>；可见性、徽章、主页是设计。
+状态：前 5 个阶段已实现（本地汇总和 `harl cloud preview`；服务端骨架、通行密钥账号、`harl cloud login`；上传；可见性、徽章和卡片；主页与报表），2026-12-01 起部署在 <https://harl.jannchie.com>；本地 WebUI 里的登录入口是设计。
 
 ## 目标
 
 - 在云服务上用通行密钥注册账号，不依赖第三方账号；命令行在浏览器里确认一次就登录。
 - 登录后把**统计汇总**定时上传到 harl 云服务。
-- 云服务提供个人主页 `/u/<用户名>`、按周 / 按月的简易报表，以及可以放进 README 和自我介绍页面的 shields 徽章。
+- 云服务提供个人主页 `/u/<用户名>`、按时间范围的简易报表，以及可以放进 README 和自我介绍页面的徽章和 SVG 卡片。
 - 哪些数字给谁看由用户分面设置：私有、凭链接、公开三级。
 
 ## 非目标
@@ -27,6 +27,7 @@
 | 服务端 | 一个 Cloudflare Worker + 一个 D1（TypeScript），代码在本仓库 `cloud/` | 免运维、近乎零成本，徽章走边缘缓存；前端已在用 `llm-pricing`，服务端可以直接复用来算费用。页面、接口、徽章同一个 Worker：通行密钥和 Cookie 都按域名算，同源就不用跨域 |
 | 时间粒度 | UTC 小时桶 | 主页可以按访问者时区显示，也能支持“最近 24h”；按天分桶做不到 |
 | 费用 | 服务端读取时计算 | 客户端只传 token；价格目录会更新，存 token 才能事后重算 |
+| 徽章和卡片 | 徽章交给 shields 画，卡片自己画 | 徽章的样式参数是现成的生态；卡片（趋势、占比、热力图）没有哪个现成的服务能画，SVG 由 Worker 直接拼字符串，不引图表库 |
 | 命令 | 都在 `harl cloud` 下面：`login` / `logout` / `preview` | 顶层的 `harl login` 说不清登录的是什么（`[remote]` 的对象存储也有凭据）；放在一组里 `harl cloud --help` 就是这个功能的说明 |
 | 上报哪些机器 | 本机看得到的全部机器，行里带各自的 machine；自己上报过的机器以它自己为准 | 只采集的远程机器（`harl agent`）不用逐台登录；规则见「客户端什么时候传」 |
 | 可见性 | 分面设三级：私有 / 凭链接 / 公开 | 一个"主页公开"开关太粗：想放 tokens 徽章的人不一定愿意公开模型分布和作息 |
@@ -37,7 +38,8 @@
 ```
 本机 harl ──(小时桶 + 机器令牌)──────────┐
 浏览器 ────(通行密钥 → Cookie)──────────┼──▶ Worker ──▶ D1
-README ──▶ shields.jannchie.com ──(取 JSON)─┘
+README ──▶ shields.jannchie.com ──(取 JSON)─┤
+README ──(卡片的 SVG)──────────────────────┘
 ```
 
 `cloud/src` 分四块，SQL 只在 `db.ts` 里：
@@ -45,8 +47,8 @@ README ──▶ shields.jannchie.com ──(取 JSON)─┘
 | 模块 | 负责 |
 | --- | --- |
 | `auth` | 通行密钥注册和登录、恢复码、设备授权、会话、机器令牌 |
-| `ingest`（第 3 阶段） | 校验上传、整桶覆盖；"自己上报的机器为准"只在这里判断 |
-| `read`（第 4 阶段） | 按范围汇总、折算费用、按可见性过滤；主页、报表、徽章都只从这一个出口取数 |
+| `ingest` | 校验上传、整桶覆盖；"自己上报的机器为准"只在这里判断 |
+| `read` | 按范围汇总、折算费用、按可见性过滤；主页、报表、徽章、卡片都只从 `summarize` 这一个出口取数，它拿到的就是访问者看得到的那几个面 |
 | `db` | 全部 SQL |
 
 没用 KV、队列、Durable Objects：挑战、设备码、会话、限流计数都在 D1 里，过期的行由每天一次的定时任务清掉。
@@ -177,11 +179,14 @@ README ──▶ shields.jannchie.com ──(取 JSON)─┘
 | `POST /v1/me/passkeys/verify` | 会话 | 加通行密钥的第二步（流程是上一步开的） |
 | `PATCH /v1/me/machines/{id}`、`DELETE /v1/me/machines/{id}` | 会话 | 改机器名；删除一台机器的数据并吊销它的令牌 |
 | `POST /v1/ingest` | 令牌 | 上传，见「协议」 |
-| `PATCH /v1/me` | 会话 | 修改可见性、重置只读 key（第 4 阶段） |
-| `GET  /v1/users/{username}/summary?range=&key=` | – / key / 会话 | 汇总，只含访问者看得到的面（第 4 阶段） |
-| `GET  /badge/{username}/{metric}.json?range=&key=` | – / key | shields endpoint（第 4 阶段） |
-| `GET  /badge/{username}/{metric}.svg?range=&key=` | – / key | 302 到 shields.jannchie.com 渲染上面那份 JSON |
-| `GET  /u/{username}` | – / key / 会话 | 个人主页和报表（第 5 阶段） |
+| `PATCH /v1/me` | 会话 | 修改可见性：`{ visibility: { 面: 级别 } }`，整份替换 |
+| `POST /v1/me/read-key` | 会话 | 生成或重置只读 key |
+| `GET  /v1/users/{username}/summary?range=&tz=&key=` | – / key / 会话 | 汇总，只含访问者看得到的面；本人带 `as=public` 是预览别人看到的样子 |
+| `GET  /badge/{username}/{metric}.json?range=&tz=&key=` | – / key | shields endpoint |
+| `GET  /badge/{username}/{metric}.svg?range=&tz=&key=` | – / key | 302 到 shields.jannchie.com 渲染上面那份 JSON |
+| `GET  /card/{username}/{kind}.svg?range=&tz=&key=&theme=&lang=` | – / key | 自己画的 SVG 卡片 |
+
+页面是同一个 Worker 发的单页应用（`cloud/web`），除了上面这些前缀，其余地址都回它的 `index.html`：`/` 概览、`/u/{username}` 主页、`/embeds` 徽章与卡片、`/machines`、`/settings`、`/login`、`/device`。
 
 错误体统一是 `{ "error": "<代码>" }`，给人看的文案在前端和命令行各自的词典里。
 
@@ -217,7 +222,9 @@ CREATE TABLE activity (
 );
 ```
 
-可见性（第 4 阶段）给 `users` 加两列：`visibility`（面 → `link` / `public`，没写的面是私有）和 `read_key`（只读 key 的 sha256）。
+可见性（`0003_visibility.sql`）给 `users` 加两列：`visibility`（JSON，面 → `link` / `public`，没写的面是私有）和 `read_key`（只读 key，**明文**）。
+只读 key 不像机器令牌那样只存哈希：制作页要一直能拼出带 key 的地址，而它只能读本人已经设成"凭链接"的面，泄露了重置就行。
+同一份迁移加了价格表 `prices (model PK, schedule, updated_at)`，见「费用与缓存」。
 
 几条靠测试守着的不变式（独立审查指出的问题修成了这样，改这部分代码前先看）：
 
@@ -226,13 +233,25 @@ CREATE TABLE activity (
 - **注册是一个事务**：账号和第一把通行密钥要么都有要么都没有。凭证 id 是认证器自己定的，撞上已有的就整个不建。
 - **换令牌是一个事务**：建机器、作废旧令牌、发新令牌、删授权一起做，授权只能取走一次。
 - **恢复码只按 IP 限流**：它有约 99 位熵，不怕猜；按用户名限流会让任何人都能把别人的恢复锁死。
+- **可见性的三条**（见「可见性」和「费用与缓存」）：别的面不比合计更开放；看不到活动面的人只能问粗的范围；本人的应答（包括 `as=public` 的预览）不进公共缓存。
 
 数据量估算：重度用户每天 24 小时 × 3 个模型，一年约 2.6 万行 usage，在 D1 的承受范围内。以后需要再加按天的物化表。
 
 ### 费用与缓存
 
-- 费用在读取时用 `llm-pricing` 按 `(model, tokens, hour)` 折算，口径和本地 dashboard 一致，都是“等价 API 价，不是账单”。
-- 汇总结果用 Cache API 缓存 5 分钟。徽章响应带 `Cache-Control: max-age=300`，JSON 里设 `cacheSeconds: 300`，shields 那边也会缓存。
+- 费用在读取时用 `llm-pricing` 按 `(model, tokens)` 折算，口径和本地 dashboard 一致，都是“等价 API 价，不是账单”。
+- 价格有两层：`llm-pricing` 包里带的快照，和盖在它上面的 `prices` 表。快照是发包那天的，新模型不在里面，只靠它的话费用会少算一大截；
+  Worker 里又不便每次请求都去拉在线目录，所以由 CI 每天（`cloud-prices.yml`）和每次发布之后跑 `cloud/scripts/prices.ts`：
+  列出 `usage` 里出现过的模型，从在线目录查到价格的写进 `prices`。两层都没有的模型算“未定价”，它的 token 数单独报出来，不混进费用。
+- 公开的应答（别人看的汇总、徽章的 JSON、卡片）带 `Cache-Control: public, max-age=300`，并进 Cache API 缓存 5 分钟；徽章的 JSON 里另设 `cacheSeconds: 300`，shields 那边也会缓存。
+  所以改可见性、重置 key 最多 5 分钟后才在外面生效。本人看自己（包括 `as=public` 的预览）不进缓存。
+- 缓存键是规范化过的：小写的路径加上决定应答的那几个参数（范围、时区、key，卡片再加主题和语言）。多带一个没用的参数、换个大小写不会各占一份。
+- 没命中缓存的请求过限流（`READS`：每分钟 120 次）。一次汇总要扫这个账号在范围里的全部行，不拦的话换着参数刷就能把 D1 的读配额耗光。按什么算分三种：
+  - 页面的汇总接口按来源（IPv4 一个地址，IPv6 一个 /64）；
+  - 登录着的人按账号，本人看自己也在内；
+  - 徽章和卡片按"取的是谁的图"。来取它们的是画图的服务和 GitHub 的图片代理，所有人共用那几个出口地址，按来源算的话一个人刷就能让所有人的图 429。
+- 价格表有封顶：`prices.ts` 每个账号只取用量最大的 100 个模型名、总共 2000 个，这一轮没写到的行删掉；Worker 读的时候也只读 2000 行。
+  目录认名字是模糊的（`x1/gpt-4o`、`x2/gpt-4o` 都是 GPT-4o），不封顶的话传几千个这样的名字就能把表灌大。脚本的日志在 CI 里是公开的，只打印个数，不打印模型名。
 
 ## 可见性
 
@@ -246,24 +265,33 @@ CREATE TABLE activity (
 
 级别按**面**设，一个面是一组一起公开才有意义的数字：
 
-| 面 | 内容 | 徽章 metric |
-| --- | --- | --- |
-| `totals` | tokens、等价费用、会话数、时间的合计 | `tokens`、`cost`、`sessions`、`hours` |
-| `models` | 按模型的占比 | `model` |
-| `providers` | 按 harness 的占比 | – |
-| `activity` | 按天的趋势、星期 × 小时的热力图（看得出作息） | – |
+| 面 | 内容 | 徽章 metric | 卡片 |
+| --- | --- | --- | --- |
+| `totals` | tokens、等价费用、会话数、时间的合计，以及和上一期的对比 | `tokens`、`cost`、`sessions`、`hours` | `summary` |
+| `models` | 按模型的 tokens 和费用 | `model` | `models` |
+| `providers` | 按 harness 的 tokens 和会话数 | – | – |
+| `activity` | 按天的用量、星期 × 小时的热力图（看得出作息） | – | `trend`、`heatmap` |
 
+- **合计是其余各面的前提**：按模型、按 harness、按天的数字加起来就是合计，公开了它们就等于公开了合计。所以别的面不能比合计更开放——
+  服务端不收这样的设置，设置页里抬高别的面会把合计带上去，压低合计会把别的面带下来。
+- **看不到活动面的人只能问粗的范围**：`7d`、`30d`、`90d`、`365d`、`all`、某个月、某一周，日界按 UTC，不听他给的时区。
+  合计本身不说哪天用了多少，但范围的两头要是能随便挪，两次合计一减就是一天，挪时区再一减就是一个小时，比活动面给的还细。
+  问别的范围得到的是 `bad_range`（徽章和卡片上是 `private`）。盯着同一个徽章每天记一次数，也能得到今后每天的增量——这个拦不住，能拦的是回头查历史。
 - 只读 key 每个账号一个，在设置页生成和重置；重置后旧链接全部失效。key 只证明"拿到了链接"，不能改任何东西。
+  一个 key 能读所有设成"凭链接"的面：把合计的徽章贴出去，看到地址的人也就能读其他凭链接的面。
 - GitHub 的图片代理是匿名访问，所以私有仓库 README 里的徽章只能用"凭链接"：在徽章地址后面带 `?key=`。
 - 机器列表和机器名只有本人看得到，任何级别都不对外。
+- 徽章和卡片不看登录状态：它们是嵌在别处的图，本人在制作页里预览到的必须和别人看到的一样。
 
 ## 报表
 
-个人主页就是报表：本人登录后看到全部，别人看到的是对他可见的那些面。
+报表就是一份汇总画出来：合计与上一期的对比、按天的 tokens 和等价费用（超过两个月的范围按周合并）、模型和 harness 的排行、星期 × 小时的热力图。
+都从 usage / activity 两张表现算。
 
-- 区间：最近 7 天 / 30 天 / 全部，以及固定的某一周、某一月（`/u/<用户名>/2026-W48`、`/u/<用户名>/2026-11`），固定区间的地址可以直接发给别人。
-- 内容：合计与上一期的对比、按天的 tokens 和等价费用、模型和 harness 占比、星期 × 小时热力图。都从 usage / activity 两张表现算。
-- 时区按访问者的浏览器，服务端只有 UTC 小时桶。
+- 概览页（`/`）是本人看自己的全部；主页（`/u/<用户名>`）是别人看到的那些面——本人打开自己的主页看到的也是访客的样子，免得以为别人能看到更多。
+- 范围：`7d`、`30d`、`90d`、`365d`、`all`，以及固定的某一月（`2026-11`）、某一周（`2026-W48`），写在地址的 `?range=` 里，可以直接发给别人。
+  `Nd` 是按访问者的本地日历算的 N 天（含今天）。
+- 时区按访问者的浏览器（`tz` 是东偏的分钟数），服务端只有 UTC 小时桶。
 
 ## 徽章
 
@@ -272,17 +300,17 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 | metric | 示例 |
 | --- | --- |
 | `tokens` | `harl tokens │ 1.2B` |
-| `cost` | `harl spend │ $3.4k` |
+| `cost` | `harl spend │ $3.4K` |
 | `sessions` | `harl sessions │ 812` |
 | `hours` | `agent hours │ 420h`（取自 `wall_ms`） |
-| `model` | `top model │ opus-5.5` |
+| `model` | `top model │ Claude Opus 5` |
 
-`range` 可选 `7d`、`30d`、`all`，默认 `30d`。访问者看不到的指标（所在的面是私有，或者是凭链接而没带对 key）返回灰色的 `private`，不返回 404，避免 README 里显示一张破图。
+`range` 和报表的写法一样，默认 `30d`。访问者看不到的指标（所在的面是私有，或者是凭链接而没带对 key）返回灰色的 `private`，不返回 404，避免 README 里显示一张破图。
 
-云服务自己不画 SVG，只出这份 JSON；图由 [shields.jannchie.com](https://shields.jannchie.com/)（shields.rs）的 `/endpoint?url=` 渲染，
+徽章的图不是云服务画的，它只出这份 JSON；图由 [shields.jannchie.com](https://shields.jannchie.com/)（shields.rs）的 `/endpoint?url=` 渲染，
 `style`、`color`、`label`、`icon` 这些外观参数都是它的。格式和 shields.io 的 endpoint 徽章相同，所以换成 `img.shields.io/endpoint` 也能用。
 
-`/badge/{username}/{metric}.svg` 是短地址：302 到渲染服务，把 `range`、`key` 带进 `url`，其余参数原样转给它。README 里写短地址，以后换渲染服务不用改 README：
+`/badge/{username}/{metric}.svg` 是短地址：302 到渲染服务，把 `range`、`tz`、`key` 带进 `url`，外观参数（`style`、`color`、`label`、`labelColor`、`logo`、`logoColor`、`icon`、`iconColor`）转给它，别的参数丢掉。README 里写短地址，以后换渲染服务不用改 README：
 
 ```md
 ![](https://harl.jannchie.com/badge/jannchie/tokens.svg)
@@ -290,6 +318,34 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 ```
 
 凭链接的徽章里，只读 key 会经过渲染服务（它要拿着 key 去取 JSON）。渲染服务是自己的，可以接受；用 `img.shields.io` 时 key 就交给了第三方。
+
+## 卡片
+
+比徽章大的图，Worker 自己拼 SVG（`cloud/src/read/card.ts`），不经过别的服务：
+
+| kind | 内容 | 默认范围 |
+| --- | --- | --- |
+| `summary` | tokens、等价费用、会话数、时长四个数 | `30d` |
+| `models` | 模型占比：一条分段的横条加图例，前 5 名各一种颜色，其余并成"其他" | `30d` |
+| `trend` | 按天的 tokens 柱状图，范围长了按周 | `30d` |
+| `heatmap` | 一年的日历热力图 | `365d` |
+
+- `theme=dark|light`、`lang=en|zh-CN|ja`；范围和时区的写法同上。看不到的面是一张写着 `private`（按 `lang` 翻译）的卡片。
+- 卡片里出现的别人给的字符串（模型名）都转义过再进 SVG；直接打开这张图时它带着 `default-src 'none'` 的 CSP，不加载也不执行任何东西。
+- 配色是一套验证过的分类色板和单色的顺序色板，文字不用系列色；深浅两套各自对着自己的底色选的。
+
+制作页（`/embeds`）挑内容、范围和样式，看预览，复制 Markdown / HTML / 地址。所在的面是私有的会提示别人看到的是 `private`；凭链接的会把只读 key 带进地址。
+
+## 页面
+
+`cloud/web` 是一个 Vue 单页应用，设计语言取自 audoria，只有深色：侧栏直接坐在底色上，页面是一块内嵌的面板；
+窗口窄了侧栏收成图标栏，手机上换成底部的标签栏。控件没有描边，靠填充的深浅区分；强调色是一块浅色的填充。
+
+- 样式是普通 CSS：`src/style.css` 放 token，`src/styles/components.css` 放共用的组件类（`.btn`、`.panel`、`.segmented`、`.list-row`……），
+  UnoCSS 只出工具类和图标。和 `web/`（设计语言同 pfh）不共用样式——两边长得不一样，硬凑一份只会两头迁就。
+- 图表（柱状图、排行、热力图）是手写的元素，没有图表库；每张图都带一份只给读屏器的表格。
+- 登录页和命令行授权页在外壳之外，是窗口中间的一张卡。没登录的访客看别人的主页时只有一条顶栏。
+- 构建完 `scripts/check-dist.ts` 查一眼产物里有没有组件类、token 和图标：少了哪一样构建都不会失败，出来的页面却是没有样式的。
 
 ## 隐私与同意
 
@@ -311,7 +367,7 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 - 命令 `harl cloud login`、`logout`、`upload`、`preview`；`harl status` 里显示登录身份。
 - `crates/harl/src/cloud/`：`rollup`（纯计算）、`upload`（分桶、比对、分批推）、`client`（HTTP）、`state`（凭据文件），`mod.rs` 把它们接成登录 / 登出 / 上传一轮。整个模块不碰存储，快照由调用方给。
 - 小时桶聚合在 `crates/harl/src/cloud/rollup.rs` 的 `rollup`（已实现）：和 `summary::build` 一样是对全部最新快照的纯聚合，输入是各会话的 `turn_stats`，输出是 usage 行和 activity 行。`harl cloud preview` 打印它的结果。
-- `serve` 新增 `/api/cloud/*` 接口；WebUI 侧栏加登录入口，设置页显示上传状态。
+- `serve` 新增 `/api/cloud/*` 接口；WebUI 侧栏加登录入口，设置页显示上传状态（第 6 阶段）。
 
 ## 开发与部署
 
@@ -324,8 +380,8 @@ pnpm --filter harl-cloud smoke       # 同样的主流程在 workerd + D1 上再
 本地不用登录 Cloudflare，也不经过 wrangler。`/__dev/login` 建一个 demo 账号并登录，`/__dev/grant` 再造一个待确认的命令行授权——
 只想看登录后的页面时不用真的注册。让本机的 harl 连本地服务：在一个临时数据目录的 `config.toml` 里写 `[cloud] url = "http://127.0.0.1:7465"`。
 
-发布是自动的：master 上动了 `cloud/`（或它从 `web/` 借的那几个文件），`.github/workflows/deploy-cloud.yml` 就把 cloud 的测试再跑一遍、
-应用迁移、发布、最后查一下线上。也可以在 Actions 页面手动跑这个工作流。它要两个仓库密钥：`CLOUDFLARE_API_TOKEN`
+发布是自动的：master 上动了 `cloud/`，`.github/workflows/deploy-cloud.yml` 就把 cloud 的测试再跑一遍、
+应用迁移、发布、刷新价格表、最后查一下线上。也可以在 Actions 页面手动跑这个工作流。它要两个仓库密钥：`CLOUDFLARE_API_TOKEN`
 （Workers 脚本、Workers 路由、D1 的编辑权限）和 `CLOUDFLARE_ACCOUNT_ID`。
 
 迁移先于发布，所以一份迁移要让还在跑的旧代码也能用：只加表加列，删东西放到下一次。
@@ -345,6 +401,8 @@ pnpm run deploy                      # 构建页面、检查产物（scripts/che
 
 - 页面的响应头现在只有禁止嵌入、不带 Referer、nosniff；完整的 CSP 要在真实的构建产物上调（样式和图标有内联的），放在第一次部署之后。
 - 没有"退出所有设备"的按钮：现在只有删通行密钥和恢复会顺带退出别处的登录。
+- 限流只有 Worker 里这一层。成规模的刷量要靠域名上的限流规则；汇总每次都现算，数据多了要加按天的物化表。
+- 一个账号能传多少数据、多少个不同的模型名没有上限。
 - 第一次部署后在真实浏览器里走一遍注册、登录和授权确认：通行密钥的弹窗和线上响应头的组合，自动测试覆盖不到。
 
 ## 分阶段
@@ -352,14 +410,15 @@ pnpm run deploy                      # 构建页面、检查产物（scripts/che
 1. **本地汇总**（已完成）：`cloud::rollup`、`harl cloud preview`。不联网，不依赖下面任何一项待定。
 2. **骨架**（已完成，已部署）：Worker 路由、D1 迁移、通行密钥账号、设备授权、登录 / 授权确认 / 设置三个页面、`harl cloud login` 和 `harl cloud logout`。
 3. **上传**（已完成）：`/v1/ingest`、增量与回填、"自己上报的机器为准"、`harl cloud upload`，设置页显示已上传数据的概况。
-4. **可见性与徽章**：设置页的分面开关和只读 key，`/badge`。
-5. **主页与报表**：`/u/{username}`，包括日历热力图、趋势、模型占比，复用 web 里现有的 dash 组件。
+4. **可见性、徽章与卡片**（已完成）：设置页的分面开关和只读 key，`/v1/users/{username}/summary`、`/badge`、`/card`，价格表。
+5. **主页与报表**（已完成）：`cloud/web` 改成一个完整的应用——概览、主页、徽章与卡片的制作页、机器、设置。
 6. **WebUI 登录**。
 
 ## 待定
 
 - 重装后数据重复：`~/.harl` 清空而各家的会话目录还在时，机器会得到新的 machine-id，把同一批历史再报一遍。打算在登录时列出账号下已有的机器，让用户选"这是新机器"还是"接替其中一台"（接替就沿用旧 id 的位置，旧数据随重新上传被覆盖）；还没定。
 - 按项目的报表：第一版不传项目。要做的话作为 `schema: 2` 给两张表的键加一个可选的 `project`，默认仍然不传，只传用户在本地逐个确认过的显示名。
-- 主页和报表的图表怎么复用 `web/` 的 dash 组件：现在 `cloud/web` 是个只有三页的小应用，等做主页时再把共用的部分抽成 workspace 包。
+- 只公开占比、不公开绝对数：现在想让别人看模型分布就得连合计一起公开。可以在合计不可见时让模型和 harness 只给占比（要取整，精确的比值能反推出绝对数），等有人要再做。
+- 按面派生只读 key：现在一个 key 通吃所有凭链接的面。
 - 用户名冒名：先到先得，没有任何验证。打算加"关联 GitHub"作为主页上的验证标记（不是登录方式）。
 - 排行榜：数据可以伪造，需要先想清楚怎么防作弊，或者干脆只做“好友对比”。
