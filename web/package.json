@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "echarts": "^6.1.0",
+    "harl-ui": "workspace:*",
     "llm-pricing": "^0.18.0",
     "markdown-it": "^14.3.2",
     "vue": "^3.5.43",
@@ -19,7 +20,6 @@
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
-    "@jannchie/iconify-json": "^0.4.0",
     "@types/markdown-it": "^14.2.0",
     "@vitejs/plugin-vue": "^6.0.9",
     "typescript": "~5.9.3",

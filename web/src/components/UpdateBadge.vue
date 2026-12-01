@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// 侧栏底部的版本信息：平时只低调地显示当前版本；有新版本时换成提示。能自更新的点一下就下载、换上、重启，页面等新版本起来后自动刷新；
-// 不能自更新（开发构建、没有本平台的包……）的只给 release 链接。
+// 侧栏标题旁的版本信息：紧跟着标题的是当前版本；有新版本时右边多一个写着新版本号的按钮。能自更新的点一下就下载、换上、重启，
+// 页面等新版本起来后自动刷新；不能自更新（开发构建、没有本平台的包……）的只给 release 链接。地方窄，细节（更新说明、报错）放在悬停提示里。
 // 后端自己换了版本（自动更新重启过）时也出现，提示页面过时，点一下刷新。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -31,6 +31,12 @@ const busy = computed(() => phase.value.kind === 'updating' || phase.value.kind 
 const errorMessage = computed(() => (phase.value.kind === 'error' ? phase.value.message : ''))
 /** 查到的最新版就是当前版本时，它的 release 页就是当前版本的 */
 const currentUrl = computed(() => (info.value?.latest?.version === info.value?.current ? info.value?.latest?.url ?? null : null))
+/** 更新按钮的悬停提示：是哪个版本、更新说明 */
+const updateTitle = computed(() => {
+  const latest = info.value?.latest
+  if (!latest) return undefined
+  return [t('common.update.newVersion', { version: latest.version }), latest.notes].filter(Boolean).join('\n')
+})
 const currentTitle = computed(() => {
   const v = info.value
   if (!v) return undefined
@@ -118,74 +124,83 @@ onUnmounted(() => clearInterval(timer))
 </script>
 
 <template>
-  <div
-    v-if="info && (info.update_available || phase.kind !== 'idle')"
-    class="mb-1 flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs surface"
-    role="status"
-    aria-live="polite"
-  >
-    <i class="i-jannchie-upgrade h-3.5 w-3.5 shrink-0 ink-accent" aria-hidden="true" />
-    <span class="min-w-0 flex-1 truncate" :title="errorMessage || info.latest?.notes || undefined">
-      <template v-if="phase.kind === 'updating'">
-        {{ info.latest ? t('common.update.downloading', { version: info.latest.version }) : t('common.update.installing') }}
-      </template>
-      <template v-else-if="phase.kind === 'restarting'">{{ t('common.update.restarting') }}</template>
-      <i18n-t v-else-if="phase.kind === 'error'" keypath="common.update.failedWith" scope="global">
-        <template #failed><span class="ink-danger">{{ t('common.update.failed') }}</span></template>
-        <template #error>{{ errorMessage }}</template>
-      </i18n-t>
-      <i18n-t v-else-if="phase.kind === 'stale'" keypath="common.update.stale" scope="global">
-        <template #version><span class="num ink-strong">{{ phase.version }}</span></template>
-      </i18n-t>
-      <template v-else-if="info.latest">
-        <i18n-t keypath="common.update.newVersion" scope="global">
-          <template #version><span class="num ink-strong">{{ info.latest.version }}</span></template>
-        </i18n-t>
-        {{ ' ' }}
-        <i18n-t keypath="common.update.current" scope="global" tag="span" class="ink-soft">
-          <template #version><span class="num">{{ info.current }}</span></template>
-        </i18n-t>
-      </template>
-    </span>
-    <AtomSpinner v-if="busy" class="h-3.5 w-3.5" />
-    <button
-      v-else-if="phase.kind === 'stale'"
-      type="button"
-      class="shrink-0 rounded-md px-2 py-0.5 pill-selected kbd-ring"
-      @click="reload"
+  <div v-if="info" class="min-w-0 flex flex-1 items-center gap-2" role="status" aria-live="polite">
+    <!-- 当前版本；查到的最新版就是它时链到它的 release -->
+    <component
+      :is="currentUrl ? 'a' : 'span'"
+      :href="currentUrl ?? undefined"
+      :target="currentUrl ? '_blank' : undefined"
+      :rel="currentUrl ? 'noreferrer' : undefined"
+      class="shrink-0 rounded text-xs ink-soft num kbd-ring"
+      :class="currentUrl ? 'transition-colors hover:text-ink' : ''"
+      :title="currentTitle"
     >
+      v{{ info.current }}
+    </component>
+    <span class="min-w-0 flex-1" />
+
+    <span v-if="busy" class="min-w-0 flex items-center gap-1.5 text-xs ink-muted">
+      <AtomSpinner class="h-3.5 w-3.5 shrink-0" />
+      <span class="truncate">
+        <template v-if="phase.kind === 'restarting'">{{ t('common.update.restarting') }}</template>
+        <template v-else>{{ info.latest ? t('common.update.downloading', { version: info.latest.version }) : t('common.update.installing') }}</template>
+      </span>
+    </span>
+    <!-- 后端已经换了版本：这个页面是旧的 -->
+    <button v-else-if="phase.kind === 'stale'" type="button" class="update-pill" :title="t('common.update.stale', { version: phase.version })" @click="reload">
+      <i class="i-jannchie-refresh h-3.5 w-3.5" aria-hidden="true" />
       {{ t('common.update.reload') }}
     </button>
+    <button v-else-if="phase.kind === 'error' && info.can_update" type="button" class="update-pill" :title="`${t('common.update.failed')}: ${errorMessage}`" @click="update">
+      <i class="i-jannchie-alert-circle h-3.5 w-3.5 ink-danger" aria-hidden="true" />
+      {{ t('common.retry') }}
+    </button>
     <button
-      v-else-if="info.can_update"
+      v-else-if="info.update_available && info.latest && info.can_update"
       type="button"
-      class="shrink-0 rounded-md px-2 py-0.5 pill-selected kbd-ring"
+      class="update-pill"
+      :title="updateTitle"
+      :aria-label="`${t('common.update.update')}: ${info.latest.version}`"
       @click="update"
     >
-      {{ phase.kind === 'error' ? t('common.retry') : t('common.update.update') }}
+      <i class="i-jannchie-upgrade h-3.5 w-3.5" aria-hidden="true" />
+      <span class="num">{{ info.latest.version }}</span>
     </button>
     <a
-      v-else-if="info.latest"
+      v-else-if="info.update_available && info.latest"
       :href="info.latest.url"
       target="_blank"
       rel="noreferrer"
-      class="shrink-0 ink-accent kbd-ring"
-      :title="info.reason ?? undefined"
+      class="update-pill"
+      :title="[updateTitle, info.reason].filter(Boolean).join('\n')"
     >
-      {{ t('common.update.view') }}
+      <i class="i-jannchie-upgrade h-3.5 w-3.5" aria-hidden="true" />
+      <span class="num">{{ info.latest.version }}</span>
     </a>
   </div>
-  <!-- 平时只低调地标出当前版本；查到的最新版就是它时链到它的 release -->
-  <component
-    :is="currentUrl ? 'a' : 'span'"
-    v-else-if="info"
-    :href="currentUrl ?? undefined"
-    :target="currentUrl ? '_blank' : undefined"
-    :rel="currentUrl ? 'noreferrer' : undefined"
-    class="mb-1 self-start rounded px-2 text-xs ink-soft kbd-ring"
-    :class="currentUrl ? 'transition-colors hover:ink-strong' : ''"
-    :title="currentTitle"
-  >
-    harl <span class="num">v{{ info.current }}</span>
-  </component>
 </template>
+
+<style scoped>
+/* 更新按钮：一小块填充，和侧栏里别的控件一个高度 */
+.update-pill {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--fill-active);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease);
+}
+
+.update-pill:hover {
+  background: var(--line-3);
+}
+</style>

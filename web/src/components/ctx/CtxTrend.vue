@@ -18,7 +18,7 @@ import type { ECharts, EChartsOption } from '../../lib/echarts'
 import { fmtBig, fmtInt, fmtMs, fmtSigned } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
 import EChart from '../EChart.vue'
-import Segmented from '../Segmented.vue'
+import Segmented from 'harl-ui/Segmented.vue'
 
 const props = defineProps<{ fold: CtxFold; selected: number }>()
 const emit = defineEmits<{
@@ -979,7 +979,7 @@ function toggleAdaptive() {
 
 const toggles = computed(() => [
   { key: 'curve', on: curve.value, icon: 'i-jannchie-chart-line', label: t('ctx.trend.duration'), tip: t('ctx.trend.duration'), click: () => (curve.value = !curve.value) },
-  { key: 'overview', on: overview.value, icon: 'i-jannchie-arrows-horizontal', label: t('ctxTrend.overview'), tip: t('ctxTrend.overviewTip'), click: () => (overview.value = !overview.value) },
+  { key: 'overview', on: overview.value, icon: 'i-jannchie-arrows-left-right', label: t('ctxTrend.overview'), tip: t('ctxTrend.overviewTip'), click: () => (overview.value = !overview.value) },
   { key: 'adaptive', on: adaptive.value && !overview.value, icon: 'i-jannchie-arrows-up-down', label: t('ctxTrend.adaptive'), tip: t('ctxTrend.adaptiveTip'), click: toggleAdaptive },
   { key: 'dna', on: dna.value && !overview.value, icon: 'i-jannchie-dna', label: t('ctxTrend.dna'), tip: t('ctxTrend.dnaTip'), click: toggleDna },
 ])
@@ -996,8 +996,8 @@ const hint = computed(() => (view.value === 'overview' ? t('ctxTrend.overviewHin
   <DashCard icon="i-jannchie-chart-stacked" :title="t('ctx.trend.title')" :caption="t('ctx.trend.caption')">
     <template #controls>
       <div class="flex flex-wrap items-center justify-end gap-2">
-        <Segmented v-model="gran" :label="t('ctx.trend.granularity')" :options="GRAN_OPTIONS" />
-        <Segmented v-model="mode" :label="t('ctx.trend.mode')" :options="MODE_OPTIONS" />
+        <Segmented small v-model="gran" :label="t('ctx.trend.granularity')" :options="GRAN_OPTIONS" />
+        <Segmented small v-model="mode" :label="t('ctx.trend.mode')" :options="MODE_OPTIONS" />
         <div class="flex flex-wrap items-center gap-1" role="group" :aria-label="t('ctxTrend.view')">
           <button
             v-for="b in toggles"
@@ -1055,7 +1055,7 @@ const hint = computed(() => (view.value === 'overview' ? t('ctxTrend.overviewHin
       </button>
       <label class="flex items-center gap-1" :title="t('ctxTrend.autoOverviewTip')">
         {{ t('ctxTrend.autoOverview') }}
-        <select v-model="autoOverview" class="field py-0.5 text-xs">
+        <select v-model="autoOverview" class="input input--sm w-auto">
           <option v-for="o in AUTO_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
         </select>
       </label>
@@ -1116,9 +1116,9 @@ const hint = computed(() => (view.value === 'overview' ? t('ctxTrend.overviewHin
   z-index: 10;
   max-width: 360px;
   pointer-events: none;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--pop);
   padding: 8px 12px;
   color: var(--fg);
   font-size: 12px;

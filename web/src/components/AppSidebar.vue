@@ -14,7 +14,7 @@ import { bySession, loadSessions, loading, machineName, sessions, sessionsError,
 import AgentList from './AgentList.vue'
 import SessionRow from './SessionRow.vue'
 import MultiSelect from './MultiSelect.vue'
-import Segmented from './Segmented.vue'
+import Segmented from 'harl-ui/Segmented.vue'
 import AtomSpinner from './AtomSpinner.vue'
 import UpdateBadge from './UpdateBadge.vue'
 import LocaleMenu from './LocaleMenu.vue'
@@ -321,15 +321,17 @@ const statusLine = computed(() => {
 </script>
 
 <template>
-  <!-- 比正文深一档的底色把侧栏和正文分开，不画分隔线 -->
+  <!-- 侧栏直接在外壳的底色上；正文是旁边浅一档的面板 -->
   <aside class="h-full w-72 shrink-0 flex flex-col bg-rail">
-    <div class="flex h-13 shrink-0 items-center px-4">
-      <RouterLink to="/" class="-ml-1 flex items-center gap-2 rounded-md px-1 py-0.5 kbd-ring">
-        <span class="h-6 w-6 flex items-center justify-center rounded-md bg-accent text-white dark:text-rail" aria-hidden="true">
-          <i class="i-jannchie-database h-3.5 w-3.5" />
+    <!-- 标题，旁边是版本：平时一个小小的版本号，有新版本时右边多一个更新按钮 -->
+    <div class="flex h-13 shrink-0 items-center gap-2 pl-3.5 pr-2.5">
+      <RouterLink to="/" class="-ml-1 flex shrink-0 items-center gap-2.5 rounded-lg px-1 py-0.5 kbd-ring">
+        <span class="h-7 w-7 flex items-center justify-center rounded-lg bg-[var(--fill-hover)]" aria-hidden="true">
+          <i class="i-jannchie-layers h-4 w-4" />
         </span>
-        <span class="text-[15px] font-semibold tracking-tight">harl</span>
+        <span class="text-[15px] font-medium tracking-tight">harl</span>
       </RouterLink>
+      <UpdateBadge />
     </div>
 
     <nav :aria-label="t('common.nav.label')" class="flex flex-col gap-px px-2 pb-4">
@@ -337,26 +339,26 @@ const statusLine = computed(() => {
         v-for="item in NAV"
         :key="item.name"
         :to="{ name: item.name }"
-        class="rail-item gap-2.5 px-2 text-sm"
-        :class="route.name === item.name ? 'row-selected' : 'rail-item-idle'"
+        class="rail-item h-8 gap-2.5 px-2.5 text-sm font-medium"
+        :class="route.name === item.name ? 'bg-[var(--fill-active)] text-ink' : 'rail-item-idle'"
         :aria-current="route.name === item.name ? 'page' : undefined"
       >
-        <i class="h-4 w-4" :class="[item.icon, route.name === item.name ? 'text-accent' : '']" aria-hidden="true" />
+        <i class="h-4 w-4" :class="item.icon" aria-hidden="true" />
         {{ t(item.label) }}
       </RouterLink>
     </nav>
 
     <div class="flex flex-col gap-2 px-2 pb-2">
       <div class="flex items-center justify-between gap-2 px-2">
-        <h2 class="text-xs font-medium ink-soft">{{ t('common.metric.sessions') }}</h2>
+        <h2 class="shrink-0 whitespace-nowrap text-xs font-medium ink-soft">{{ t('common.metric.sessions') }}</h2>
         <div class="flex items-center gap-1.5">
-          <Segmented v-model="groupBy" :options="groupByOptions" :label="t('common.sidebar.groupBy')" />
+          <Segmented small v-model="groupBy" :options="groupByOptions" :label="t('common.sidebar.groupBy')" />
           <MultiSelect v-if="providers.length > 1" v-model="providerSel" label="Agent" :options="providerOptions" align="right" />
         </div>
       </div>
       <label class="relative block">
         <i class="i-jannchie-search pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ink-soft" aria-hidden="true" />
-        <input v-model="query" type="search" :placeholder="t('common.sidebar.searchPlaceholder')" :aria-label="t('common.sidebar.searchLabel')" class="field py-1.5 pl-8 text-[13px]" />
+        <input v-model="query" type="search" :placeholder="t('common.sidebar.searchPlaceholder')" :aria-label="t('common.sidebar.searchLabel')" class="input pl-8" />
       </label>
     </div>
 
@@ -440,8 +442,7 @@ const statusLine = computed(() => {
     </nav>
 
     <div class="shrink-0 px-2 pb-2">
-      <UpdateBadge />
-      <div class="flex items-center gap-1 border-t border-line pt-2 pl-2 text-xs ink-soft">
+      <div class="flex items-center gap-1 border-t border-line border-t-solid pt-2 pl-2 text-xs ink-soft">
         <span class="min-w-0 flex-1 truncate num" :title="statusLine?.title" role="status" aria-live="polite">
           <template v-if="filtering">{{ tn('common.sidebar.matched', matched) }}</template>
           <template v-else>{{ statusLine?.text ?? '' }}</template>

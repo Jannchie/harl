@@ -8,7 +8,7 @@ import { usePref } from '../../lib/prefs'
 import { useNow } from '../../lib/now'
 import { bySession, sessions as sessionList } from '../../lib/sessions'
 import { fmtInt } from '../../lib/format'
-import Segmented from '../Segmented.vue'
+import Segmented from 'harl-ui/Segmented.vue'
 import DashCard from './DashCard.vue'
 import SessionCards from './SessionCards.vue'
 import SessionTable from './SessionTable.vue'
@@ -74,14 +74,14 @@ watch(pages, (n) => {
     :caption="narrowed ? t('dashMore.sessions.matched', { n: fmtInt(filtered.length), total: fmtInt(rows.length) }) : undefined"
   >
     <template #controls>
-      <Segmented v-model="view" :label="t('dashMore.sessions.view')" :options="VIEWS" />
+      <Segmented small v-model="view" :label="t('dashMore.sessions.view')" :options="VIEWS" />
     </template>
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <div class="relative min-w-48 max-w-80 flex-1">
         <i class="i-jannchie-search pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ink-soft" aria-hidden="true" />
-        <input v-model="query" type="search" class="field py-1 pl-8 text-xs" :placeholder="t('dashMore.sessions.search')" :aria-label="t('dashMore.sessions.search')" />
+        <input v-model="query" type="search" class="input input--sm py-1 pl-8 text-xs" :placeholder="t('dashMore.sessions.search')" :aria-label="t('dashMore.sessions.search')" />
       </div>
-      <Segmented v-if="view === 'cards'" v-model="sortKey" :label="t('dashMore.sessions.sortLabel')" :options="SORTS" />
+      <Segmented small v-if="view === 'cards'" v-model="sortKey" :label="t('dashMore.sessions.sortLabel')" :options="SORTS" />
     </div>
 
     <div v-if="rows.length > 0 && filtered.length === 0" class="py-8 text-center text-sm ink-soft">{{ t('dashMore.sessions.noMatch') }}</div>

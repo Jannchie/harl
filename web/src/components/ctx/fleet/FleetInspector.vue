@@ -11,7 +11,7 @@ import { fmtInt } from '../../../lib/format'
 import { truncate } from '../../../lib/text'
 import MarkdownText from '../../MarkdownText.vue'
 import ProviderTag from '../../ProviderTag.vue'
-import Segmented from '../../Segmented.vue'
+import Segmented from 'harl-ui/Segmented.vue'
 import TimeStamp from '../../TimeStamp.vue'
 
 const props = defineProps<{ model: FleetModel; selected: string | null; picked: string | null }>()
@@ -85,8 +85,8 @@ const modeLabel = (m: string | null | undefined) =>
         <i class="i-jannchie-search-list h-4 w-4 ink-soft" aria-hidden="true" />{{ t('ctxFleet.inspector.title') }}
       </h3>
       <span class="flex-1" />
-      <Segmented v-model="kind" :options="OPTIONS" :label="t('ctxFleet.inspector.kindGroup')" />
-      <input v-model="query" type="search" class="field max-w-52 py-1 text-xs" :placeholder="t('ctxFleet.inspector.search')" :aria-label="t('ctxFleet.inspector.search')" />
+      <Segmented small v-model="kind" :options="OPTIONS" :label="t('ctxFleet.inspector.kindGroup')" />
+      <input v-model="query" type="search" class="input input--sm max-w-52 py-1 text-xs" :placeholder="t('ctxFleet.inspector.search')" :aria-label="t('ctxFleet.inspector.search')" />
     </header>
     <div class="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <!-- 事件流 -->

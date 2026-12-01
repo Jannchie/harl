@@ -287,8 +287,8 @@ onUnmounted(() => {
     <button
       ref="trigger"
       type="button"
-      class="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs kbd-ring transition-quick disabled:opacity-50"
-      :class="selected.length ? 'pill-selected' : 'surface surface-hover ink-muted'"
+      class="select-trigger select-trigger--sm"
+      :class="{ 'is-set': selected.length }"
       :disabled="disabled"
       aria-haspopup="listbox"
       :aria-expanded="open"
@@ -299,10 +299,10 @@ onUnmounted(() => {
     >
       <span :class="selected.length ? '' : 'ink-soft'" aria-hidden="true">{{ label }}</span>
       <span class="max-w-40 truncate" aria-hidden="true">{{ summary }}</span>
-      <i class="i-jannchie-chevron-down h-3 w-3 opacity-70 transition-transform duration-150" :class="open ? 'rotate-180' : ''" aria-hidden="true" />
+      <i class="i-jannchie-chevron-down select-trigger__chevron" aria-hidden="true" />
     </button>
 
-    <div v-if="open" class="popover absolute top-full mt-1 w-64 flex flex-col" :class="align === 'right' ? 'right-0' : 'left-0'" @keydown="onMenuKey">
+    <div v-if="open" class="popover absolute z-50 p-1 top-full mt-1 w-64 flex flex-col" :class="align === 'right' ? 'right-0' : 'left-0'" @keydown="onMenuKey">
       <div v-if="searchable" class="relative mb-1">
         <i class="i-jannchie-search pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ink-soft" aria-hidden="true" />
         <input
@@ -318,7 +318,7 @@ onUnmounted(() => {
           :aria-activedescendant="activeId"
           :aria-label="t('common.multiSelect.search', { label })"
           :placeholder="t('common.multiSelect.search', { label })"
-          class="field py-1.5 pl-8 text-xs"
+          class="input input--sm py-1.5 pl-8 text-xs"
         />
       </div>
       <!-- 带搜索时焦点在输入框，列表不进 Tab 序列；不带搜索时列表自己拿焦点 -->
@@ -338,15 +338,15 @@ onUnmounted(() => {
           :key="o.id"
           role="option"
           :aria-selected="chosen.has(o.id)"
-          class="flex cursor-pointer select-none items-center gap-2 rounded-lg px-2 py-1.5 text-xs"
-          :class="i === active ? 'surface-strong ring-1 ring-inset ring-accent' : ''"
+          class="menu__item select-none text-xs"
+          :class="{ 'is-active': i === active }"
           @pointermove="active = i"
           @pointerdown.prevent
           @click="toggle(o.id)"
         >
           <i
             class="h-4 w-4 shrink-0"
-            :class="chosen.has(o.id) ? 'i-jannchie-check-square text-accent' : 'i-jannchie-checkbox ink-soft'"
+            :class="chosen.has(o.id) ? 'i-jannchie-check-square text-ink' : 'i-jannchie-checkbox ink-soft'"
             aria-hidden="true"
           />
           <span v-if="o.dot" class="h-1.5 w-1.5 shrink-0 rounded-full" :class="o.dot" aria-hidden="true" />

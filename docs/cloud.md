@@ -399,11 +399,13 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 
 ## 页面
 
-`cloud/web` 是一个 Vue 单页应用，设计语言取自 audoria，只有深色：侧栏直接坐在底色上，页面是一块内嵌的面板；
+`cloud/web` 是一个 Vue 单页应用，只有深色：侧栏直接坐在底色上，页面是一块内嵌的面板；
 窗口窄了侧栏收成图标栏，手机上换成底部的标签栏。控件没有描边，靠填充的深浅区分；强调色是一块浅色的填充。
 
-- 样式是普通 CSS：`src/style.css` 放 token，`src/styles/components.css` 放共用的组件类（`.btn`、`.panel`、`.segmented`、`.list-row`……），
-  UnoCSS 只出工具类和图标。和 `web/`（设计语言同 pfh）不共用样式——两边长得不一样，硬凑一份只会两头迁就。
+- 设计 token、共用的组件类（`.btn`、`.panel`、`.segmented`、`.list-row`、`.popover`、`.menu`……）和几个组件（下拉 `SelectMenu`、
+  分段选择 `Segmented`）在工作区里的 `ui/` 包（`harl-ui`），本地界面 `web/` 用的是同一份；UnoCSS 只出工具类和图标。
+  样式是普通 CSS，不经构建：`harl-ui/tokens.css`、`harl-ui/components.css`，组件直接引 `.vue` 源码。
+- 下拉和月份选择是自己画的浮层，不用原生的 `<select>`、`<input type="month">`：原生控件的弹出层由系统画，样子不归页面管。
 - 图表（柱状图、排行、热力图）是手写的元素，没有图表库；每张图都带一份只给读屏器的表格。
 - 登录页和命令行授权页在外壳之外，是窗口中间的一张卡。没登录的访客看别人的主页时只有一条顶栏。
 - 构建完 `scripts/check-dist.ts` 查一眼产物里有没有组件类、token 和图标：少了哪一样构建都不会失败，出来的页面却是没有样式的。

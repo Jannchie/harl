@@ -227,7 +227,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
           ref="findInput"
           v-model="findQ"
           type="search"
-          class="field max-w-64 py-1 text-xs"
+          class="input input--sm max-w-64 py-1 text-xs"
           :placeholder="t('ctxBrowser.body.findPlaceholder')"
           :aria-label="t('ctxBrowser.body.find')"
           @keydown="onFindKey"
@@ -281,11 +281,11 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
 <style scoped>
 .find-hit {
   border-radius: 2px;
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: color-mix(in srgb, var(--warning) 32%, transparent);
   color: inherit;
 }
 .find-cur {
-  background: var(--accent);
+  background: var(--warning);
   color: var(--bg);
 }
 </style>

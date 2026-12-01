@@ -7,7 +7,7 @@ import { aggregateOps, type FileOp, type FileRow } from '../../lib/fileOps'
 import { usePref } from '../../lib/prefs'
 import { fmtInt, shortenPath } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
-import Segmented from '../Segmented.vue'
+import Segmented from 'harl-ui/Segmented.vue'
 import TimeStamp from '../TimeStamp.vue'
 
 const props = defineProps<{
@@ -213,7 +213,7 @@ function opDetail(o: FileOp): string {
 <template>
   <DashCard icon="i-jannchie-folder-code" :title="t('ctx.files.title')" :caption="t('ctx.files.caption')">
     <template #controls>
-      <Segmented v-model="sort" :label="t('ctx.files.sortCount')" :options="SORTS" />
+      <Segmented small v-model="sort" :label="t('ctx.files.sortCount')" :options="SORTS" />
     </template>
     <div class="flex flex-col gap-2">
       <div class="flex flex-wrap items-center gap-2">
@@ -242,7 +242,7 @@ function opDetail(o: FileOp): string {
         >
           {{ t('ctx.files.upTo', { n: upToStep + 1 }) }} <i class="i-jannchie-x h-3 w-3" aria-hidden="true" />
         </button>
-        <input v-model="query" type="search" class="field max-w-56 py-1 text-xs" :placeholder="t('ctx.files.search')" :aria-label="t('ctx.files.search')" />
+        <input v-model="query" type="search" class="input input--sm max-w-56 py-1 text-xs" :placeholder="t('ctx.files.search')" :aria-label="t('ctx.files.search')" />
       </div>
 
       <p v-if="!shown.length" class="m-0 py-6 text-center text-xs ink-soft">{{ t('ctx.files.none') }}</p>

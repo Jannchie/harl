@@ -6,7 +6,7 @@ import type { TooltipComponentOption } from 'echarts/components'
 
 export interface ChartTheme {
   bg: string
-  /** 卡片（page-ground 上叠一层 surface）的实色：热图格子的缝要和卡片同色才像留白 */
+  /** 卡片（页面面板上叠一层 surface）的实色：热图格子的缝要和卡片同色才像留白 */
   surface: string
   /** 热图里没有数据的格子，比卡片再深一档 */
   empty: string
@@ -35,17 +35,18 @@ function readTheme(): ChartTheme {
   const v = (name: string) => cs.getPropertyValue(name).trim()
   const dark = scheme.value === 'dark'
   return {
-    bg: v('--bg'),
-    // 与 uno 的 surface（black/4、white/5）同一个配比
-    surface: blend(v('--bg'), dark ? 255 : 0, dark ? 0.05 : 0.04),
+    // 浮层提示的底色
+    bg: v('--pop'),
+    // 与 style.css 的 --tint（叠在页面面板上）同一个配比
+    surface: blend(v('--surface'), dark ? 255 : 0, dark ? 0.045 : 0.04),
     // 深色只多叠一点：叠到 10% 会比 --seq-1（最小的那档）还亮，空格子反倒像有数据
-    empty: blend(v('--bg'), dark ? 255 : 0, dark ? 0.06 : 0.08),
+    empty: blend(v('--surface'), dark ? 255 : 0, dark ? 0.065 : 0.08),
     fg: v('--fg'),
     fg2: v('--fg-2'),
-    line: v('--line'),
+    line: v('--line-2'),
     grid: v('--chart-grid'),
     axis: v('--chart-axis'),
-    accent: v('--accent'),
+    accent: v('--info'),
     danger: v('--danger'),
     ok: v('--ok'),
     tool: v('--tool'),
@@ -82,7 +83,7 @@ export function tooltipBase(theme: ChartTheme): TooltipComponentOption {
     borderWidth: 1,
     padding: [8, 12],
     textStyle: { color: theme.fg, fontSize: 12, fontFamily: theme.fontFamily },
-    extraCssText: 'box-shadow: var(--tooltip-shadow); border-radius: 12px; max-width: 360px;',
+    extraCssText: 'box-shadow: var(--tooltip-shadow); border-radius: 10px; max-width: 360px;',
     confine: true,
   }
 }

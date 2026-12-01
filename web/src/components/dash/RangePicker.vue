@@ -110,12 +110,12 @@ function dayClass(d: string) {
   // 选中段画成一条连续的带子：中间不圆角，两头各圆一边
   const start = s && d === s[0]
   const end = s && d === s[1]
-  // 两头是实色强调蓝：浅色上白字，深色（亮蓝）上深墨字（--rail，7.6:1）
+  // 两头是强调色的实心块，中间是一条填充
   return [
-    edge ? 'bg-accent text-white dark:text-rail' : inside ? 'bg-[var(--selected-bg)]' : '',
+    edge ? 'bg-[var(--accent)] text-[var(--accent-contrast)]' : inside ? 'bg-[var(--fill)]' : '',
     inside ? 'rounded-none' : start && !end ? 'rounded-r-none' : end && !start ? 'rounded-l-none' : '',
-    !edge && !disabledDay(d) ? 'hover:bg-black/6 dark:hover:bg-white/10' : '',
-    d === today.value && !edge ? 'font-semibold ink-accent' : '',
+    !edge && !disabledDay(d) ? 'hover:bg-[var(--fill-hover)]' : '',
+    d === today.value && !edge ? 'font-semibold text-ink' : '',
     disabledDay(d) ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer',
   ]
 }
@@ -252,7 +252,7 @@ const atLatest = computed(() => view.value >= monthStart(today.value))
     <button
       ref="trigger"
       type="button"
-      class="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs kbd-ring transition-quick surface surface-hover ink-strong disabled:opacity-50"
+      class="select-trigger select-trigger--sm"
       :disabled="disabled"
       aria-haspopup="dialog"
       :aria-expanded="open"
@@ -261,9 +261,9 @@ const atLatest = computed(() => view.value >= monthStart(today.value))
       @click="open ? closePanel(false) : openPanel()"
       @keydown="onTriggerKey"
     >
-      <i class="i-jannchie-calendar h-3.5 w-3.5 ink-soft" aria-hidden="true" />
-      <span class="num" aria-hidden="true">{{ summary }}</span>
-      <i class="i-jannchie-chevron-down h-3 w-3 opacity-70 transition-transform duration-150" :class="open ? 'rotate-180' : ''" aria-hidden="true" />
+      <i class="i-jannchie-calendar select-trigger__icon" aria-hidden="true" />
+      <span class="num text-ink" aria-hidden="true">{{ summary }}</span>
+      <i class="i-jannchie-chevron-down select-trigger__chevron" aria-hidden="true" />
     </button>
 
     <div
@@ -272,7 +272,7 @@ const atLatest = computed(() => view.value >= monthStart(today.value))
       ref="panel"
       role="dialog"
       :aria-label="t('dash.rangePicker.dialog')"
-      class="popover absolute right-0 top-full mt-2 flex gap-2 p-3 max-sm:fixed max-sm:inset-x-4 max-sm:top-16 max-sm:flex-col sm:w-max"
+      class="popover absolute z-50 right-0 top-full mt-2 flex gap-2 p-3 max-sm:fixed max-sm:inset-x-4 max-sm:top-16 max-sm:flex-col sm:w-max"
       @keydown="onPanelKey"
     >
       <!-- 预设 -->
