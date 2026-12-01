@@ -23,7 +23,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": true
   },
-  // 公开的读接口（汇总、徽章、卡片）按来源地址限流：一次汇总要扫一个账号在范围里的全部行
+  // 公开的读接口（汇总、徽章、卡片）的第一道限流，挡洪水用。它是近似的，实际放行的远多于这个数；
+  // 准的那一道数在 D1 里，见 src/read/routes.ts 的 SCANS_PER_MINUTE
   "ratelimits": [{ "name": "READS", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }],
   // 每天清一次过期的挑战、会话、设备码和限流计数
   "triggers": { "crons": ["17 3 * * *"] },

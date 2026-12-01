@@ -586,6 +586,20 @@ export class Db {
     return r?.n ?? 1
   }
 
+  /**
+   * 这个 key 这一分钟还有没有额度：有就记一次、返回 true；满了返回 false，而且什么都不写。
+   * 和 `hit` 的区别就在"满了不写"：公开的读接口谁都能打，被拒掉的请求不能反过来耗数据库的写配额
+   */
+  async take(key: string, now: number, max: number) {
+    const r = await this.q(
+      'INSERT INTO attempts (key, minute, n) VALUES (?, ?, 1) ON CONFLICT (key, minute) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n',
+      key,
+      Math.floor(now / 60_000),
+      max,
+    ).first<{ n: number }>()
+    return r !== null
+  }
+
   /** 清掉过期的行。定时任务每天跑一次 */
   async sweep(now: number) {
     await this.d1.batch([
