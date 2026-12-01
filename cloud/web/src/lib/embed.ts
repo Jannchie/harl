@@ -24,6 +24,7 @@ export interface EmbedOptions {
   style: BadgeStyle
   /** 卡片 */
   theme: 'dark' | 'light'
+  /** 图里文字的语言，徽章和卡片都认 */
   lang: string
   tz: number
 }
@@ -37,7 +38,7 @@ function query(pairs: [string, string | null, string?][]): string {
 }
 
 export function badgeUrl(metric: Metric, o: EmbedOptions): string {
-  return `${location.origin}/badge/${o.username}/${metric}.svg${query([['range', o.range, '30d'], ['key', o.key], ['style', o.style, 'flat']])}`
+  return `${location.origin}/badge/${o.username}/${metric}.svg${query([['range', o.range, '30d'], ['key', o.key], ['lang', o.lang, 'en'], ['style', o.style, 'flat']])}`
 }
 
 export function cardUrl(kind: CardKind, o: EmbedOptions): string {

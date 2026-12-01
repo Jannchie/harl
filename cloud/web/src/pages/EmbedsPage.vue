@@ -35,7 +35,8 @@ const url = computed(() => {
   const o = { username: me.value!.user.username, range: effectiveRange.value, key: key.value, style: style.value, theme: theme.value, lang: lang.value, tz: TZ }
   return kind.value === 'badge' ? badgeUrl(metric.value, o) : cardUrl(card.value, o)
 })
-const alt = computed(() => `harl ${kind.value === 'badge' ? metric.value : card.value}`)
+// 替代文字跟着图里的语言走，不跟着页面的语言
+const alt = computed(() => (kind.value === 'badge' ? t(`embeds.badgeLabels.${metric.value}`, {}, { locale: lang.value }) : `harl ${card.value}`))
 const link = computed(() => `${location.origin}/u/${me.value!.user.username}`)
 
 async function makeKey() {
@@ -89,23 +90,21 @@ async function makeKey() {
             <option v-for="s in BADGE_STYLES" :key="s" :value="s">{{ s }}</option>
           </select>
         </label>
-        <template v-else>
-          <div class="field">
-            <span class="field__label">{{ t('embeds.theme') }}</span>
-            <div class="segmented segmented--wide" role="radiogroup" :aria-label="t('embeds.theme')">
-              <button type="button" role="radio" class="segmented__option" :class="{ 'is-active': theme === 'dark' }" :aria-checked="theme === 'dark'" @click="theme = 'dark'">{{ t('embeds.dark') }}</button>
-              <button type="button" role="radio" class="segmented__option" :class="{ 'is-active': theme === 'light' }" :aria-checked="theme === 'light'" @click="theme = 'light'">{{ t('embeds.light') }}</button>
-            </div>
+        <div v-else class="field">
+          <span class="field__label">{{ t('embeds.theme') }}</span>
+          <div class="segmented segmented--wide" role="radiogroup" :aria-label="t('embeds.theme')">
+            <button type="button" role="radio" class="segmented__option" :class="{ 'is-active': theme === 'dark' }" :aria-checked="theme === 'dark'" @click="theme = 'dark'">{{ t('embeds.dark') }}</button>
+            <button type="button" role="radio" class="segmented__option" :class="{ 'is-active': theme === 'light' }" :aria-checked="theme === 'light'" @click="theme = 'light'">{{ t('embeds.light') }}</button>
           </div>
-          <label class="field">
-            <span class="field__label">{{ t('nav.language') }}</span>
-            <select v-model="lang" class="input">
-              <option value="en">English</option>
-              <option value="zh-CN">简体中文</option>
-              <option value="ja">日本語</option>
-            </select>
-          </label>
-        </template>
+        </div>
+        <label class="field">
+          <span class="field__label">{{ t('nav.language') }}</span>
+          <select v-model="lang" class="input">
+            <option value="en">English</option>
+            <option value="zh-CN">简体中文</option>
+            <option value="ja">日本語</option>
+          </select>
+        </label>
       </section>
 
       <div class="embeds__out">
