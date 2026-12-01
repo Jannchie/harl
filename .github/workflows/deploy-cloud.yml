@@ -48,6 +48,10 @@ jobs:
       - name: 构建页面并发布
         run: pnpm --filter harl-cloud run deploy
 
+      # 价格表：数据里出现过的模型在在线价格目录里的价格，Worker 折算费用时读它（cloud/scripts/prices.ts）
+      - name: 刷新价格表
+        run: pnpm --filter harl-cloud run prices
+
       - name: 线上检查
         run: |
           test "$(curl -s -o /dev/null -w '%{http_code}' https://harl.jannchie.com/)" = 200

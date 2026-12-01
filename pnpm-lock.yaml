@@ -16,6 +16,9 @@ importers:
       '@simplewebauthn/server':
         specifier: ^14.1.0
         version: 14.1.0
+      llm-pricing:
+        specifier: ^0.20.0
+        version: 0.20.0
       vue:
         specifier: ^3.5.43
         version: 3.5.43(typescript@5.9.3)
@@ -1256,6 +1259,10 @@ packages:
 
   llm-pricing@0.18.0:
     resolution: {integrity: sha512-6Ayye19McxaDkbycqIj15jJkiJSzi7D0u4PrDWfIkELpOE9UFboVFtKjs6a850xqZydAWrnfHhcpuskQQRISJw==}
+    engines: {node: '>=20'}
+
+  llm-pricing@0.20.0:
+    resolution: {integrity: sha512-1IB0j2I2Cqsz3uX+22omgP4ACrtsnn7smRRtJuXXix2dFMPjg6K3N2glEcKd8DlGdtfafcxlz3J6ORFYFFwiPA==}
     engines: {node: '>=20'}
 
   magic-regexp@0.10.0:
@@ -2724,6 +2731,8 @@ snapshots:
       uc.micro: 2.1.0
 
   llm-pricing@0.18.0: {}
+
+  llm-pricing@0.20.0: {}
 
   magic-regexp@0.10.0:
     dependencies:

@@ -10,11 +10,13 @@
     "dev": "node scripts/dev.ts",
     "build": "vite build web && node scripts/check-dist.ts",
     "deploy": "pnpm build && wrangler deploy",
-    "migrate": "wrangler d1 migrations apply harl --remote"
+    "migrate": "wrangler d1 migrations apply harl --remote",
+    "prices": "node scripts/prices.ts"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
+    "llm-pricing": "^0.20.0",
     "vue": "^3.5.43",
     "vue-i18n": "11.4.14"
   },

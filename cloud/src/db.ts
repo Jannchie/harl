@@ -21,6 +21,36 @@ export interface User {
   username: string
   webauthn_id: string
   created_at: number
+  /** JSON：面 → 级别，见 read/visibility.ts */
+  visibility: string
+  /** "凭链接"的只读 key；没生成过是 null */
+  read_key: string | null
+}
+
+/** 一段时间里的用量，按 (本地日, provider, 模型) 分组。day 是本地日的序号（自 1970-01-01 起的天数） */
+export interface UsageByDay {
+  day: number
+  provider: string
+  model: string
+  steps: number
+  input: number
+  output: number
+  cache_read: number
+  cache_write: number
+  cache_write_1h: number
+  reasoning: number
+  model_ms: number
+}
+
+/** 一段时间里的活动，按 (本地日, provider) 分组 */
+export interface ActivityByDay {
+  day: number
+  provider: string
+  sessions: number
+  turns: number
+  tool_calls: number
+  tool_failures: number
+  wall_ms: number
 }
 
 export interface Passkey {
@@ -126,13 +156,18 @@ export interface TokenIdentity {
   machine_name: string
 }
 
-const USER_COLS = 'id, username, webauthn_id, created_at'
+const USER_COLS = 'id, username, webauthn_id, created_at, visibility, read_key'
 
 export class Db {
   private d1: D1
 
   constructor(d1: D1) {
     this.d1 = d1
+  }
+
+  /** 底下那个数据库的身份：按库缓存东西（价格表）时当键用。同一个 Worker 实例里它是同一个对象 */
+  get identity(): object {
+    return this.d1
   }
 
   private q(sql: string, ...values: unknown[]) {
@@ -466,6 +501,64 @@ export class Db {
         JSON.stringify(activity),
       ),
     ])
+  }
+
+  // ---------- 读：汇总用的分组查询。范围是 [from, to) 的 unix 秒；tz 是本地时间比 UTC 快多少秒 ----------
+
+  async usageByDay(userId: number, from: number, to: number, tz: number) {
+    const r = await this.q(
+      `SELECT CAST((hour + ?) / 86400 AS INTEGER) AS day, provider, model, SUM(steps) AS steps, SUM(input) AS input, SUM(output) AS output,
+              SUM(cache_read) AS cache_read, SUM(cache_write) AS cache_write, SUM(cache_write_1h) AS cache_write_1h,
+              SUM(reasoning) AS reasoning, SUM(model_ms) AS model_ms
+       FROM usage WHERE user_id = ? AND hour >= ? AND hour < ? GROUP BY day, provider, model`,
+      tz,
+      userId,
+      from,
+      to,
+    ).all<UsageByDay>()
+    return r.results
+  }
+
+  async activityByDay(userId: number, from: number, to: number, tz: number) {
+    const r = await this.q(
+      `SELECT CAST((hour + ?) / 86400 AS INTEGER) AS day, provider, SUM(sessions_started) AS sessions, SUM(turns) AS turns,
+              SUM(tool_calls) AS tool_calls, SUM(tool_failures) AS tool_failures, SUM(wall_ms) AS wall_ms
+       FROM activity WHERE user_id = ? AND hour >= ? AND hour < ? GROUP BY day, provider`,
+      tz,
+      userId,
+      from,
+      to,
+    ).all<ActivityByDay>()
+    return r.results
+  }
+
+  /** 一周里的每个小时（slot 0 是本地周四 0 点：1970-01-01 是周四）各有多少轮 */
+  async turnsByWeekHour(userId: number, from: number, to: number, tz: number) {
+    const r = await this.q(
+      `SELECT CAST((hour + ?) / 3600 AS INTEGER) % 168 AS slot, SUM(turns) AS turns
+       FROM activity WHERE user_id = ? AND hour >= ? AND hour < ? GROUP BY slot`,
+      tz,
+      userId,
+      from,
+      to,
+    ).all<{ slot: number, turns: number }>()
+    return r.results
+  }
+
+  /** 价格表的全部行（几十行）。写入不走这里，见 scripts/prices.ts */
+  async prices() {
+    const r = await this.q('SELECT model, schedule FROM prices').all<{ model: string, schedule: string }>()
+    return r.results
+  }
+
+  // ---------- 可见性 ----------
+
+  async setVisibility(userId: number, visibility: string) {
+    await this.q('UPDATE users SET visibility = ? WHERE id = ?', visibility, userId).run()
+  }
+
+  async setReadKey(userId: number, key: string) {
+    await this.q('UPDATE users SET read_key = ? WHERE id = ?', key, userId).run()
   }
 
   /** 账号名下已经上传的数据的概况（设置页用） */

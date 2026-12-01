@@ -4,7 +4,8 @@
 // 会话 Cookie 不等于全部权限：加、删通行密钥和删号都要当场再做一次通行密钥断言（`reverify`）。
 // 只拿到 Cookie 的人给自己加不了通行密钥，也就变不成长期的接管。
 
-import { body, fail, json, randomFrom, randomHex, sha256 } from '../http.ts'
+import { body, fail, json, randomFrom, randomHex, randomToken, sha256 } from '../http.ts'
+import { parseVisibility, validVisibility } from '../read/visibility.ts'
 import { loginOptions, registrationOptions, verifyLogin, verifyRegistration } from './passkey.ts'
 import type { Ctx } from './session.ts'
 import { at, endSession, limited, session, startSession, tokenIdentity } from './session.ts'
@@ -55,6 +56,9 @@ async function me(c: Ctx, userId: number) {
   if (!user) return null
   return {
     user: { username: user.username, created_at: user.created_at },
+    // 每个面给谁看，和"凭链接"用的只读 key（没生成过是 null）
+    visibility: parseVisibility(user.visibility),
+    read_key: user.read_key,
     passkeys: passkeys.map(p => ({ id: p.id, label: p.label, created_at: p.created_at, last_used: p.last_used })),
     machines: machines.map(m => ({ ...m, connected: !!m.connected, self_reported: !!m.self_reported })),
     uploaded,
@@ -145,6 +149,18 @@ export async function accountRoutes(c: Ctx): Promise<Response | null> {
   const uid = s.userId
 
   if (at(c, 'GET', '/v1/me')) return json(await me(c, uid))
+  // ---------- 可见性 ----------
+  if (at(c, 'PATCH', '/v1/me')) {
+    const visibility = validVisibility((await body(c.req)).visibility)
+    if (!visibility) return fail('bad_visibility')
+    await c.db.setVisibility(uid, JSON.stringify(visibility))
+    return json(await me(c, uid))
+  }
+  // 生成或重置只读 key：旧的链接全部失效
+  if (at(c, 'POST', '/v1/me/read-key')) {
+    await c.db.setReadKey(uid, randomToken(18))
+    return json(await me(c, uid))
+  }
   if (at(c, 'DELETE', '/v1/me')) {
     if (!(await reverify(c, uid, await body(c.req)))) return fail('passkey_failed', 401)
     await c.db.purgeUser(uid)

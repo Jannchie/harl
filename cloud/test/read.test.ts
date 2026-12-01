@@ -1,0 +1,229 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { parseRange, tzSeconds } from '../src/read/range.ts'
+import { keyMatches, parseVisibility, validVisibility, visibleFacets } from '../src/read/visibility.ts'
+import type { Browser } from './kit.ts'
+import { Service } from './kit.ts'
+
+const SELF = 'aaaa1111bbbb2222'
+const ZERO = { input: 0, output: 0, cache_read: 0, cache_write: 0, cache_write_1h: 0, reasoning: 0 }
+
+interface Row { hour: string, model: string, provider?: string, input: number, output?: number, turns?: number, sessions?: number, wall_ms?: number }
+
+/** 把几行"某个小时某个模型用了多少"变成一份上传 */
+function upload(rows: Row[]) {
+  const usage = rows.map(r => ({ machine: SELF, hour: r.hour, provider: r.provider ?? 'claude-code', model: r.model, steps: 1, tokens: { ...ZERO, input: r.input, output: r.output ?? 0 }, model_ms: 0 }))
+  const hours = new Map<string, Row>()
+  for (const r of rows) if (!hours.has(`${r.hour}|${r.provider ?? 'claude-code'}`)) hours.set(`${r.hour}|${r.provider ?? 'claude-code'}`, r)
+  const activity = [...hours.values()].map(r => ({ machine: SELF, hour: r.hour, provider: r.provider ?? 'claude-code', sessions_started: r.sessions ?? 1, turns: r.turns ?? 2, tool_calls: 0, tool_failures: 0, wall_ms: r.wall_ms ?? 3_600_000 }))
+  return { schema: 1, stats_v: 16, usage, activity }
+}
+
+// 测试里的"现在"是 2026-12-01T00:00Z（周二）。最近 30 天从 11-02 起，上一期是 10-03 到 11-01
+const DATA: Row[] = [
+  { hour: '2026-11-29T16:00:00Z', model: 'claude-opus-5', input: 1_000_000, output: 100_000, turns: 3 },
+  { hour: '2026-11-30T03:00:00Z', model: 'claude-opus-5', input: 2_000_000 },
+  { hour: '2026-11-30T03:00:00Z', model: 'house-model', provider: 'codex', input: 500_000, turns: 5, sessions: 2 },
+  { hour: '2026-10-15T00:00:00Z', model: 'claude-opus-5', input: 4_000_000 },
+]
+
+async function seeded(rows = DATA) {
+  const svc = new Service()
+  const b = svc.browser()
+  await b.register('alice')
+  const token = await svc.machineToken(b, SELF)
+  const r = await svc.cli('POST', '/v1/ingest', { bearer: token, body: upload(rows) })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  return { svc, b }
+}
+
+const summary = (who: Browser | Service, query = '') => who instanceof Service ? who.cli('GET', `/v1/users/alice/summary${query}`) : who.get(`/v1/users/alice/summary${query}`)
+const publish = (b: Browser, visibility: Record<string, string>) => b.call('PATCH', '/v1/me', { visibility })
+
+test('本人看到全部：合计、上一期、模型、harness、每天、星期 × 小时', async () => {
+  const { b } = await seeded()
+  const s = (await summary(b, '?range=30d')).body
+  assert.deepEqual([s.user, s.own, s.facets], [{ username: 'alice' }, true, ['totals', 'models', 'providers', 'activity']])
+  assert.deepEqual([s.totals.total_tokens, s.totals.sessions, s.totals.turns, s.totals.active_days], [3_600_000, 4, 10, 2])
+  assert.equal(s.totals.tokens.output, 100_000)
+  // 上一期：10 月 15 日那 400 万
+  assert.deepEqual([s.totals.previous.total_tokens, s.totals.previous.sessions], [4_000_000, 1])
+  assert.deepEqual(s.models.map((m: { model: string, total_tokens: number }) => [m.model, m.total_tokens]), [['claude-opus-5', 3_100_000], ['house-model', 500_000]])
+  assert.deepEqual(s.providers.map((p: { provider: string, total_tokens: number, sessions: number }) => [p.provider, p.total_tokens, p.sessions]), [['claude-code', 3_100_000, 2], ['codex', 500_000, 2]])
+  assert.deepEqual(s.activity.daily.map((d: { date: string, total_tokens: number }) => [d.date, d.total_tokens]), [['2026-11-29', 1_100_000], ['2026-11-30', 2_500_000]])
+  // 11-29 是周日（6），11-30 是周一（0）；一个小时里两家 harness 的轮次加在一起
+  assert.deepEqual(s.activity.heatmap, [{ weekday: 0, hour: 3, turns: 7 }, { weekday: 6, hour: 16, turns: 3 }])
+})
+
+test('一天从哪开始看访问者的时区', async () => {
+  const { b } = await seeded()
+  // 东九区：UTC 11-29 16:00 是当地 11-30 01:00
+  const s = (await summary(b, '?range=30d&tz=540')).body
+  assert.deepEqual(s.activity.daily.map((d: { date: string, total_tokens: number }) => [d.date, d.total_tokens]), [['2026-11-30', 3_600_000]])
+  assert.deepEqual(s.activity.heatmap, [{ weekday: 0, hour: 1, turns: 3 }, { weekday: 0, hour: 12, turns: 7 }])
+  assert.equal(s.totals.active_days, 1)
+})
+
+test('范围：全部、某个月、某一周；写错的不收', async () => {
+  const { b } = await seeded()
+  assert.equal((await summary(b, '?range=all')).body.totals.total_tokens, 7_600_000)
+  assert.equal((await summary(b, '?range=all')).body.totals.previous, null)
+  const oct = (await summary(b, '?range=2026-10')).body
+  assert.deepEqual([oct.totals.total_tokens, oct.totals.previous.total_tokens, oct.range.key], [4_000_000, 0, '2026-10'])
+  // 2026-W49 是 11-30（周一）到 12-06
+  const week = (await summary(b, '?range=2026-W49')).body
+  assert.deepEqual([week.totals.total_tokens, week.totals.previous.total_tokens], [2_500_000, 1_100_000])
+  for (const bad of ['yesterday', '0d', '9999999d', '2026-13', '2026-W54']) assert.equal((await summary(b, `?range=${bad}`)).body.error, 'bad_range', bad)
+})
+
+test('别人默认什么都看不到；按面公开、凭链接', async () => {
+  const { svc, b } = await seeded()
+  const anon = (await summary(svc)).body
+  assert.deepEqual([anon.user, anon.own, anon.facets, anon.totals, anon.models], [{ username: 'alice' }, false, [], undefined, undefined])
+  assert.equal((await svc.cli('GET', '/v1/users/nobody/summary')).status, 404)
+
+  const set = await publish(b, { totals: 'public', models: 'link' })
+  assert.deepEqual(set.body.visibility, { totals: 'public', models: 'link', providers: 'private', activity: 'private' })
+  const pub = (await summary(svc)).body
+  assert.deepEqual([pub.facets, pub.totals.total_tokens, pub.models, pub.activity], [['totals'], 3_600_000, undefined, undefined])
+
+  // 凭链接：先生成 key
+  assert.equal((await b.get('/v1/me')).body.read_key, null)
+  const key = (await b.post('/v1/me/read-key')).body.read_key as string
+  assert.match(key, /^[\w-]{24}$/)
+  assert.deepEqual((await summary(svc, `?key=${key}`)).body.facets, ['totals', 'models'])
+  assert.deepEqual((await summary(svc, '?key=wrong')).body.facets, ['totals'])
+  // 重置之后旧链接失效
+  const next = (await b.post('/v1/me/read-key')).body.read_key as string
+  assert.notEqual(next, key)
+  assert.deepEqual((await summary(svc, `?key=${key}`)).body.facets, ['totals'])
+  assert.deepEqual((await summary(svc, `?key=${next}`)).body.facets, ['totals', 'models'])
+
+  // 本人预览别人看到的样子；别的账号登录着也只是"别人"
+  const preview = (await summary(b, '?as=public')).body
+  assert.deepEqual([preview.own, preview.facets], [false, ['totals']])
+  const bob = svc.browser()
+  await bob.register('bob')
+  assert.deepEqual((await bob.get('/v1/users/alice/summary')).body.facets, ['totals'])
+})
+
+test('可见性只收已知的面和级别；机器令牌改不了', async () => {
+  const { svc, b } = await seeded()
+  for (const bad of [{ totals: 'everyone' }, { secrets: 'public' }, 'public', null, ['totals']]) assert.equal((await b.call('PATCH', '/v1/me', { visibility: bad })).body.error, 'bad_visibility', JSON.stringify(bad))
+  assert.deepEqual((await b.get('/v1/me')).body.visibility, { totals: 'private', models: 'private', providers: 'private', activity: 'private' })
+  const token = await svc.machineToken(b, 'cccc3333dddd4444')
+  assert.equal((await svc.cli('PATCH', '/v1/me', { bearer: token, body: { visibility: { totals: 'public' } } })).status, 401)
+  assert.equal((await svc.cli('POST', '/v1/me/read-key', { bearer: token, body: {} })).status, 401)
+  // 没写的面回到私有：交上来的是完整的设置，不是增量
+  await publish(b, { totals: 'public', activity: 'public' })
+  assert.equal((await publish(b, { models: 'public' })).body.visibility.totals, 'private')
+})
+
+test('费用：快照认得的模型有价，价格表盖在快照上，都没有的算未定价', async () => {
+  const { svc, b } = await seeded()
+  const before = (await summary(b)).body
+  const cost = (s: typeof before, model: string) => s.models.find((m: { model: string }) => m.model === model)
+  assert.ok(cost(before, 'claude-opus-5').cost_usd > 0)
+  assert.deepEqual([cost(before, 'house-model').cost_usd, cost(before, 'house-model').unpriced, before.totals.unpriced_tokens], [0, true, 500_000])
+
+  // 价格表里给 house-model 定价：每百万输入 2 美元。读过的价格在实例里留五分钟
+  const schedule = { displayName: 'House Model', source: 'test', periods: [{ from: null, rates: { inputCostPerToken: 0.000002, outputCostPerToken: 0.00001, cacheCreationInputCostPerToken: 0.0000025, cacheReadInputCostPerToken: 0.0000002, cachedInputCostPerToken: 0.0000002 } }] }
+  await svc.env.DB.prepare('INSERT INTO prices (model, schedule, updated_at) VALUES (?, ?, ?)').bind('house-model', JSON.stringify(schedule), svc.now).run()
+  assert.equal(cost((await summary(b)).body, 'house-model').unpriced, true)
+  svc.advance(5 * 60_000)
+  const after = (await summary(b)).body
+  assert.deepEqual([cost(after, 'house-model').cost_usd, cost(after, 'house-model').label, cost(after, 'house-model').unpriced, after.totals.unpriced_tokens], [1, 'House Model', false, 0])
+  assert.equal(after.totals.cost_usd, before.totals.cost_usd + 1)
+})
+
+test('徽章：看不到就是灰色的 private，不是 404', async () => {
+  const { svc, b } = await seeded()
+  const get = async (path: string) => JSON.parse((await svc.raw(path)).text)
+  const hidden = { schemaVersion: 1, label: 'harl tokens', message: 'private', color: 'lightgrey', cacheSeconds: 300 }
+  assert.deepEqual(await get('/badge/alice/tokens.json'), hidden)
+  assert.deepEqual(await get('/badge/nobody/tokens.json'), hidden)
+  // 本人的 Cookie 不算数：徽章是嵌在别处的图，预览到的要和别人看到的一样
+  assert.deepEqual(JSON.parse((await svc.raw('/badge/alice/tokens.json', b.cookie)).text), hidden)
+
+  await publish(b, { totals: 'public', models: 'link' })
+  assert.deepEqual(await get('/badge/alice/tokens.json'), { ...hidden, message: '3.6M', color: 'blue' })
+  assert.equal((await get('/badge/alice/tokens.json?range=all')).message, '7.6M')
+  assert.equal((await get('/badge/alice/sessions.json')).message, '4')
+  assert.equal((await get('/badge/alice/hours.json')).message, '3.0h')
+  assert.match((await get('/badge/alice/cost.json')).message, /^\$\d/)
+  assert.equal((await get('/badge/alice/model.json')).message, 'private')
+  const key = (await b.post('/v1/me/read-key')).body.read_key
+  assert.deepEqual([(await get(`/badge/alice/model.json?key=${key}`)).label, (await get(`/badge/alice/model.json?key=${key}`)).message], ['top model', 'Claude Opus 5'])
+  assert.equal((await svc.raw('/badge/alice/stars.json')).status, 404)
+
+  // .svg 跳到画图的服务：数据的参数留在里层的地址上，样式的参数给画图的
+  const r = await svc.raw(`/badge/alice/tokens.svg?range=7d&key=${key}&style=flat-square`)
+  const to = new URL(r.headers.get('location')!)
+  assert.deepEqual([r.status, to.origin + to.pathname, to.searchParams.get('style')], [302, 'https://shields.jannchie.com/endpoint', 'flat-square'])
+  assert.equal(to.searchParams.get('url'), `https://harl.test/badge/alice/tokens.json?range=7d&key=${key}`)
+})
+
+test('卡片：四种都画得出来；看不到的是一张写着 private 的图', async () => {
+  const { svc, b } = await seeded()
+  const cards = ['summary', 'models', 'trend', 'heatmap']
+  for (const kind of cards) {
+    const r = await svc.raw(`/card/alice/${kind}.svg`, b.cookie)
+    assert.deepEqual([r.status, r.headers.get('content-type'), r.headers.get('content-security-policy')], [200, 'image/svg+xml; charset=utf-8', 'default-src \'none\'; style-src \'unsafe-inline\''], kind)
+    assert.ok(r.text.startsWith('<svg ') && r.text.includes('>private<'), kind)
+  }
+  await publish(b, { totals: 'public', models: 'public', activity: 'public' })
+  const get = async (path: string) => (await svc.raw(path)).text
+  const overview = await get('/card/alice/summary.svg?lang=zh-CN')
+  for (const piece of ['>3.6M<', '>等价费用<', '>4<', '>3.0h<', 'harl · @alice · 最近 30 天']) assert.ok(overview.includes(piece), piece)
+  const models = await get('/card/alice/models.svg?theme=light')
+  for (const piece of ['>Claude Opus 5<', '>house-model<', '>86%<', '>14%<', 'fill="#ffffff"']) assert.ok(models.includes(piece), piece)
+  // 趋势：30 天里有数据的两天各一根柱子；热力图：一年的每一天一格，外加图例的五格
+  assert.equal((await get('/card/alice/trend.svg')).match(/<path /g)?.length, 2)
+  const heat = await get('/card/alice/heatmap.svg')
+  assert.equal(heat.match(/<rect /g)?.length, 1 + 365 + 5)
+  assert.ok(heat.includes('<title>2026-11-30  2.5M</title>'))
+  assert.equal((await svc.raw('/card/alice/pie.svg')).status, 404)
+  // 不认识的主题、语言退回默认；没有这个用户也是一张图
+  assert.ok((await get('/card/alice/summary.svg?theme=neon&lang=xx')).includes('>Tokens<'))
+  assert.ok((await get('/card/nobody/summary.svg')).includes('>private<'))
+})
+
+test('别人给的字符串进不了 SVG 的结构', async () => {
+  const evil = '<script>alert(1)</script>"&'
+  const { svc, b } = await seeded([{ hour: '2026-11-30T03:00:00Z', model: evil, input: 10 }])
+  await publish(b, { models: 'public' })
+  const svg = (await svc.raw('/card/alice/models.svg')).text
+  assert.ok(!svg.includes('<script') && svg.includes('&lt;script&gt;alert(1)&lt;/script&gt;&quot;&amp;'))
+  // 路径里的用户名不合法时不原样画进去
+  const odd = (await svc.raw('/card/%3Cb%3E/summary.svg')).text
+  assert.ok(!odd.includes('<b>') && odd.includes('@?'))
+})
+
+test('范围的边界', () => {
+  const now = Date.UTC(2026, 11, 1, 0, 30)
+  const iso = (s: number) => new Date(s * 1000).toISOString()
+  const r = (key: string, tzMin = 0) => {
+    const x = parseRange(key, tzMin * 60, now)!
+    return [iso(x.from), iso(x.to), x.previous && iso(x.previous.from)]
+  }
+  // 最近 1 天就是今天；到当前这个小时结束为止
+  assert.deepEqual(r('1d'), ['2026-12-01T00:00:00.000Z', '2026-12-01T01:00:00.000Z', '2026-11-30T00:00:00.000Z'])
+  // 东九区的今天从 UTC 前一天 15:00 开始
+  assert.deepEqual(r('1d', 540), ['2026-11-30T15:00:00.000Z', '2026-12-01T01:00:00.000Z', '2026-11-29T15:00:00.000Z'])
+  assert.deepEqual(r('2026-12'), ['2026-12-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'])
+  assert.deepEqual(r('2026-01'), ['2026-01-01T00:00:00.000Z', '2026-02-01T00:00:00.000Z', '2025-12-01T00:00:00.000Z'])
+  // ISO 周：2026-W01 从 2025-12-29 起，2026-W53 从 2026-12-28 起
+  assert.deepEqual(r('2026-W01'), ['2025-12-29T00:00:00.000Z', '2026-01-05T00:00:00.000Z', '2025-12-22T00:00:00.000Z'])
+  assert.deepEqual(r('2026-W53'), ['2026-12-28T00:00:00.000Z', '2027-01-04T00:00:00.000Z', '2026-12-21T00:00:00.000Z'])
+  assert.deepEqual([parseRange(null, 0, now)!.key, parseRange('all', 0, now)!.previous], ['30d', null])
+  assert.deepEqual([tzSeconds('540'), tzSeconds('-9999'), tzSeconds('9999'), tzSeconds('abc'), tzSeconds(null)], [32_400, -43_200, 50_400, 0, 0])
+})
+
+test('可见性的三级', () => {
+  const v = parseVisibility('{"totals":"public","models":"link","activity":"nonsense","extra":"public"}')
+  assert.deepEqual(v, { totals: 'public', models: 'link', providers: 'private', activity: 'private' })
+  assert.deepEqual(parseVisibility('not json'), { totals: 'private', models: 'private', providers: 'private', activity: 'private' })
+  assert.deepEqual([visibleFacets(v, 'anon'), visibleFacets(v, 'key'), visibleFacets(v, 'owner')], [['totals'], ['totals', 'models'], ['totals', 'models', 'providers', 'activity']])
+  assert.equal(validVisibility({ totals: 'link' })?.totals, 'link')
+  assert.deepEqual([keyMatches('abc', 'abc'), keyMatches('abc', 'abd'), keyMatches('abc', 'ab'), keyMatches(null, 'abc'), keyMatches('abc', null), keyMatches('', '')], [true, false, false, false, false, false])
+})
