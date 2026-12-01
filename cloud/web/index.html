@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>harl cloud</title>
+    <!-- 界面字体和本地的 web 相同：HarmonyOS Sans SC 按 unicode-range 切块，不挡首屏 -->
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/harmonyos-sans-sc-webfont-splitted@1.1.0/dist/Regular.css" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/harmonyos-sans-sc-webfont-splitted@1.1.0/dist/Medium.css" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/harmonyos-sans-sc-webfont-splitted@1.1.0/dist/Semibold.css" media="print" onload="this.media='all'" />
+    <script>
+      // 配色跟随系统，首帧前定好
+      ;(function () {
+        var mq = matchMedia('(prefers-color-scheme: dark)')
+        var apply = function () {
+          document.documentElement.dataset.scheme = mq.matches ? 'dark' : 'light'
+        }
+        apply()
+        mq.addEventListener('change', apply)
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
