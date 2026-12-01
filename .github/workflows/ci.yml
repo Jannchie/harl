@@ -23,13 +23,22 @@ jobs:
           version: 10
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # cloud 的测试直接用 Node 跑 TS，并用它自带的 SQLite 顶替 D1
+          node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: 架构约束（scripts/check-arch.mjs）
         run: pnpm check
       - name: web 类型检查与构建
         run: pnpm build
+      - name: cloud 类型检查与测试
+        run: pnpm --filter harl-cloud typecheck && pnpm --filter harl-cloud test
+      # 同一套主流程在真的 Workers 运行时和 D1 上再走一遍（cloud/test/workerd.smoke.ts）
+      - name: cloud 在 workerd 上的冒烟测试
+        run: pnpm --filter harl-cloud smoke
+      # 页面构建，再让 wrangler 按配置把 Worker 打一遍（不上传）：配置写错、打包不过在这里就能看到
+      - name: cloud 构建与打包检查
+        run: pnpm --filter harl-cloud build && pnpm --filter harl-cloud exec wrangler deploy --dry-run
 
       - uses: dtolnay/rust-toolchain@stable
         with:
