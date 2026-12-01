@@ -1,0 +1,83 @@
+_version = 2
+
+# harl cloud 的登录 / 登出（cloud/）
+
+["cloud.visit"]
+en = "Open this page in a browser and allow this machine:"
+zh-CN = "在浏览器里打开这个页面，允许这台机器："
+ja = "ブラウザーでこのページを開き、このマシンを許可してください："
+
+["cloud.code"]
+en = "code %{code}, valid for %{minutes} min. Waiting…"
+zh-CN = "授权码 %{code}，%{minutes} 分钟内有效。等待确认…"
+ja = "コード %{code}、有効期間 %{minutes} 分。確認を待っています…"
+
+["cloud.logged_in"]
+en = "logged in to %{url} as %{user} (this machine: %{machine})"
+zh-CN = "已登录 %{url}，账号 %{user}（这台机器：%{machine}）"
+ja = "%{url} に %{user} としてログインしました（このマシン：%{machine}）"
+
+["cloud.denied"]
+en = "the request was denied in the browser"
+zh-CN = "浏览器里拒绝了这次请求"
+ja = "ブラウザーでリクエストが拒否されました"
+
+["cloud.expired"]
+en = "the code expired before it was allowed; run harl cloud login again"
+zh-CN = "授权码过期前没有被确认；重新运行 harl cloud login"
+ja = "許可される前にコードの有効期限が切れました。harl cloud login を再実行してください"
+
+["cloud.not_logged_in"]
+en = "not logged in"
+zh-CN = "没有登录"
+ja = "ログインしていません"
+
+["cloud.logged_out"]
+en = "logged out of %{url} (%{user})"
+zh-CN = "已登出 %{url}（%{user}）"
+ja = "%{url} からログアウトしました（%{user}）"
+
+["cloud.revoke_failed"]
+en = "the token was not revoked on %{url} (%{err}); the local credentials are gone, revoke the machine on the settings page"
+zh-CN = "%{url} 上的令牌没有吊销成（%{err}）；本地凭据已删除，请到设置页吊销这台机器"
+ja = "%{url} 上のトークンは失効できませんでした（%{err}）。ローカルの認証情報は削除済みです。設定ページでこのマシンを失効させてください"
+
+["cloud.bad_url"]
+en = "cloud url must be https (http only for localhost): %{url}"
+zh-CN = "cloud 的 url 必须是 https（http 只能用于 localhost）: %{url}"
+ja = "cloud の url は https である必要があります（http は localhost のみ）: %{url}"
+
+["cloud.unreachable"]
+en = "cannot reach %{url}"
+zh-CN = "连不上 %{url}"
+ja = "%{url} に接続できません"
+
+["cloud.bad_reply"]
+en = "unexpected reply from %{url}"
+zh-CN = "%{url} 的应答看不懂"
+ja = "%{url} から想定外の応答がありました"
+
+["cloud.http_status"]
+en = "%{url} answered HTTP %{status}"
+zh-CN = "%{url} 返回 HTTP %{status}"
+ja = "%{url} が HTTP %{status} を返しました"
+
+["cloud.refused"]
+en = "%{url} refused the request: %{code}"
+zh-CN = "%{url} 拒绝了请求: %{code}"
+ja = "%{url} がリクエストを拒否しました: %{code}"
+
+["cloud.too_many"]
+en = "too many attempts from this address; try again in a minute"
+zh-CN = "这个地址尝试过于频繁，一分钟后再试"
+ja = "このアドレスからの試行が多すぎます。1 分後に再試行してください"
+
+["cloud.credentials_read"]
+en = "read %{path}"
+zh-CN = "读取 %{path}"
+ja = "%{path} の読み込み"
+
+["cloud.credentials_write"]
+en = "write %{path}"
+zh-CN = "写入 %{path}"
+ja = "%{path} の書き込み"

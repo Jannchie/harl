@@ -90,9 +90,9 @@ mod tests {
 
         // 代码里 t! 宏用到的 key 都得有译文（clap 帮助的 key 是拼出来的，由 main.rs 的测试管）
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        for entry in std::fs::read_dir(&src).unwrap() {
-            let path = entry.unwrap().path();
-            let code = std::fs::read_to_string(&path).unwrap();
+        for entry in walkdir::WalkDir::new(&src).into_iter().map(Result::unwrap).filter(|e| e.file_type().is_file()) {
+            let path = entry.path();
+            let code = std::fs::read_to_string(path).unwrap();
             for (i, _) in code.match_indices("t!(\"") {
                 // format!( / print!( 之类的结尾也是 t!(
                 if code[..i].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_') {

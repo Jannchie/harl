@@ -113,9 +113,24 @@ zh-CN = "只检查，不安装"
 ja = "確認のみ（インストールしない）"
 
 ["cli.cloud.about"]
-en = "harl cloud: upload usage totals to the cloud service (login and upload are not built yet; preview shows what would be sent)"
-zh-CN = "harl cloud：把统计汇总上传到云服务（登录和上传还没做；preview 可以看会上传什么）"
-ja = "harl cloud：利用統計の集計をクラウドサービスにアップロード（ログインとアップロードは未実装。preview で送信内容を確認できます）"
+en = "harl cloud: account and usage upload (upload is not built yet; preview shows what would be sent)"
+zh-CN = "harl cloud：云服务的账号和统计上传（上传还没做；preview 可以看会上传什么）"
+ja = "harl cloud：アカウントと利用統計のアップロード（アップロードは未実装。preview で送信内容を確認できます）"
+
+["cli.cloud.login.about"]
+en = "Log this machine in to harl cloud: confirm once in a browser"
+zh-CN = "把这台机器登录到 harl cloud：在浏览器里确认一次"
+ja = "このマシンを harl cloud にログイン：ブラウザーで一度確認します"
+
+["cli.cloud.login.no_browser"]
+en = "Only print the URL; do not open a browser"
+zh-CN = "只打印网址，不去打开浏览器"
+ja = "URL を表示するだけで、ブラウザーを開かない"
+
+["cli.cloud.logout.about"]
+en = "Revoke this machine's token and remove the local credentials"
+zh-CN = "吊销这台机器的令牌并删除本地凭据"
+ja = "このマシンのトークンを失効させ、ローカルの認証情報を削除"
 
 ["cli.cloud.preview.about"]
 en = "Show what would be uploaded after login: reads local data only, sends nothing"

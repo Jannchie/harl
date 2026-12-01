@@ -14,6 +14,11 @@
 //! ```
 //!
 //! options 里没写的 `aws_*` 从同名的大写环境变量补（AWS_ACCESS_KEY_ID 等），密钥可以不落盘。
+//!
+//! ```toml
+//! [cloud]
+//! url = "https://harl.jannchie.com"    # harl cloud 的地址，自建时改；登录凭据不在这里，在 cloud.json
+//! ```
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -28,6 +33,20 @@ pub struct Config {
     pub remote: Option<RemoteConfig>,
     #[serde(default)]
     pub update: UpdateConfig,
+    #[serde(default)]
+    pub cloud: CloudConfig,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(default, deny_unknown_fields)]
+pub struct CloudConfig {
+    pub url: String,
+}
+
+impl Default for CloudConfig {
+    fn default() -> Self {
+        Self { url: "https://harl.jannchie.com".into() }
+    }
 }
 
 #[derive(Deserialize, Debug, Clone)]

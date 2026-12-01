@@ -99,7 +99,7 @@ enum Cmd {
         #[arg(long)]
         check: bool,
     },
-    // harl cloud：把统计汇总上传到云服务（登录和上传还没做，现在只能看会上传什么）
+    // harl cloud：云服务的账号和统计上传（上传还没做，preview 可以看会上传什么）
     Cloud {
         #[command(subcommand)]
         action: CloudCmd,
@@ -129,6 +129,14 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum CloudCmd {
+    // 把这台机器登录到 harl cloud：在浏览器里确认一次
+    Login {
+        // 只打印网址，不去打开浏览器
+        #[arg(long)]
+        no_browser: bool,
+    },
+    // 吊销这台机器的令牌并删除本地凭据
+    Logout,
     // 看登录后会上传什么：只读本地数据，不联网
     Preview {
         // 原样打印请求体（JSON），而不是摘要
@@ -217,6 +225,35 @@ fn ls(store: &Store) -> Result<()> {
     Ok(())
 }
 
+/// `harl cloud login`：打印确认用的网址和码，等用户在浏览器里点允许
+fn cloud_login(store: &Store, url: &str, no_browser: bool) -> Result<()> {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let show = |code: &cloud::DeviceCode| {
+        println!("{}", t!("cloud.visit"));
+        println!("  {}", code.verification_uri_complete);
+        println!("{}", t!("cloud.code", code = code.user_code, minutes = code.expires_in / 60));
+        if !no_browser {
+            let _ = open::that(&code.verification_uri_complete);
+        }
+    };
+    let cred = rt.block_on(cloud::login(store.root(), url, store.machine(), show))?;
+    println!("{}", t!("cloud.logged_in", url = cred.url, user = cred.username, machine = cred.machine.name));
+    Ok(())
+}
+
+fn cloud_logout(store: &Store) -> Result<()> {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let Some(out) = rt.block_on(cloud::logout(store.root()))? else {
+        println!("{}", t!("cloud.not_logged_in"));
+        return Ok(());
+    };
+    println!("{}", t!("cloud.logged_out", url = out.was.url, user = out.was.username));
+    if let Some(e) = out.revoke_error {
+        warn(t!("cloud.revoke_failed", url = out.was.url, err = format!("{e:#}")));
+    }
+    Ok(())
+}
+
 fn status(store: &Store) -> Result<()> {
     let s = store.stats()?;
     let logical = s.logical_bytes;
@@ -233,6 +270,9 @@ fn status(store: &Store) -> Result<()> {
     println!("index.db   {}", human_bytes(s.index_bytes));
     if logical > 0 {
         println!("ratio      {:.1}%  (packs / logical)", s.pack_bytes as f64 * 100.0 / logical as f64);
+    }
+    if let Some(c) = cloud::credentials(store.root())? {
+        println!("cloud      {} @ {}  ({})", c.username, c.url, c.machine.name);
     }
     Ok(())
 }
@@ -493,7 +533,11 @@ fn main() -> Result<()> {
             Ok(())
         }
         Cmd::Gc { vacuum } => gc(&store, *vacuum),
-        Cmd::Cloud { action: CloudCmd::Preview { json } } => cloud_preview(&store, *json),
+        Cmd::Cloud { action } => match action {
+            CloudCmd::Login { no_browser } => cloud_login(&store, &config.cloud.url, *no_browser),
+            CloudCmd::Logout => cloud_logout(&store),
+            CloudCmd::Preview { json } => cloud_preview(&store, *json),
+        },
     }
 }
 
