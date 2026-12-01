@@ -1,6 +1,6 @@
 # harl cloud：登录、统计上传、个人主页、报表与徽章
 
-状态：第 1 阶段（本地汇总和 `harl cloud preview`）和第 2 阶段（服务端骨架、通行密钥账号、`harl cloud login`）已实现，还没有部署；上传、可见性、徽章、主页是设计。
+状态：第 1 阶段（本地汇总和 `harl cloud preview`）和第 2 阶段（服务端骨架、通行密钥账号、`harl cloud login`）已实现，2026-12-01 起部署在 <https://harl.jannchie.com>；上传、可见性、徽章、主页是设计。
 
 ## 目标
 
@@ -307,15 +307,16 @@ pnpm --filter harl-cloud smoke       # 同样的主流程在 workerd + D1 上再
 本地不用登录 Cloudflare，也不经过 wrangler。`/__dev/login` 建一个 demo 账号并登录，`/__dev/grant` 再造一个待确认的命令行授权——
 只想看登录后的页面时不用真的注册。让本机的 harl 连本地服务：在一个临时数据目录的 `config.toml` 里写 `[cloud] url = "http://127.0.0.1:7465"`。
 
-第一次部署（之后只要最后两步）：
+发布（数据库已经建好，id 在 `wrangler.jsonc` 里；有新的迁移时先跑第二条）：
 
 ```
 cd cloud
-pnpm exec wrangler login
-pnpm exec wrangler d1 create harl    # 把给的 database_id 填进 wrangler.jsonc
-pnpm migrate                         # 把 migrations/ 应用到线上的 D1
-pnpm run deploy                      # 构建页面并发布，域名 harl.jannchie.com 由 wrangler.jsonc 的 routes 绑定
+pnpm exec wrangler login             # 浏览器授权一次。环境里设着 CLOUDFLARE_API_TOKEN 的话 wrangler 只认它，令牌要有 Workers 和 D1 的编辑权限
+pnpm migrate                         # 把 migrations/ 里还没应用的迁移应用到线上的 D1
+pnpm run deploy                      # 构建页面、检查产物（scripts/check-dist.ts）并发布；域名由 wrangler.jsonc 的 routes 绑定
 ```
+
+自建一份：`wrangler d1 create <名字>`，把 `wrangler.jsonc` 里的 `database_id`、`routes` 和 `ORIGIN` 换成自己的。
 
 还没做的加固：
 
@@ -326,7 +327,7 @@ pnpm run deploy                      # 构建页面并发布，域名 harl.jannc
 ## 分阶段
 
 1. **本地汇总**（已完成）：`cloud::rollup`、`harl cloud preview`。不联网，不依赖下面任何一项待定。
-2. **骨架**（已完成，未部署）：Worker 路由、D1 迁移、通行密钥账号、设备授权、登录 / 授权确认 / 设置三个页面、`harl cloud login` 和 `harl cloud logout`。
+2. **骨架**（已完成，已部署）：Worker 路由、D1 迁移、通行密钥账号、设备授权、登录 / 授权确认 / 设置三个页面、`harl cloud login` 和 `harl cloud logout`。
 3. **上传**：`/v1/ingest`、增量与回填、"自己上报的机器为准"。
 4. **可见性与徽章**：设置页的分面开关和只读 key，`/badge`。
 5. **主页与报表**：`/u/{username}`，包括日历热力图、趋势、模型占比，复用 web 里现有的 dash 组件。

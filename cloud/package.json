@@ -8,7 +8,7 @@
     "test": "node --test \"test/*.test.ts\"",
     "smoke": "node --test test/workerd.smoke.ts",
     "dev": "node scripts/dev.ts",
-    "build": "vite build web",
+    "build": "vite build web && node scripts/check-dist.ts",
     "deploy": "pnpm build && wrangler deploy",
     "migrate": "wrangler d1 migrations apply harl --remote"
   },

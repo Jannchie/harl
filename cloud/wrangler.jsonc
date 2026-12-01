@@ -11,8 +11,8 @@
     {
       "binding": "DB",
       "database_name": "harl",
-      // `wrangler d1 create harl` 给的 id，部署前填上
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // `wrangler d1 create harl` 给的 id。不是机密：没有账号权限拿它做不了任何事
+      "database_id": "ed94b5f5-159b-42e9-a9b7-c0b9569d812c",
       "migrations_dir": "migrations"
     }
   ],
