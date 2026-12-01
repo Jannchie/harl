@@ -24,7 +24,7 @@ machines/<机器>.json
 crates/harl-core   库：hash / pack / store（raw 层）、event / normalize（canonical 层）、stats / composition / programs / resume（派生统计）
 crates/harl        CLI 二进制，含 serve（axum；web 的构建产物用 rust-embed 嵌进去）
 web                Vue 3 + Vite + TS + UnoCSS 的 UI（设计语言同 pfh）：按项目分组的会话侧栏、对话 / 事件两种视图、用量仪表盘
-cloud              harl cloud 的服务端（Cloudflare Worker + D1）和它的页面，见 cloud.md
+cloud              harl cloud 的服务端（Cloudflare Worker + D1）和它的 web app（设计语言同 audoria），见 cloud.md
 docs/backlog.md    任务池：判断"到时候再改"的项（附触发时机）和等确认的事项
 docs/adr/          架构决策记录
 ```
