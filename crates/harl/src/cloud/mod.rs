@@ -1,9 +1,10 @@
-//! harl cloud 的客户端一侧（docs/cloud.md）：要上传的内容（`rollup`，纯计算）、和云服务说话（`client`）、
-//! 本机的登录凭据（`state`）。这里把它们接成登录和登出。
+//! harl cloud 的客户端一侧（docs/cloud.md）：要上传的内容（`rollup`，纯计算）、哪些项目带着名字上传（`projects`）、
+//! 和云服务说话（`client`）、本机的登录凭据（`state`）。这里把它们接成登录、登出和上传。
 //!
-//! 整个模块不碰存储：机器 id、数据目录、服务地址都由调用方给（`scripts/check-arch.mjs` 守着）。
+//! 整个模块不碰存储也不读配置：机器 id、数据目录、服务地址、选了的项目都由调用方给（`scripts/check-arch.mjs` 守着）。
 
 mod client;
+mod projects;
 mod rollup;
 mod state;
 mod upload;
@@ -17,6 +18,7 @@ use rust_i18n::t;
 use client::{Client, Poll};
 
 pub use client::DeviceCode;
+pub use projects::Projects;
 pub use rollup::{Activity, machine_name, rollup};
 pub use state::Credentials;
 pub use upload::Outcome;
@@ -92,10 +94,10 @@ pub fn credentials(data_dir: &Path) -> Result<Option<Credentials>> {
 }
 
 /// 上传一轮：把全部最新快照汇总成小时桶，只推和上次不一样的。没登录返回 None。
-/// 后台循环和 `harl cloud upload` 都走这里
-pub async fn upload(data_dir: &Path, snapshots: &[Snapshot]) -> Result<Option<Outcome>> {
+/// `projects` 是配置里选了要带着名字上传的项目。后台循环和 `harl cloud upload` 都走这里
+pub async fn upload(data_dir: &Path, snapshots: &[Snapshot], projects: &Projects) -> Result<Option<Outcome>> {
     let Some(cred) = state::load(data_dir)? else { return Ok(None) };
-    Ok(Some(upload::push(data_dir, &cred, &rollup(snapshots), chrono::Utc::now()).await?))
+    Ok(Some(upload::push(data_dir, &cred, &rollup(snapshots, projects), chrono::Utc::now()).await?))
 }
 
 #[cfg(test)]
@@ -371,7 +373,47 @@ mod tests {
             provider: "codex".into(),
             counts: Activity { turns: 1, ..Default::default() },
         });
-        rollup::Upload { schema: rollup::SCHEMA, stats_v: 16, usage: usage.collect(), activity: activity.collect() }
+        rollup::Upload {
+            schema: rollup::SCHEMA,
+            stats_v: 16,
+            usage: usage.collect(),
+            activity: activity.collect(),
+            project_usage: Vec::new(),
+            project_activity: Vec::new(),
+        }
+    }
+
+    /// 同一份汇总，其中第 `hours` 这几个小时（本机的）整个算在项目 `name` 名下：那些桶的行原样再记一份项目行
+    fn in_project(mut up: rollup::Upload, name: &str, hours: &[i64]) -> rollup::Upload {
+        let chosen =
+            |machine: &str, h: chrono::DateTime<chrono::Utc>| machine == MACHINE && hours.iter().any(|n| hour(*n) == h);
+        let usage = up.usage.iter().filter(|u| chosen(&u.machine, u.hour)).map(|u| rollup::ProjectUsageRow {
+            machine: u.machine.clone(),
+            hour: u.hour,
+            project: name.into(),
+            provider: u.provider.clone(),
+            model: u.model.clone(),
+            agg: u.agg.clone(),
+        });
+        up.project_usage = usage.collect();
+        let activity = up.activity.iter().filter(|a| chosen(&a.machine, a.hour)).map(|a| rollup::ProjectActivityRow {
+            machine: a.machine.clone(),
+            hour: a.hour,
+            project: name.into(),
+            provider: a.provider.clone(),
+            counts: a.counts,
+        });
+        up.project_activity = activity.collect();
+        up
+    }
+
+    /// 一次上传请求里的项目行：(小时, 项目名)，两张表各一份
+    fn sent_projects(body: &Value) -> [Vec<(String, String)>; 2] {
+        ["project_usage", "project_activity"].map(|table| {
+            let rows = body[table].as_array().unwrap().iter();
+            rows.map(|r| (r["hour"].as_str().unwrap().to_string(), r["project"].as_str().unwrap().to_string()))
+                .collect()
+        })
     }
 
     /// 一次上传请求里的 (机器, 小时, input)；清空的桶 input 记成 None
@@ -405,7 +447,9 @@ mod tests {
         assert_eq!((first.sent, first.unchanged), (3, 0));
         let bodies = fake.ingests.lock().unwrap().clone();
         assert_eq!(bodies.len(), 1);
-        assert_eq!((bodies[0]["schema"].as_u64(), bodies[0]["stats_v"].as_u64()), (Some(1), Some(16)));
+        assert_eq!((bodies[0]["schema"].as_u64(), bodies[0]["stats_v"].as_u64()), (Some(2), Some(16)));
+        // 没选项目：两张项目表也在，是空的
+        assert_eq!(sent_projects(&bodies[0]), [vec![], vec![]]);
         let hours: Vec<_> = sent(&bodies[0]).into_iter().map(|(_, h, input)| (h, input)).collect();
         assert_eq!(
             hours,
@@ -468,6 +512,86 @@ mod tests {
         std::fs::write(dir.join("cloud-state.json"), state).unwrap();
         let second = upload::push(&dir, &c2, &rolled(&rows), now).await.unwrap();
         assert_eq!((second.sent, second.unchanged, second.pending), (100, 800, 0));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // 选了一个项目：只重推它出现过的小时，带上项目行；别的小时不动。改名、去掉也一样只动这些小时，
+    // 去掉之后那次不带项目行——服务端整桶覆盖，项目行就没了
+    #[tokio::test]
+    async fn project_changes_resend_only_their_hours() {
+        let dir = temp("project");
+        std::fs::create_dir_all(&dir).unwrap();
+        let fake = Fake::default();
+        let c = cred(&serve(fake.clone()).await, "alice");
+        let now = chrono::Utc::now();
+        let push = |up: rollup::Upload| {
+            let (dir, c) = (dir.clone(), c.clone());
+            async move { upload::push(&dir, &c, &up, now).await.unwrap() }
+        };
+        let plain = || rolled(&[(MACHINE, 0, 10), (MACHINE, 1, 20), (MACHINE, 2, 30)]);
+        let last = || fake.ingests.lock().unwrap().last().unwrap().clone();
+        let h1 = "2026-10-01T01:00:00Z".to_string();
+
+        let first = push(plain()).await;
+        assert_eq!((first.sent, first.unchanged), (3, 0));
+        // 没有项目行的桶，记下的哈希只算前两张表——有项目之前就是这么算的，所以升级不会让没选项目的小时重推
+        let recorded = |n: i64| -> Value {
+            let state: Value = serde_json::from_slice(&std::fs::read(dir.join("cloud-state.json")).unwrap()).unwrap();
+            state["buckets"][MACHINE][hour(n).timestamp().to_string()].clone()
+        };
+        let one = rolled(&[(MACHINE, 1, 20)]);
+        let two_tables = serde_json::to_vec(&(&one.usage, &one.activity)).unwrap();
+        let plain_digest = json!(harl_core::hash::hex(&harl_core::hash::hash(&two_tables))[..16]);
+        assert_eq!(recorded(1), plain_digest);
+
+        // 第 1 个小时的会话归了项目 harl：只有这个桶重推，总数的行原样带着，再加上项目行
+        let added = push(in_project(plain(), "harl", &[1])).await;
+        assert_eq!((added.sent, added.unchanged), (1, 2));
+        assert_eq!(sent(&last()), [(MACHINE.to_string(), h1.clone(), Some(20))]);
+        let rows = vec![(h1.clone(), "harl".to_string())];
+        assert_eq!(sent_projects(&last()), [rows.clone(), rows]);
+        assert_eq!(last()["project_usage"][0]["tokens"]["input"].as_u64(), Some(20));
+        assert!(push(in_project(plain(), "harl", &[1])).await.is_noop());
+
+        // 改名：还是只有这个桶
+        let renamed = push(in_project(plain(), "harl-cli", &[1])).await;
+        assert_eq!((renamed.sent, renamed.unchanged), (1, 2));
+        assert_eq!(sent_projects(&last())[0], [(h1.clone(), "harl-cli".to_string())]);
+
+        // 去掉：这个桶再推一次，这回没有项目行，也不是清空（总数还在）
+        let removed = push(plain()).await;
+        assert_eq!((removed.sent, removed.unchanged), (1, 2));
+        assert_eq!(sent(&last()), [(MACHINE.to_string(), h1, Some(20))]);
+        assert_eq!(sent_projects(&last()), [vec![], vec![]]);
+        assert_eq!(recorded(1), plain_digest);
+        assert!(push(plain()).await.is_noop());
+        assert_eq!(fake.ingests.lock().unwrap().len(), 4);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // 项目行也算进一批的行数上限：行数翻倍，同样多的桶就要多分几批
+    #[tokio::test]
+    async fn project_rows_count_toward_the_batch_limit() {
+        let dir = temp("project-batch");
+        std::fs::create_dir_all(&dir).unwrap();
+        // 100 个小时，每个小时 20 个模型：21 行，带上项目行是 42 行，一共 4200 行
+        let mut up = rolled(&(0..100).map(|h| (MACHINE, h, 1)).collect::<Vec<_>>());
+        let models =
+            up.usage.iter().flat_map(|u| (0..20).map(|m| rollup::UsageRow { model: format!("m{m:02}"), ..u.clone() }));
+        up.usage = models.collect();
+        let up = in_project(up, "harl", &(0..100).collect::<Vec<_>>());
+        let fake = Fake::default();
+        let c = cred(&serve(fake.clone()).await, "alice");
+
+        let out = upload::push(&dir, &c, &up, chrono::Utc::now()).await.unwrap();
+        assert_eq!((out.sent, out.pending), (100, 0));
+        let rows = |b: &Value| -> usize {
+            let tables = ["usage", "activity", "project_usage", "project_activity"];
+            tables.iter().map(|t| b[*t].as_array().unwrap().len()).sum()
+        };
+        let sizes: Vec<usize> = fake.ingests.lock().unwrap().iter().map(rows).collect();
+        // 一批最多 3000 行，也就是 71 个桶
+        assert_eq!(sizes, [71 * 42, 29 * 42]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

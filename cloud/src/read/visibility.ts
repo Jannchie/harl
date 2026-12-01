@@ -21,6 +21,25 @@ const consistent = (v: Visibility) => FACETS.every(f => rank(v[f]) <= rank(v.tot
 /** owner：登录的本人；key：带着对的只读 key；anon：其余所有人 */
 export type Viewer = 'owner' | 'key' | 'anon'
 
+/** 库里存的一个级别；不认识的当私有 */
+export function parseLevel(v: unknown): Level {
+  return (LEVELS as readonly unknown[]).includes(v) ? (v as Level) : 'private'
+}
+
+/** 这个级别的东西，这个访问者看不看得到 */
+export function levelVisible(level: Level, viewer: Viewer): boolean {
+  return viewer === 'owner' || level === 'public' || (level === 'link' && viewer === 'key')
+}
+
+/**
+ * 只看一个项目时各个面的级别。项目自己有一个级别，它就是这个项目的"合计"的级别——和账号的合计无关：
+ * 账号的合计私有，也可以单独公开一个项目。其余的面取账号上的设置和项目级别里更严的那个：
+ * 没公开过模型分布的人，公开一个项目也只给出这个项目的合计
+ */
+export function projectVisibility(account: Visibility, level: Level): Visibility {
+  return Object.fromEntries(FACETS.map(f => [f, f === 'totals' || rank(account[f]) > rank(level) ? level : account[f]])) as Visibility
+}
+
 /** 库里存的 JSON → 每个面的级别。没写的、写坏的都当私有 */
 export function parseVisibility(json: string): Visibility {
   let stored: Record<string, unknown> = {}
@@ -31,7 +50,7 @@ export function parseVisibility(json: string): Visibility {
   catch {
     // 当成什么都没写
   }
-  const level = (v: unknown): Level => (LEVELS as readonly unknown[]).includes(v) ? (v as Level) : 'private'
+  const level = parseLevel
   const totals = level(stored.totals)
   return Object.fromEntries(FACETS.map(f => [f, rank(level(stored[f])) > rank(totals) ? totals : level(stored[f])])) as Visibility
 }
@@ -48,10 +67,7 @@ export function validVisibility(v: unknown): Visibility | null {
 
 /** 这个访问者看得到哪些面 */
 export function visibleFacets(visibility: Visibility, viewer: Viewer): Facet[] {
-  return FACETS.filter((f) => {
-    const level = visibility[f]
-    return viewer === 'owner' || level === 'public' || (level === 'link' && viewer === 'key')
-  })
+  return FACETS.filter(f => levelVisible(visibility[f], viewer))
 }
 
 /** 带来的 key 对不对。没生成过 key 的账号，什么 key 都不对 */

@@ -136,6 +136,19 @@ export interface ActivityRow {
   wall_ms: number
 }
 
+/** 按项目的行：形状和合计的一样，多一个项目名 */
+export type ProjectUsageRow = UsageRow & { project: string }
+export type ProjectActivityRow = ActivityRow & { project: string }
+
+/** 项目名：用户在本地配置里起的显示名（crates/harl 的 `[[cloud.projects]]`），只有这几种字符，不分大小写 */
+export const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+
+/** 一个项目和它的可见性级别（private / link / public，见 read/visibility.ts） */
+export interface Project {
+  name: string
+  level: string
+}
+
 /** 账号名下已经上传的数据的概况 */
 export interface Uploaded {
   /** 有数据的 (机器, 小时) 数 */
@@ -226,7 +239,7 @@ export class Db {
 
   /** 删号：账号名下的东西一起删，一个事务 */
   async purgeUser(userId: number) {
-    const tables = ['passkeys', 'sessions', 'flows', 'device_grants', 'machines', 'tokens', 'usage', 'activity']
+    const tables = ['passkeys', 'sessions', 'flows', 'device_grants', 'machines', 'tokens', 'usage', 'activity', 'project_usage', 'project_activity', 'projects']
     await this.d1.batch([
       ...tables.map(t => this.q(`DELETE FROM ${t} WHERE user_id = ?`, userId)),
       this.q('DELETE FROM users WHERE id = ?', userId),
@@ -439,6 +452,9 @@ export class Db {
       this.q('DELETE FROM tokens WHERE user_id = ? AND machine_id = ?', userId, id),
       this.q('DELETE FROM usage WHERE user_id = ? AND machine_id = ?', userId, id),
       this.q('DELETE FROM activity WHERE user_id = ? AND machine_id = ?', userId, id),
+      this.q('DELETE FROM project_usage WHERE user_id = ? AND machine_id = ?', userId, id),
+      this.q('DELETE FROM project_activity WHERE user_id = ? AND machine_id = ?', userId, id),
+      this.pruneProjects(userId),
       this.q('DELETE FROM machines WHERE user_id = ? AND id = ?', userId, id),
     ])
   }
@@ -451,7 +467,10 @@ export class Db {
    * 一次上传几千行也只是六条语句，不受每条语句 100 个绑定参数的限制。
    *
    * `machines` 是这次收下的机器：没见过的建一行（名字用默认的），`by` 是发这次请求的令牌所属的机器——
-   * 它报自己的数据时记成"自己报过"，口径以它为准；别的机器的口径只升不降
+   * 它报自己的数据时记成"自己报过"，口径以它为准；别的机器的口径只升不降。
+   *
+   * `projects` 是这些桶里按项目的行，同样整桶覆盖：不认识项目的旧客户端推来的桶没有这些行，桶里原有的也就清掉了——
+   * 一个桶的合计和它按项目的行永远出自同一次上传，不会出现合计换了、按项目的行还是旧的
    */
   async putBuckets(
     userId: number,
@@ -461,6 +480,7 @@ export class Db {
     buckets: { machine: string, hour: number }[],
     usage: UsageRow[],
     activity: ActivityRow[],
+    projects: { usage: ProjectUsageRow[], activity: ProjectActivityRow[] },
     now: number,
   ) {
     const [m, b] = [JSON.stringify(machines), JSON.stringify(buckets)]
@@ -500,47 +520,104 @@ export class Db {
         userId,
         JSON.stringify(activity),
       ),
+      this.q(`DELETE FROM project_usage WHERE ${inBuckets}`, userId, b),
+      this.q(`DELETE FROM project_activity WHERE ${inBuckets}`, userId, b),
+      this.q(
+        `INSERT INTO project_usage (user_id, machine_id, hour, project, provider, model, ${usageCols.join(', ')})
+         SELECT ?, ${['machine', 'hour', 'project', 'provider', 'model', ...usageCols].map(col).join(', ')} FROM json_each(?)`,
+        userId,
+        JSON.stringify(projects.usage),
+      ),
+      this.q(
+        `INSERT INTO project_activity (user_id, machine_id, hour, project, provider, ${activityCols.join(', ')})
+         SELECT ?, ${['machine', 'hour', 'project', 'provider', ...activityCols].map(col).join(', ')} FROM json_each(?)`,
+        userId,
+        JSON.stringify(projects.activity),
+      ),
+      // 没见过的项目建一行（私有）；数据全没了的项目连同它的可见性一起删
+      this.q(
+        'INSERT INTO projects (user_id, name, created_at) SELECT ?, value, ? FROM json_each(?) WHERE true ON CONFLICT DO NOTHING',
+        userId,
+        now,
+        JSON.stringify([...new Set([...projects.usage, ...projects.activity].map(r => r.project))]),
+      ),
+      this.pruneProjects(userId),
     ])
   }
 
-  // ---------- 读：汇总用的分组查询。范围是 [from, to) 的 unix 秒；tz 是本地时间比 UTC 快多少秒 ----------
+  // ---------- 项目 ----------
 
-  async usageByDay(userId: number, from: number, to: number, tz: number) {
+  /** 删掉已经没有任何数据的项目 */
+  private pruneProjects(userId: number) {
+    return this.q(
+      `DELETE FROM projects WHERE user_id = ?
+         AND NOT EXISTS (SELECT 1 FROM project_activity a WHERE a.user_id = projects.user_id AND a.project = projects.name)
+         AND NOT EXISTS (SELECT 1 FROM project_usage u WHERE u.user_id = projects.user_id AND u.project = projects.name)`,
+      userId,
+    )
+  }
+
+  /** 这个账号的全部项目，按名字排 */
+  async projectsOf(userId: number) {
+    const r = await this.q('SELECT name, level FROM projects WHERE user_id = ? ORDER BY name', userId).all<Project>()
+    return r.results
+  }
+
+  /** 改一个项目的可见性；没有这个项目返回 false */
+  async setProjectLevel(userId: number, name: string, level: string) {
+    const r = await this.q('UPDATE projects SET level = ? WHERE user_id = ? AND name = ?', level, userId, name).run()
+    return r.meta.changes > 0
+  }
+
+  // ---------- 读：汇总用的分组查询。范围是 [from, to) 的 unix 秒；tz 是本地时间比 UTC 快多少秒 ----------
+  // `project` 是 null 读账号的合计，给了名字读那一个项目的（另外两张表，见 0004_projects.sql）
+
+  private scope(table: 'usage' | 'activity', project: string | null) {
+    return project === null ? { table, also: '', args: [] } : { table: `project_${table}`, also: ' AND project = ?', args: [project] }
+  }
+
+  async usageByDay(userId: number, from: number, to: number, tz: number, project: string | null = null) {
+    const s = this.scope('usage', project)
     const r = await this.q(
       `SELECT CAST((hour + ?) / 86400 AS INTEGER) AS day, provider, model, SUM(steps) AS steps, SUM(input) AS input, SUM(output) AS output,
               SUM(cache_read) AS cache_read, SUM(cache_write) AS cache_write, SUM(cache_write_1h) AS cache_write_1h,
               SUM(reasoning) AS reasoning, SUM(model_ms) AS model_ms
-       FROM usage WHERE user_id = ? AND hour >= ? AND hour < ? GROUP BY day, provider, model`,
+       FROM ${s.table} WHERE user_id = ? AND hour >= ? AND hour < ?${s.also} GROUP BY day, provider, model`,
       tz,
       userId,
       from,
       to,
+      ...s.args,
     ).all<UsageByDay>()
     return r.results
   }
 
-  async activityByDay(userId: number, from: number, to: number, tz: number) {
+  async activityByDay(userId: number, from: number, to: number, tz: number, project: string | null = null) {
+    const s = this.scope('activity', project)
     const r = await this.q(
       `SELECT CAST((hour + ?) / 86400 AS INTEGER) AS day, provider, SUM(sessions_started) AS sessions, SUM(turns) AS turns,
               SUM(tool_calls) AS tool_calls, SUM(tool_failures) AS tool_failures, SUM(wall_ms) AS wall_ms
-       FROM activity WHERE user_id = ? AND hour >= ? AND hour < ? GROUP BY day, provider`,
+       FROM ${s.table} WHERE user_id = ? AND hour >= ? AND hour < ?${s.also} GROUP BY day, provider`,
       tz,
       userId,
       from,
       to,
+      ...s.args,
     ).all<ActivityByDay>()
     return r.results
   }
 
   /** 一周里的每个小时（slot 0 是本地周四 0 点：1970-01-01 是周四）各有多少轮 */
-  async turnsByWeekHour(userId: number, from: number, to: number, tz: number) {
+  async turnsByWeekHour(userId: number, from: number, to: number, tz: number, project: string | null = null) {
+    const s = this.scope('activity', project)
     const r = await this.q(
       `SELECT CAST((hour + ?) / 3600 AS INTEGER) % 168 AS slot, SUM(turns) AS turns
-       FROM activity WHERE user_id = ? AND hour >= ? AND hour < ? GROUP BY slot`,
+       FROM ${s.table} WHERE user_id = ? AND hour >= ? AND hour < ?${s.also} GROUP BY slot`,
       tz,
       userId,
       from,
       to,
+      ...s.args,
     ).all<{ slot: number, turns: number }>()
     return r.results
   }

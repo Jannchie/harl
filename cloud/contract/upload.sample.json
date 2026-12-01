@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "stats_v": 16,
   "usage": [
     {
@@ -41,6 +41,31 @@
       "tool_calls": 1,
       "tool_failures": 0,
       "wall_ms": 2000
+    }
+  ],
+  "project_usage": [
+    {
+      "machine": "sample-machine",
+      "hour": "2026-09-19T00:00:00Z",
+      "project": "harl",
+      "provider": "claude-code",
+      "model": "m",
+      "steps": 2,
+      "tokens": { "input": 300, "output": 2, "cache_read": 0, "cache_write": 0, "cache_write_1h": 0, "reasoning": 0 },
+      "model_ms": 2000
+    }
+  ],
+  "project_activity": [
+    {
+      "machine": "sample-machine",
+      "hour": "2026-09-19T00:00:00Z",
+      "project": "harl",
+      "provider": "claude-code",
+      "sessions_started": 1,
+      "turns": 1,
+      "tool_calls": 2,
+      "tool_failures": 0,
+      "wall_ms": 4000
     }
   ]
 }

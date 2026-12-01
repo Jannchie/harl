@@ -65,6 +65,8 @@ export interface Summary {
   range: { key: string, from: number, to: number, tz: number }
   /** 这份结果里有哪些面 */
   facets: Facet[]
+  /** 只算了这一个项目；null 是整个账号。一个面都看不到时也是 null：不告诉来的人有没有这个项目 */
+  project: string | null
   totals?: Totals & { previous: Pick<Totals, 'total_tokens' | 'cost_usd' | 'sessions' | 'wall_ms'> | null }
   models?: ModelRow[]
   providers?: ProviderRow[]
@@ -85,8 +87,8 @@ function slot<K, V>(m: Map<K, V>, k: K, make: () => V): V {
 }
 
 /** 一期的合计：用量按 (日, 模型) 折算费用再相加，所以跨了调价日的范围也按当天的价算 */
-async function totalsOf(db: Db, prices: Prices, userId: number, from: number, to: number, tz: number) {
-  const [usage, activity] = await Promise.all([db.usageByDay(userId, from, to, tz), db.activityByDay(userId, from, to, tz)])
+async function totalsOf(db: Db, prices: Prices, userId: number, from: number, to: number, tz: number, project: string | null) {
+  const [usage, activity] = await Promise.all([db.usageByDay(userId, from, to, tz, project), db.activityByDay(userId, from, to, tz, project)])
   const totals: Totals = { tokens: zeroTokens(), total_tokens: 0, cost_usd: 0, unpriced_tokens: 0, steps: 0, sessions: 0, turns: 0, tool_calls: 0, tool_failures: 0, wall_ms: 0, active_days: 0 }
   const models = new Map<string, ModelRow>()
   const providers = new Map<string, ProviderRow>()
@@ -141,17 +143,17 @@ async function totalsOf(db: Db, prices: Prices, userId: number, from: number, to
 
 /**
  * `facets` 是访问者看得到的面（read/visibility.ts 的 visibleFacets）。一个都看不到就不查库。
- * 结果里只有这些面的数据
+ * 结果里只有这些面的数据。`project` 给了名字就只算那一个项目的
  */
-export async function summarize(db: Db, userId: number, range: Range, facets: Facet[], now: number): Promise<Summary> {
-  const out: Summary = { range: { key: range.key, from: range.from, to: range.to, tz: range.tz / 60 }, facets }
+export async function summarize(db: Db, userId: number, range: Range, facets: Facet[], now: number, project: string | null = null): Promise<Summary> {
+  const out: Summary = { range: { key: range.key, from: range.from, to: range.to, tz: range.tz / 60 }, facets, project: facets.length ? project : null }
   if (!facets.length) return out
   const has = (f: Facet) => facets.includes(f)
   const prices = await pricesOf(db, now)
-  const current = await totalsOf(db, prices, userId, range.from, range.to, range.tz)
+  const current = await totalsOf(db, prices, userId, range.from, range.to, range.tz, project)
 
   if (has('totals')) {
-    const prev = range.previous && (await totalsOf(db, prices, userId, range.previous.from, range.previous.to, range.tz)).totals
+    const prev = range.previous && (await totalsOf(db, prices, userId, range.previous.from, range.previous.to, range.tz, project)).totals
     out.totals = {
       ...current.totals,
       previous: prev ? { total_tokens: prev.total_tokens, cost_usd: prev.cost_usd, sessions: prev.sessions, wall_ms: prev.wall_ms } : null,
@@ -160,7 +162,7 @@ export async function summarize(db: Db, userId: number, range: Range, facets: Fa
   if (has('models')) out.models = current.models
   if (has('providers')) out.providers = current.providers
   if (has('activity')) {
-    const slots = await db.turnsByWeekHour(userId, range.from, range.to, range.tz)
+    const slots = await db.turnsByWeekHour(userId, range.from, range.to, range.tz, project)
     out.activity = {
       daily: current.daily,
       // slot 0 是本地周四 0 点；换成周一为 0

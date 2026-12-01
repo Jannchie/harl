@@ -518,7 +518,7 @@ impl Filter {
 /// 项目键：和 web 侧栏的分组一致（lib/project.ts）——小写、`/` 分隔、去掉结尾斜杠，
 /// 所以 Windows 上大小写不同的同一个目录算一个项目
 fn project_key(cwd: &str) -> String {
-    normalize::slashed(cwd).trim_end_matches('/').to_lowercase()
+    normalize::path_key(cwd)
 }
 
 /// skill 从哪来：内置（`bundled:` 前缀）、插件目录、会话 cwd 下的项目 skill，其余算用户自己的

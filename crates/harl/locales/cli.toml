@@ -147,6 +147,46 @@ en = "Print the exact request body (JSON) instead of a summary"
 zh-CN = "原样打印请求体（JSON），而不是摘要"
 ja = "要約ではなく、リクエストボディ（JSON）をそのまま出力"
 
+["cli.cloud.project.about"]
+en = "Choose which projects are uploaded by name (the rest only count toward totals)"
+zh-CN = "选哪些项目带着名字上传（没选的只进总数）"
+ja = "名前付きでアップロードするプロジェクトを選ぶ（選ばなかったものは合計にだけ含まれます）"
+
+["cli.cloud.project.list.about"]
+en = "List the chosen projects and their directories"
+zh-CN = "列出选了的项目和它们的目录"
+ja = "選んだプロジェクトとそのディレクトリを一覧表示"
+
+["cli.cloud.project.add.about"]
+en = "Add a directory to a project, creating the project if it does not exist"
+zh-CN = "把一个目录加进项目，没有这个项目就新建"
+ja = "プロジェクトにディレクトリを追加（プロジェクトがなければ作成）"
+
+["cli.cloud.project.add.name"]
+en = "Name shown on harl cloud (letters, digits, . _ -); the only thing about the project that is uploaded"
+zh-CN = "云端显示的名字（字母、数字、. _ -）；关于这个项目，上传的只有它"
+ja = "harl cloud に表示する名前（英数字と . _ -）。プロジェクトについてアップロードされるのはこれだけです"
+
+["cli.cloud.project.add.path"]
+en = "Directory of the project (default: the current directory); stays on this machine"
+zh-CN = "项目的目录（默认是当前目录）；只留在本机"
+ja = "プロジェクトのディレクトリ（既定はカレントディレクトリ）。このマシンの外には出ません"
+
+["cli.cloud.project.remove.about"]
+en = "Remove a project, or just one of its directories"
+zh-CN = "去掉一个项目，或者只去掉它的一个目录"
+ja = "プロジェクトを削除、またはそのディレクトリを 1 つだけ削除"
+
+["cli.cloud.project.remove.name"]
+en = "Project name"
+zh-CN = "项目名"
+ja = "プロジェクト名"
+
+["cli.cloud.project.remove.path"]
+en = "Remove only this directory; without it the whole project is removed"
+zh-CN = "只去掉这个目录；不给就去掉整个项目"
+ja = "このディレクトリだけを削除。省略するとプロジェクト全体を削除"
+
 ["cli.service.about"]
 en = "Autostart: run harl serve (or agent) in the background after login, restarting it if it dies"
 zh-CN = "开机自启：登录后在后台运行 harl serve（或 agent），挂了自动拉起"

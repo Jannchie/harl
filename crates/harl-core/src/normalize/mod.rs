@@ -336,6 +336,12 @@ pub fn slashed(path: &str) -> String {
     path.replace('\\', "/")
 }
 
+/// 比较两个路径是不是同一个目录用的键：`/` 分隔、去掉结尾斜杠、小写。
+/// 小写是因为 Windows 上大小写不同的写法指的是同一个目录
+pub fn path_key(path: &str) -> String {
+    slashed(path).trim_end_matches('/').to_lowercase()
+}
+
 /// `<tag>value</tag>` 里的 value，去掉首尾空白；空的算没有
 pub fn xml_tag<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     let open = format!("<{tag}>");

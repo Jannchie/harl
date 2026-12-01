@@ -34,6 +34,8 @@ open = "5"
 notify = "8"
 object_store = { version = "0.14.2", features = ["aws"] }
 toml = "1.1.6"
+# 改 config.toml 时保住用户的注释和排版（harl cloud project add / remove）。0.22 是 rust-i18n 已经带进来的那个版本
+toml_edit = "0.22.27"
 futures = "0.3.34"
 url = "2.5.8"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }

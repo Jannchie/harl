@@ -5,7 +5,8 @@
 
 import type { Ctx } from '../auth/session.ts'
 import { sessionUser } from '../auth/session.ts'
-import type { User } from '../db.ts'
+import type { Project, User } from '../db.ts'
+import { PROJECT_NAME } from '../db.ts'
 import { fail, json } from '../http.ts'
 import type { Metric } from './badge.ts'
 import { badge, METRIC_FACET, METRICS } from './badge.ts'
@@ -15,7 +16,7 @@ import { parseRange, tzSeconds } from './range.ts'
 import type { Summary } from './summary.ts'
 import { summarize } from './summary.ts'
 import type { Facet, Viewer } from './visibility.ts'
-import { keyMatches, parseVisibility, visibleFacets } from './visibility.ts'
+import { keyMatches, levelVisible, parseLevel, parseVisibility, projectVisibility, visibleFacets } from './visibility.ts'
 
 /** 画徽章的服务。徽章的 .svg 地址只是跳到它那里 */
 const SHIELDS = 'https://shields.jannchie.com'
@@ -66,9 +67,24 @@ async function guarded(c: Ctx, params: Record<string, string>, limitKey: string,
   return res
 }
 
-/** 数据的参数：范围、时区、只读 key。时区写成什么样都先夹成整数分钟 */
+/** 不可能是项目名的一个值：地址上写了 project、但写的不是一个合规的名字 */
+const NO_SUCH_PROJECT = '?'
+
+/**
+ * 地址上的 `project`：没带、带了个空的都是 null（整个账号）；合规的名字是它的小写；别的一律是 NO_SUCH_PROJECT。
+ * 缓存键和取数都只用这里的结果。两处各读各的会对不上——空的 `project=` 和不带是同一个缓存键，取数时却当成
+ * "问了一个不存在的项目"，谁都能拿它把别人公开的徽章刷成 private；先转小写再比也不行，有的字符转完小写才变成字母
+ * （U+212A 开尔文符号转成 k）。名字合规之后只有 ASCII，这时再转小写才是安全的
+ */
+function projectParam(q: URLSearchParams): string | null {
+  const raw = q.get('project')
+  if (raw === null || raw === '') return null
+  return PROJECT_NAME.test(raw) ? raw.toLowerCase() : NO_SUCH_PROJECT
+}
+
+/** 数据的参数：范围、时区、只读 key、项目。时区写成什么样都先夹成整数分钟 */
 function dataParams(q: URLSearchParams, range: string) {
-  return { range, tz: String(tzSeconds(q.get('tz')) / 60), key: q.get('key') ?? '' }
+  return { range, tz: String(tzSeconds(q.get('tz')) / 60), key: q.get('key') ?? '', project: projectParam(q) ?? '' }
 }
 
 /** 这一分钟的额度用完了 */
@@ -77,18 +93,30 @@ const busy = () => fail('slow_down', 429)
 
 /**
  * 按访问者裁剪过的汇总；`only` 是这次要用的面（徽章和卡片各只要一个）。没有这个用户、范围写错了都是 null。
- * `own` 是本人在看自己（包括"以访客身份预览"）：额度和别人来读的分开，别人把这个账号刷满了，本人照样看得到
+ * `own` 是本人在看自己（包括"以访客身份预览"）：额度和别人来读的分开，别人把这个账号刷满了，本人照样看得到。
+ *
+ * 地址上带了 `project` 就只算那一个项目，看得到哪些面由这个项目自己的级别定（见 projectVisibility）。
+ * 没有这个项目和"有，但对你不公开"是同一个样子——一个面都看不到——不然换着名字试就能知道别人有哪些项目。
+ * `projects` 是调用的人已经查好的项目列表，没给就在这里查
  */
-async function publicSummary(c: Ctx, user: User | null, viewer: Viewer, rangeKey: string, opts: { only?: Facet, own?: boolean } = {}): Promise<Summary | null | typeof BUSY> {
+async function publicSummary(c: Ctx, user: User | null, viewer: Viewer, rangeKey: string, opts: { only?: Facet, own?: boolean, projects?: Project[] } = {}): Promise<Summary | null | typeof BUSY> {
   if (!user) return null
-  const visible = visibleFacets(parseVisibility(user.visibility), viewer)
+  const asked = projectParam(c.url.searchParams)
+  const account = parseVisibility(user.visibility)
+  let visible = visibleFacets(account, viewer)
+  let project: string | null = null
+  if (asked !== null) {
+    const known = asked === NO_SUCH_PROJECT ? undefined : (opts.projects ?? await c.db.projectsOf(user.id)).find(p => p.name.toLowerCase() === asked)
+    visible = known ? visibleFacets(projectVisibility(account, parseLevel(known.level)), viewer) : []
+    project = known?.name ?? null
+  }
   // 看不到活动面的人只能问粗的范围（见 range.ts）：不然合计挪着范围和时区一减，就是每天、每小时的数
   const range = parseRange(rangeKey, tzSeconds(c.url.searchParams.get('tz')), c.now, visible.includes('activity'))
   if (!range) return null
   const facets = opts.only ? visible.filter(f => f === opts.only) : visible
   // 什么都看不到就不查库，也不占额度；要查的才记数
   if (facets.length && !(await c.db.take(`${opts.own ? 'own' : 'read'}:${user.id}`, c.now, SCANS_PER_MINUTE))) return BUSY
-  return summarize(c.db, user.id, range, facets, c.now)
+  return summarize(c.db, user.id, range, facets, c.now, project)
 }
 
 const publicCache = { 'cache-control': `public, max-age=${PUBLIC_TTL}` }
@@ -105,10 +133,13 @@ export async function readRoutes(c: Ctx): Promise<Response | null> {
     const rangeKey = q.get('range') ?? '30d'
     const answer = async (user: User | null, viewer: Viewer, cache: Record<string, string>, own = false) => {
       if (!user) return fail('not_found', 404)
-      const s = await publicSummary(c, user, viewer, rangeKey, { own })
+      const projects = await c.db.projectsOf(user.id)
+      const s = await publicSummary(c, user, viewer, rangeKey, { own, projects })
       if (s === BUSY) return busy()
       if (!s) return fail('bad_range')
-      return json({ user: { username: user.username }, own: viewer === 'owner', ...s }, 200, cache)
+      // 这个访问者能单独打开的项目，页面拿它做筛选
+      const open = projects.filter(p => levelVisible(parseLevel(p.level), viewer)).map(p => p.name)
+      return json({ user: { username: user.username }, own: viewer === 'owner', projects: open, ...s }, 200, cache)
     }
 
     // 登录着的人：按账号限流（没带 Cookie 的请求走不到查库这一步）。看的是自己就不进公共缓存——
@@ -131,11 +162,11 @@ export async function readRoutes(c: Ctx): Promise<Response | null> {
     const [name, metric, ext] = [b[1]!.toLowerCase(), b[2]!, b[3]!]
     if (!(METRICS as readonly string[]).includes(metric)) return fail('not_found', 404)
     if (ext === 'svg') {
-      // 数据的参数（范围、时区、key）和语言留给 .json，外观的参数交给画图的服务
+      // 数据的参数（范围、时区、key、项目）和语言留给 .json，外观的参数交给画图的服务
       const data = new URL(`/badge/${name}/${metric}.json`, c.origin)
       const render = new URL('/endpoint', SHIELDS)
       for (const [k, v] of q) {
-        if (['range', 'tz', 'key', 'lang'].includes(k)) data.searchParams.set(k, v)
+        if (['range', 'tz', 'key', 'lang', 'project'].includes(k)) data.searchParams.set(k, v)
         else if (SHIELD_PARAMS.includes(k)) render.searchParams.set(k, v)
       }
       render.searchParams.set('url', data.toString())
@@ -162,8 +193,8 @@ export async function readRoutes(c: Ctx): Promise<Response | null> {
     const look = { theme: pick<Theme>(q.get('theme'), THEMES, 'dark'), lang: pick<Lang>(q.get('lang'), LANGS, 'en') }
     const rangeKey = q.get('range') ?? CARD_RANGE[kind as CardKind]
     const draw = (s: Summary | null) => new Response(
-      // 画进图里的用户名：只有合法的用户名才原样用（它本身只含字母数字下划线）
-      card(kind as CardKind, s, { username: known ? name : '?', ...look }),
+      // 画进图里的用户名：只有合法的用户名才原样用（它本身只含字母数字下划线）。项目名只在看得到这个项目时才有
+      card(kind as CardKind, s, { username: known ? name : '?', project: s?.project, ...look }),
       {
         headers: {
           'content-type': 'image/svg+xml; charset=utf-8',

@@ -3,6 +3,8 @@
 //! 服务端对每个桶是整桶覆盖，所以这里不需要知道"哪些会话变了"：每轮从全部快照重算，桶的内容哈希一样就不推。
 //! 推过什么记在 `<数据目录>/cloud-state.json`，每推完一批就落盘，中途断了下一轮接着推剩下的。
 //! 这份状态只是省流量用的，删了也只是全部重推一遍。
+//!
+//! 按项目的行跟着它所在的桶走：选了、去掉、改名一个项目，变的只是它出现过的那些小时的哈希，重推的也只有这些桶。
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -16,10 +18,10 @@ use serde::{Deserialize, Serialize};
 use harl_core::hash;
 
 use super::client::{Client, Ingest};
-use super::rollup::{ActivityRow, SCHEMA, Upload, UsageRow};
+use super::rollup::{ActivityRow, ProjectActivityRow, ProjectUsageRow, SCHEMA, Upload, UsageRow};
 use super::state::Credentials;
 
-/// 一次请求最多带这么多个桶、这么多行（服务端的上限是 500 和 5000，留些余量）
+/// 一次请求最多带这么多个桶、这么多行（服务端的上限是 500 和 5000，留些余量）。按项目的行也算行
 const BATCH_BUCKETS: usize = 400;
 const BATCH_ROWS: usize = 3000;
 /// 服务端没收某台机器的数据（它自己在报，或者这边的统计口径比已有的旧）之后，这么久之内不再替它报。
@@ -67,17 +69,25 @@ impl Sent {
 struct Bucket<'a> {
     usage: Vec<&'a UsageRow>,
     activity: Vec<&'a ActivityRow>,
+    project_usage: Vec<&'a ProjectUsageRow>,
+    project_activity: Vec<&'a ProjectActivityRow>,
 }
 
 impl Bucket<'_> {
     fn rows(&self) -> usize {
-        self.usage.len() + self.activity.len()
+        self.usage.len() + self.activity.len() + self.project_usage.len() + self.project_activity.len()
     }
 
-    /// 内容哈希：行已经按键排好序（rollup 保证），所以同样的数据就是同样的哈希
+    /// 内容哈希：行已经按键排好序（rollup 保证），所以同样的数据就是同样的哈希。
+    /// 没有项目行的桶只哈希前两张表，和有项目之前的算法一样：升级之后这些桶的哈希不变，不会因为格式升了版本就全部重推。
+    /// 有项目行的桶四张表都算进去；项目行没了，哈希退回两张表的那个，和记着的不一样，于是再推一次，服务端整桶覆盖时把项目行清掉
     fn digest(&self) -> String {
-        let bytes = serde_json::to_vec(&(&self.usage, &self.activity)).expect("行里只有字符串和数字");
-        hash::hex(&hash::hash(&bytes))[..16].to_string()
+        let bytes = if self.project_usage.is_empty() && self.project_activity.is_empty() {
+            serde_json::to_vec(&(&self.usage, &self.activity))
+        } else {
+            serde_json::to_vec(&(&self.usage, &self.activity, &self.project_usage, &self.project_activity))
+        };
+        hash::hex(&hash::hash(&bytes.expect("行里只有字符串和数字")))[..16].to_string()
     }
 }
 
@@ -94,6 +104,8 @@ struct Request<'a> {
     stats_v: u32,
     usage: Vec<&'a UsageRow>,
     activity: Vec<&'a ActivityRow>,
+    project_usage: Vec<&'a ProjectUsageRow>,
+    project_activity: Vec<&'a ProjectActivityRow>,
     empty: Vec<Hour<'a>>,
 }
 
@@ -146,6 +158,12 @@ pub async fn push(data_dir: &Path, cred: &Credentials, up: &Upload, now: DateTim
     for a in &up.activity {
         buckets.entry((a.machine.clone(), a.hour.timestamp())).or_default().activity.push(a);
     }
+    for u in &up.project_usage {
+        buckets.entry((u.machine.clone(), u.hour.timestamp())).or_default().project_usage.push(u);
+    }
+    for a in &up.project_activity {
+        buckets.entry((a.machine.clone(), a.hour.timestamp())).or_default().project_activity.push(a);
+    }
     // 别的机器的数据，在"只认它自己"的那段时间里不碰；本机的永远照推
     let skipped = |machine: &str| machine != cred.machine.id && sent.skip.contains_key(machine);
 
@@ -188,11 +206,15 @@ pub async fn push(data_dir: &Path, cred: &Credentials, up: &Upload, now: DateTim
             n += 1;
         }
         let (batch, tail) = rest.split_at(n);
+        // 这一批里有内容的桶；每张表各自把这些桶的行接起来
+        let full = || batch.iter().filter_map(|(_, b, _)| *b);
         let request = Request {
             schema: SCHEMA,
             stats_v: up.stats_v,
-            usage: batch.iter().filter_map(|(_, b, _)| *b).flat_map(|b| b.usage.iter().copied()).collect(),
-            activity: batch.iter().filter_map(|(_, b, _)| *b).flat_map(|b| b.activity.iter().copied()).collect(),
+            usage: full().flat_map(|b| b.usage.iter().copied()).collect(),
+            activity: full().flat_map(|b| b.activity.iter().copied()).collect(),
+            project_usage: full().flat_map(|b| b.project_usage.iter().copied()).collect(),
+            project_activity: full().flat_map(|b| b.project_activity.iter().copied()).collect(),
             empty: batch
                 .iter()
                 .filter(|(_, b, _)| b.is_none())

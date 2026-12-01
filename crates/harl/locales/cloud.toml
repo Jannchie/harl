@@ -101,3 +101,20 @@ ja = "%{url} はこのマシンのトークンを受け付けなくなりまし�
 en = "%{url} does not accept this upload format; harl and the service are on different versions"
 zh-CN = "%{url} 不接受这个上传格式；harl 和服务的版本对不上"
 ja = "%{url} はこのアップロード形式を受け付けません。harl とサービスのバージョンが合っていません"
+
+# harl cloud project：选哪些项目带着名字上传
+
+["cloud.project"]
+en = "%{name}: sessions under %{paths}"
+zh-CN = "%{name}：%{paths} 下的会话"
+ja = "%{name}：%{paths} 以下のセッション"
+
+["cloud.project_removed"]
+en = "removed %{name}"
+zh-CN = "已去掉 %{name}"
+ja = "%{name} を削除しました"
+
+["cloud.no_projects"]
+en = "no projects chosen, only totals are uploaded (harl cloud project add <name> [path])"
+zh-CN = "没有选项目，上传的只有总数（harl cloud project add <名字> [目录]）"
+ja = "プロジェクトは選ばれていません。アップロードされるのは合計だけです（harl cloud project add <名前> [パス]）"

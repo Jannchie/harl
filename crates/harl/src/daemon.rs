@@ -17,7 +17,7 @@ use harl_core::store::{Record, Store};
 
 use crate::capture::{self, Changes};
 use crate::cloud;
-use crate::config::UpdateConfig;
+use crate::config::{self, UpdateConfig};
 use crate::derived;
 use crate::serve::{self, Http, Pool};
 use crate::sync::{self, Remote};
@@ -120,7 +120,8 @@ const CLOUD_INTERVAL: Duration = Duration::from_secs(300);
 const CLOUD_START_DELAY: Duration = Duration::from_secs(30);
 
 /// 后台上传到 harl cloud：登录着就每隔一阵把统计汇总推一轮（只推变了的小时），没登录就空转——
-/// 每轮都重新看凭据，所以 `harl cloud login` / `logout` 之后不用重启。用自己的读句柄，不挡 capture。
+/// 每轮都重新看凭据和配置里选了的项目，所以 `harl cloud login` / `logout`、`harl cloud project add` / `remove`
+/// 之后不用重启。用自己的读句柄，不挡 capture。
 /// `keep_parsed`：有页面时解析好的统计本来就留着给请求用；只采集时推完就放掉
 fn cloud_loop(store: Store, keep_parsed: bool) {
     let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
@@ -134,7 +135,11 @@ fn cloud_loop(store: Store, keep_parsed: bool) {
         let round = cloud::credentials(store.root()).and_then(|cred| match cred {
             // 没登录就不去算快照
             None => Ok(None),
-            Some(_) => rt.block_on(cloud::upload(store.root(), &derived::snapshots(&store)?)),
+            Some(_) => {
+                // 配置这时候读不出来（正改到一半、写错了）就跳过这一轮：宁可晚传，不能把项目行当成没选给清掉
+                let projects = cloud::Projects::new(config::load(store.root())?.cloud.project_dirs());
+                rt.block_on(cloud::upload(store.root(), &derived::snapshots(&store)?, &projects))
+            }
         });
         if !keep_parsed {
             derived::release();

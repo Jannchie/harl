@@ -26,6 +26,7 @@ use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use rust_i18n::t;
 
+use harl_core::normalize;
 use harl_core::stats::ModelAgg;
 use harl_core::store::{Record, Store, Verified};
 
@@ -145,6 +146,30 @@ enum CloudCmd {
         #[arg(long)]
         json: bool,
     },
+    // 选哪些项目带着名字上传（config.toml 的 [[cloud.projects]]）；没选的项目只进总数
+    Project {
+        #[command(subcommand)]
+        action: ProjectCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum ProjectCmd {
+    // 列出选了的项目和它们的目录
+    List,
+    // 把一个目录加进项目，没有这个项目就新建
+    Add {
+        // 云端显示的名字
+        name: String,
+        // 项目的目录，默认是当前目录
+        path: Option<String>,
+    },
+    // 去掉一个项目，或者只去掉它的一个目录
+    Remove {
+        name: String,
+        // 只去掉这个目录；不给就去掉整个项目
+        path: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -246,14 +271,59 @@ fn cloud_login(store: &Store, url: &str, no_browser: bool) -> Result<()> {
 }
 
 /// `harl cloud upload`：现在就推一轮。和后台循环是同一个函数，只是不等那五分钟
-fn cloud_upload(store: &Store) -> Result<()> {
+fn cloud_upload(store: &Store, config: &config::CloudConfig) -> Result<()> {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     if cloud::credentials(store.root())?.is_none() {
         println!("{}", t!("cloud.not_logged_in"));
         return Ok(());
     }
-    if let Some(outcome) = rt.block_on(cloud::upload(store.root(), &derived::snapshots(store)?))? {
+    let projects = cloud::Projects::new(config.project_dirs());
+    if let Some(outcome) = rt.block_on(cloud::upload(store.root(), &derived::snapshots(store)?, &projects))? {
         println!("{outcome}");
+    }
+    Ok(())
+}
+
+/// `harl cloud project add / remove` 的目录参数，整理成写进配置的样子：`/` 分隔、不带结尾斜杠，大小写不动
+/// （比对时不分大小写）。不给就是当前目录，相对路径按当前目录补全。
+/// 已经是绝对路径的原样留着，包括另一种系统的写法（Windows 上的 `/home/me/x`、Linux 上的 `E:/x`）：
+/// 从别的机器拉下来的会话，目录是那台机器上的
+fn project_dir(arg: Option<&str>) -> Result<String> {
+    let slashed = |p: &std::path::Path| normalize::slashed(&p.to_string_lossy());
+    let dir = match arg.map(normalize::slashed) {
+        None => slashed(&std::env::current_dir()?),
+        Some(p) if p.starts_with('/') || matches!(p.as_bytes(), [d, b':', b'/', ..] if d.is_ascii_alphabetic()) => p,
+        Some(p) => slashed(&std::path::absolute(&p)?),
+    };
+    // 根目录去掉结尾斜杠就空了，留一个
+    let trimmed = dir.trim_end_matches('/');
+    Ok(if trimmed.is_empty() { "/".to_string() } else { trimmed.to_string() })
+}
+
+/// `harl cloud project …`：改 config.toml 里选了要带着名字上传的项目。改完打印这个项目现在的样子；
+/// 后台在跑的 serve / agent 下一轮上传时就按新的来，不用重启
+fn cloud_project(data_dir: &std::path::Path, config: &config::CloudConfig, action: &ProjectCmd) -> Result<()> {
+    let show =
+        |p: &config::ProjectConfig| println!("{}", t!("cloud.project", name = p.name, paths = p.paths.join(", ")));
+    match action {
+        ProjectCmd::List if config.projects.is_empty() => println!("{}", t!("cloud.no_projects")),
+        ProjectCmd::List => {
+            let rows: Vec<Vec<String>> =
+                config.projects.iter().map(|p| vec![p.name.clone(), p.paths.join(", ")]).collect();
+            print_table(2, &["project", "paths (stay local)"], &rows);
+        }
+        ProjectCmd::Add { name, path } => show(&config::add_project(data_dir, name, &project_dir(path.as_deref())?)?),
+        ProjectCmd::Remove { name, path } => {
+            let dir = path.as_deref().map(|p| project_dir(Some(p))).transpose()?;
+            match config::remove_project(data_dir, name, dir.as_deref())? {
+                Some(left) => show(&left),
+                None => {
+                    // 名字不分大小写，报的时候用配置里的写法
+                    let was = config.projects.iter().find(|p| p.name.eq_ignore_ascii_case(name));
+                    println!("{}", t!("cloud.project_removed", name = was.map_or(name, |p| &p.name)));
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -393,9 +463,10 @@ fn print_table(text: usize, head: &[&str], rows: &[Vec<String>]) {
     }
 }
 
-/// `harl cloud preview`：登录后会上传什么（`cloud::rollup`）。--json 是原样的请求体，否则按机器、按模型各列一张摘要
-fn cloud_preview(store: &Store, json: bool) -> Result<()> {
-    let up = cloud::rollup(&derived::snapshots(store)?);
+/// `harl cloud preview`：登录后会上传什么（`cloud::rollup`）。--json 是原样的请求体，否则按机器、按模型各列一张摘要，
+/// 配置里选了项目的话再按项目列一张
+fn cloud_preview(store: &Store, config: &config::CloudConfig, json: bool) -> Result<()> {
+    let up = cloud::rollup(&derived::snapshots(store)?, &cloud::Projects::new(config.project_dirs()));
     if json {
         let mut out = BufWriter::new(std::io::stdout().lock());
         serde_json::to_writer_pretty(&mut out, &up)?;
@@ -412,7 +483,11 @@ fn cloud_preview(store: &Store, json: bool) -> Result<()> {
     println!("schema   {}  (stats v{})", up.schema, up.stats_v);
     let fmt = "%Y-%m-%d %H:00";
     println!("hours    {}  ({} .. {} UTC)", hours.len(), first.format(fmt), last.format(fmt));
-    println!("rows     {} usage + {} activity", up.usage.len(), up.activity.len());
+    print!("rows     {} usage + {} activity", up.usage.len(), up.activity.len());
+    if !config.projects.is_empty() {
+        print!(", by project {} usage + {} activity", up.project_usage.len(), up.project_activity.len());
+    }
+    println!();
 
     // 每台机器：会话、turn、工具调用、墙钟时间、tokens
     let mut machines: BTreeMap<&str, (cloud::Activity, u64)> = BTreeMap::new();
@@ -457,6 +532,35 @@ fn cloud_preview(store: &Store, json: bool) -> Result<()> {
         .collect();
     println!();
     print_table(2, &["provider", "model", "steps", "input", "output", "cache read", "cache write"], &rows);
+    if !config.projects.is_empty() {
+        // 每个选了的项目：会话、turn、墙钟时间、tokens。照配置里的顺序，一个会话都没对上的也列出来（全是 0）
+        let mut projects: BTreeMap<&str, (cloud::Activity, u64)> = BTreeMap::new();
+        for a in &up.project_activity {
+            let (p, _) = projects.entry(&a.project).or_default();
+            p.sessions_started += a.counts.sessions_started;
+            p.turns += a.counts.turns;
+            p.wall_ms += a.counts.wall_ms;
+        }
+        for u in &up.project_usage {
+            projects.entry(&u.project).or_default().1 += u.agg.tokens.prompt() + u.agg.tokens.output;
+        }
+        let rows: Vec<Vec<String>> = config
+            .projects
+            .iter()
+            .map(|p| {
+                let (a, tokens) = projects.get(p.name.as_str()).copied().unwrap_or_default();
+                vec![
+                    p.name.clone(),
+                    a.sessions_started.to_string(),
+                    a.turns.to_string(),
+                    format!("{:.1}", a.wall_ms as f64 / 3_600_000.0),
+                    human_count(tokens),
+                ]
+            })
+            .collect();
+        println!();
+        print_table(1, &["project", "sessions", "turns", "hours", "tokens"], &rows);
+    }
     println!();
     println!("{}", t!("main.cloud_scope"));
     println!("{}", t!("main.cloud_not_sent"));
@@ -563,8 +667,9 @@ fn main() -> Result<()> {
         Cmd::Cloud { action } => match action {
             CloudCmd::Login { no_browser } => cloud_login(&store, &config.cloud.url, *no_browser),
             CloudCmd::Logout => cloud_logout(&store),
-            CloudCmd::Upload => cloud_upload(&store),
-            CloudCmd::Preview { json } => cloud_preview(&store, *json),
+            CloudCmd::Upload => cloud_upload(&store, &config.cloud),
+            CloudCmd::Preview { json } => cloud_preview(&store, &config.cloud, *json),
+            CloudCmd::Project { action } => cloud_project(&data_dir, &config.cloud, action),
         },
     }
 }
@@ -597,5 +702,22 @@ mod tests {
             rust_i18n::set_locale(locale);
             assert_localized(&command(), locale);
         }
+    }
+
+    // 项目目录写进配置的样子：`/` 分隔、不带结尾斜杠；绝对路径（哪种系统的写法都算）原样留着，相对的按当前目录补全
+    #[test]
+    fn project_dir_is_absolute_and_slashed() {
+        for (given, want) in [
+            ("/home/me/harl/", "/home/me/harl"),
+            (r"E:\code\Harl\", "E:/code/Harl"),
+            ("e:/code/harl", "e:/code/harl"),
+            ("/", "/"),
+        ] {
+            assert_eq!(project_dir(Some(given)).unwrap(), want);
+        }
+        let here = normalize::slashed(&std::env::current_dir().unwrap().to_string_lossy());
+        let here = here.trim_end_matches('/');
+        assert_eq!(project_dir(None).unwrap(), here);
+        assert_eq!(project_dir(Some("sub/dir/")).unwrap(), format!("{here}/sub/dir"));
     }
 }
