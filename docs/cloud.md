@@ -1,12 +1,12 @@
 # harl cloud：登录、统计上传、个人主页、报表与徽章
 
-状态：第 1 阶段（本地汇总和 `harl cloud preview`）已实现，其余是设计，还没有代码，也还没有服务端。
+状态：第 1 阶段（本地汇总和 `harl cloud preview`）和第 2 阶段（服务端骨架、通行密钥账号、`harl cloud login`）已实现，还没有部署；上传、可见性、徽章、主页是设计。
 
 ## 目标
 
-- 命令行和 WebUI 都能用 GitHub 账号登录。
+- 在云服务上用通行密钥注册账号，不依赖第三方账号；命令行在浏览器里确认一次就登录。
 - 登录后把**统计汇总**定时上传到 harl 云服务。
-- 云服务提供个人主页 `/u/<github login>`、按周 / 按月的简易报表，以及可以放进 README 和自我介绍页面的 shields 徽章。
+- 云服务提供个人主页 `/u/<用户名>`、按周 / 按月的简易报表，以及可以放进 README 和自我介绍页面的 shields 徽章。
 - 哪些数字给谁看由用户分面设置：私有、凭链接、公开三级。
 
 ## 非目标
@@ -21,9 +21,10 @@
 | --- | --- | --- |
 | 存储位置 | 自建服务 | gist 要高频改写，还做不了个人主页 |
 | 上传内容 | 只传按小时汇总的数字 | 服务端不碰代码、路径、提示词，数据泄露的代价很小 |
-| 身份 | 只用 GitHub | 徽章放在 GitHub README 里，login 天然是公开 ID；Google 带来账号合并问题，收益小 |
-| 登录方式 | OAuth Device Flow | 不需要本地回调端口，SSH 远程机器上的 `harl agent` 也能登录 |
-| 服务端 | Cloudflare Workers + D1（TypeScript） | 免运维、近乎零成本，徽章走边缘缓存；前端已在用 `llm-pricing`，服务端可以直接复用来算费用 |
+| 身份 | 自己的账号：用户名 + 通行密钥，没有密码 | 不用建 OAuth App、不保管 client secret、不依赖 GitHub；做法取自 tether。代价是用户名先到先得，以后可以加"关联 GitHub"当验证标记 |
+| 命令行登录 | 对自己服务端的设备授权（RFC 8628 的形状） | 通行密钥只在浏览器里；不需要本地回调端口，SSH 远程机器上的 `harl agent` 也能登录，浏览器可以在另一台设备上 |
+| 域名 | `harl.jannchie.com` | 通行密钥绑定域名（rpID 就是这个主机名，不放宽到 `jannchie.com`）；有用户注册之后不宜再换 |
+| 服务端 | 一个 Cloudflare Worker + 一个 D1（TypeScript），代码在本仓库 `cloud/` | 免运维、近乎零成本，徽章走边缘缓存；前端已在用 `llm-pricing`，服务端可以直接复用来算费用。页面、接口、徽章同一个 Worker：通行密钥和 Cookie 都按域名算，同源就不用跨域 |
 | 时间粒度 | UTC 小时桶 | 主页可以按访问者时区显示，也能支持“最近 24h”；按天分桶做不到 |
 | 费用 | 服务端读取时计算 | 客户端只传 token；价格目录会更新，存 token 才能事后重算 |
 | 命令 | 都在 `harl cloud` 下面：`login` / `logout` / `preview` | 顶层的 `harl login` 说不清登录的是什么（`[remote]` 的对象存储也有凭据）；放在一组里 `harl cloud --help` 就是这个功能的说明 |
@@ -31,25 +32,64 @@
 | 可见性 | 分面设三级：私有 / 凭链接 / 公开 | 一个"主页公开"开关太粗：想放 tokens 徽章的人不一定愿意公开模型分布和作息 |
 | 先做什么 | 先做客户端的汇总和预览，再做服务端 | 上传内容是整件事的契约，也是用户最在意的隐私边界；它不依赖域名、技术栈这些没定的事 |
 
+## 架构
+
+```
+本机 harl ──(小时桶 + 机器令牌)──────────┐
+浏览器 ────(通行密钥 → Cookie)──────────┼──▶ Worker ──▶ D1
+README ──▶ shields.jannchie.com ──(取 JSON)─┘
+```
+
+`cloud/src` 分四块，SQL 只在 `db.ts` 里：
+
+| 模块 | 负责 |
+| --- | --- |
+| `auth` | 通行密钥注册和登录、恢复码、设备授权、会话、机器令牌 |
+| `ingest`（第 3 阶段） | 校验上传、整桶覆盖；"自己上报的机器为准"只在这里判断 |
+| `read`（第 4 阶段） | 按范围汇总、折算费用、按可见性过滤；主页、报表、徽章都只从这一个出口取数 |
+| `db` | 全部 SQL |
+
+没用 KV、队列、Durable Objects：挑战、设备码、会话、限流计数都在 D1 里，过期的行由每天一次的定时任务清掉。
+
+两种凭据不混用：
+
+| 凭据 | 谁拿着 | 能做什么 |
+| --- | --- | --- |
+| 会话 Cookie（`__Host-harl`，HttpOnly） | 浏览器 | 账号的一切：管理通行密钥和机器、可见性、删号 |
+| 机器令牌（`Authorization: Bearer harl_…`） | 一台机器上的 harl | 上传、看自己的状态、吊销自己 |
+
+带 Cookie 的写请求要求 `Origin` 就是本站：`*.jannchie.com` 的别的站点在浏览器看来是同站，SameSite 挡不住它们。
+
+测试不经过 wrangler：`cloud/test` 用 Node 自带的 SQLite 实现 D1 用到的那几个方法，直接调 Worker 的 `fetch`；通行密钥用一个软件认证器走真的 WebAuthn 校验。
+
 ## 认证
+
+### 账号
+
+- 注册：用户名（3–20 位小写字母、数字、下划线，就是 `/u/<用户名>`）加一把通行密钥。没有密码。
+- 注册成功时给一次**恢复码**（4 段 × 5 位），服务端只存 sha256。所有通行密钥都丢了的时候，凭用户名和恢复码绑一把新的，同时换发新的恢复码。
+- 登录后可以再加通行密钥；最后一把不让删。删号要用通行密钥再确认一次。
+- 会话令牌 32 字节随机数，服务端只存 sha256，30 天过期。
 
 ### 命令行：`harl cloud login`
 
-1. 向服务端请求 `GET /v1/auth/config`，拿到 GitHub OAuth App 的 `client_id`。`client_id` 是公开值，放在服务端是为了以后换 App 时不用发新客户端。
-2. 直接向 GitHub `POST /login/device/code` 发起 device flow，scope 留空（只需要读公开资料）。
-3. 打印 `user_code` 和 `verification_uri`，尝试打开浏览器，然后按 GitHub 给的 `interval` 轮询拿 access token。
-4. `POST /v1/auth/github { github_token, machine_id, machine_name }`。服务端用这个 token 调 GitHub `/user` 验证身份，upsert 用户，签发 **harl token**（32 字节随机数，服务端只存 sha256），然后返回。
-5. 客户端把 harl token 写进 `~/.harl/credentials`（Unix 下权限 0600），**GitHub token 用完即丢**，服务端也不保存。
+1. `POST /v1/device { machine_id, machine_name }` → `{ device_code, user_code, verification_uri, verification_uri_complete, expires_in, interval }`。
+2. 打印网址和 `user_code`，尝试打开浏览器。浏览器可以在任何设备上。
+3. 用户在 `/device?code=…` 页面上用通行密钥登录，看到是哪台机器在请求，点确认（或拒绝）。
+4. 命令行按 `interval` 轮询 `POST /v1/device/token { device_code }`：没确认是 `authorization_pending`，问得太勤是 `slow_down`，过期是 `expired_token`，拒绝是 `access_denied`；
+   确认后拿到 **机器令牌**（`harl_` + 32 字节随机数，服务端只存 sha256）。设备码只能换一次。
+5. 客户端把令牌写进 `<数据目录>/cloud.json`（Unix 下权限 0600）。
 
-- 每台机器一个 token，可以在主页上单独吊销。
-- `harl cloud logout` 调 `POST /v1/auth/revoke` 吊销 token，再删除本地凭据。
+- 每台机器一个令牌：同一台机器再登录一次，旧令牌作废。可以在设置页单独吊销。
+- `harl cloud logout` 调 `POST /v1/auth/revoke` 吊销令牌，再删除本地凭据。服务端连不上也照样删本地的。
+- 机器名默认是 `machine-<id 前 6 位>`（不用 hostname），在设置页改。
 
-### WebUI
+### WebUI（第 6 阶段）
 
-浏览器始终拿不到 token。本地 `harl serve` 提供下面这些接口，由它代为执行上面的流程：
+浏览器始终拿不到机器令牌。本地 `harl serve` 提供下面这些接口，由它代为执行上面的流程：
 
 - `POST /api/cloud/login` → `{ user_code, verification_uri, expires_in }`
-- `GET  /api/cloud/login/poll` → `pending | ok { login, avatar } | expired | denied`
+- `GET  /api/cloud/login/poll` → `pending | ok { username } | expired | denied`
 - `POST /api/cloud/logout`
 - `GET  /api/cloud/status` → 登录身份、是否开启上传、上次上传时间和错误
 
@@ -103,42 +143,46 @@
 
 ### 路由
 
-| 路由 | 认证 | 说明 |
+| 路由 | 凭据 | 说明 |
 | --- | --- | --- |
-| `GET  /v1/auth/config` | – | `client_id` |
-| `POST /v1/auth/github` | – | 用 GitHub token 换 harl token |
-| `POST /v1/auth/revoke` | token | 吊销当前 token |
-| `POST /v1/ingest` | token | 上传 |
-| `GET  /v1/me` | token / 会话 | 资料、机器列表、可见性设置 |
-| `PATCH /v1/me` | token / 会话 | 修改可见性、机器名，重置只读 key |
-| `DELETE /v1/me` | token / 会话 | 删除账号和全部数据 |
-| `DELETE /v1/me/machines/{id}` | token / 会话 | 删除一台机器的数据并吊销它的 token |
-| `GET  /v1/users/{login}/summary?range=&key=` | – / key / 会话 | 汇总，只含访问者看得到的面 |
-| `GET  /badge/{login}/{metric}.json?range=&key=` | – / key | shields endpoint |
-| `GET  /badge/{login}/{metric}.svg?range=&key=` | – / key | 302 到 shields.jannchie.com 渲染上面那份 JSON |
-| `GET  /u/{login}` | – / key / 会话 | 个人主页和报表 |
+| `POST /v1/auth/passkey/register/options`、`…/verify` | – | 注册：用户名 + 通行密钥，返回恢复码 |
+| `POST /v1/auth/passkey/login/options`、`…/verify` | – | 通行密钥登录 |
+| `POST /v1/auth/recover/options`、`…/verify` | – | 用户名 + 恢复码，绑一把新的通行密钥 |
+| `POST /v1/auth/logout` | 会话 | |
+| `POST /v1/auth/revoke` | 令牌 | 吊销当前令牌 |
+| `POST /v1/device`、`POST /v1/device/token` | – | 设备授权：要码、换令牌 |
+| `GET  /v1/device/grant?code=`、`POST /v1/device/approve` | 会话 | 确认页：看是哪台机器、确认或拒绝 |
+| `GET  /v1/me` | 会话 / 令牌 | 会话：资料、通行密钥、机器列表；令牌：用户名和这台机器 |
+| `DELETE /v1/me` | 会话 + 通行密钥断言 | 删除账号和全部数据 |
+| `POST /v1/me/passkeys/options`、`…/verify`，`DELETE /v1/me/passkeys/{id}` | 会话 | 加、删通行密钥 |
+| `PATCH /v1/me/machines/{id}`、`DELETE /v1/me/machines/{id}` | 会话 | 改机器名；删除一台机器的数据并吊销它的令牌 |
+| `POST /v1/ingest` | 令牌 | 上传（第 3 阶段） |
+| `PATCH /v1/me` | 会话 | 修改可见性、重置只读 key（第 4 阶段） |
+| `GET  /v1/users/{username}/summary?range=&key=` | – / key / 会话 | 汇总，只含访问者看得到的面（第 4 阶段） |
+| `GET  /badge/{username}/{metric}.json?range=&key=` | – / key | shields endpoint（第 4 阶段） |
+| `GET  /badge/{username}/{metric}.svg?range=&key=` | – / key | 302 到 shields.jannchie.com 渲染上面那份 JSON |
+| `GET  /u/{username}` | – / key / 会话 | 个人主页和报表（第 5 阶段） |
 
-个人主页的“设置”页需要浏览器登录。这里走标准的 GitHub OAuth web flow（回调到云服务自己的域名），登录后种一个 HttpOnly cookie。这是唯一需要 client secret 的地方，secret 只存在 Worker 的 secrets 里。
+错误体统一是 `{ "error": "<代码>" }`，给人看的文案在前端和命令行各自的词典里。
 
 ### D1 表结构
 
+迁移在 `cloud/migrations/`，一个阶段加一份。账号这部分（`0001_init.sql`）：
+
 ```sql
-CREATE TABLE users (
-  id          INTEGER PRIMARY KEY,   -- GitHub user id，用户改名后不变
-  login       TEXT NOT NULL UNIQUE,  -- 每次登录时更新
-  avatar_url  TEXT,
-  visibility  TEXT NOT NULL DEFAULT '{}',  -- 面 → 'link' | 'public'；没写的面是私有
-  read_key    BLOB,                        -- 只读 key 的 sha256，凭链接访问时比对；重置就是换一个
-  created_at  INTEGER NOT NULL
-);
-CREATE TABLE machines (
-  user_id INTEGER NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, last_seen INTEGER,
-  PRIMARY KEY (user_id, id)
-);
-CREATE TABLE tokens (
-  hash BLOB PRIMARY KEY, user_id INTEGER NOT NULL, machine_id TEXT NOT NULL,
-  created_at INTEGER NOT NULL, last_used INTEGER
-);
+users         (id, username UNIQUE, webauthn_id UNIQUE, recovery_hash, created_at)
+passkeys      (id PK,  user_id, public_key, counter, transports, label, created_at, last_used)
+sessions      (token_hash PK, user_id, expires_at)
+flows         (id PK, kind, challenge, username, webauthn_id, user_id, expires_at)   -- 一次通行密钥流程，用一次就删
+device_grants (device_hash PK, user_code UNIQUE, machine_id, machine_name, user_id, status, expires_at, polled_at)
+machines      (user_id, id, name, created_at, last_seen, PRIMARY KEY (user_id, id))
+tokens        (hash PK, user_id, machine_id, created_at, last_used)
+attempts      (key, minute, n, PRIMARY KEY (key, minute))                             -- 限流计数
+```
+
+统计这部分（第 3 阶段）：
+
+```sql
 CREATE TABLE usage (
   user_id INTEGER NOT NULL, machine_id TEXT NOT NULL, hour INTEGER NOT NULL,  -- unix 秒，整点
   provider TEXT NOT NULL, model TEXT NOT NULL,
@@ -152,6 +196,8 @@ CREATE TABLE activity (
   PRIMARY KEY (user_id, machine_id, hour, provider)
 );
 ```
+
+可见性（第 4 阶段）给 `users` 加两列：`visibility`（面 → `link` / `public`，没写的面是私有）和 `read_key`（只读 key 的 sha256）。
 
 数据量估算：重度用户每天 24 小时 × 3 个模型，一年约 2.6 万行 usage，在 D1 的承受范围内。以后需要再加按天的物化表。
 
@@ -187,7 +233,7 @@ CREATE TABLE activity (
 
 个人主页就是报表：本人登录后看到全部，别人看到的是对他可见的那些面。
 
-- 区间：最近 7 天 / 30 天 / 全部，以及固定的某一周、某一月（`/u/<login>/2026-W48`、`/u/<login>/2026-11`），固定区间的地址可以直接发给别人。
+- 区间：最近 7 天 / 30 天 / 全部，以及固定的某一周、某一月（`/u/<用户名>/2026-W48`、`/u/<用户名>/2026-11`），固定区间的地址可以直接发给别人。
 - 内容：合计与上一期的对比、按天的 tokens 和等价费用、模型和 harness 占比、星期 × 小时热力图。都从 usage / activity 两张表现算。
 - 时区按访问者的浏览器，服务端只有 UTC 小时桶。
 
@@ -208,18 +254,18 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 云服务自己不画 SVG，只出这份 JSON；图由 [shields.jannchie.com](https://shields.jannchie.com/)（shields.rs）的 `/endpoint?url=` 渲染，
 `style`、`color`、`label`、`icon` 这些外观参数都是它的。格式和 shields.io 的 endpoint 徽章相同，所以换成 `img.shields.io/endpoint` 也能用。
 
-`/badge/{login}/{metric}.svg` 是短地址：302 到渲染服务，把 `range`、`key` 带进 `url`，其余参数原样转给它。README 里写短地址，以后换渲染服务不用改 README：
+`/badge/{username}/{metric}.svg` 是短地址：302 到渲染服务，把 `range`、`key` 带进 `url`，其余参数原样转给它。README 里写短地址，以后换渲染服务不用改 README：
 
 ```md
-![](https://<域名>/badge/jannchie/tokens.svg)
-![](https://<域名>/badge/jannchie/cost.svg?range=all&style=flat-square)
+![](https://harl.jannchie.com/badge/jannchie/tokens.svg)
+![](https://harl.jannchie.com/badge/jannchie/cost.svg?range=all&style=flat-square)
 ```
 
 凭链接的徽章里，只读 key 会经过渲染服务（它要拿着 key 去取 JSON）。渲染服务是自己的，可以接受；用 `img.shields.io` 时 key 就交给了第三方。
 
 ## 隐私与同意
 
-- **登录不等于同意上传**。是否上传由 `[cloud] upload` 控制，`harl login` 结束时询问，默认是。
+- **登录不等于同意上传**。是否上传由 `[cloud] upload` 控制，`harl cloud login` 结束时询问，默认是（第 3 阶段）。
 - 每个面默认**私有**，逐个打开（见「可见性」）。
 - 用户可以删除整个账号、删除单台机器的数据，也可以吊销单个 token。
 - 服务端不记录请求体日志。
@@ -229,28 +275,51 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 - `config.toml` 新增：
   ```toml
   [cloud]
-  url = "https://<域名>"   # 默认官方服务，自建时可以改
-  upload = true
+  url = "https://harl.jannchie.com"   # 默认官方服务，自建时可以改（已实现）
+  upload = true                       # 第 3 阶段
   ```
-- 新增 `~/.harl/credentials` 和 `~/.harl/cloud-state.json`。
-- 新增命令 `harl cloud login`、`harl cloud logout`，并在 `harl status` 里显示云端状态。
+- `<数据目录>/cloud.json`：登录到哪个服务、用户名、机器令牌（已实现）；第 3 阶段再加 `cloud-state.json` 记已上传的桶。
+- 命令 `harl cloud login`、`harl cloud logout`（已实现）；`harl status` 里显示云端状态。
+- `crates/harl/src/cloud/`：`rollup`（纯计算）、`client`（HTTP）、`state`（凭据文件），`mod.rs` 把它们接成登录 / 登出。
 - 小时桶聚合在 `crates/harl/src/cloud.rs` 的 `rollup`（已实现）：和 `summary::build` 一样是对全部最新快照的纯聚合，输入是各会话的 `turn_stats`，输出是 usage 行和 activity 行。`harl cloud preview` 打印它的结果。
 - `serve` 新增 `/api/cloud/*` 接口；WebUI 侧栏加登录入口，设置页显示上传状态。
+
+## 开发与部署
+
+```
+pnpm dev:cloud                       # 本地：http://localhost:7464。接口是 Node 里跑的同一份 Worker 代码，库在内存里，每次重来
+pnpm --filter harl-cloud test        # 接口的测试：node:sqlite 顶替 D1，软件认证器走真的 WebAuthn 校验
+pnpm --filter harl-cloud smoke       # 同样的主流程在 workerd + D1 上再走一遍
+```
+
+本地不用登录 Cloudflare，也不经过 wrangler。`/__dev/login` 建一个 demo 账号并登录，`/__dev/grant` 再造一个待确认的命令行授权——
+只想看登录后的页面时不用真的注册。让本机的 harl 连本地服务：在一个临时数据目录的 `config.toml` 里写 `[cloud] url = "http://127.0.0.1:7465"`。
+
+第一次部署（之后只要最后两步）：
+
+```
+cd cloud
+pnpm exec wrangler login
+pnpm exec wrangler d1 create harl    # 把给的 database_id 填进 wrangler.jsonc
+pnpm migrate                         # 把 migrations/ 应用到线上的 D1
+pnpm run deploy                      # 构建页面并发布，域名 harl.jannchie.com 由 wrangler.jsonc 的 routes 绑定
+```
+
+还没做的加固：页面的响应头现在只有禁止嵌入、不带 Referer、nosniff；完整的 CSP 要在真实的构建产物上调（样式和图标有内联的），放在第一次部署之后。
 
 ## 分阶段
 
 1. **本地汇总**（已完成）：`cloud::rollup`、`harl cloud preview`。不联网，不依赖下面任何一项待定。
-2. **骨架**：Worker 路由、D1 迁移、device flow 认证、`harl cloud login` 和 `harl cloud logout`。
+2. **骨架**（已完成，未部署）：Worker 路由、D1 迁移、通行密钥账号、设备授权、登录 / 授权确认 / 设置三个页面、`harl cloud login` 和 `harl cloud logout`。
 3. **上传**：`/v1/ingest`、增量与回填、"自己上报的机器为准"。
 4. **可见性与徽章**：设置页的分面开关和只读 key，`/badge`。
-5. **主页与报表**：`/u/{login}`，包括日历热力图、趋势、模型占比，复用 web 里现有的 dash 组件。
+5. **主页与报表**：`/u/{username}`，包括日历热力图、趋势、模型占比，复用 web 里现有的 dash 组件。
 6. **WebUI 登录**。
 
 ## 待定
 
-- 域名。
 - 重装后数据重复：`~/.harl` 清空而各家的会话目录还在时，机器会得到新的 machine-id，把同一批历史再报一遍。打算在登录时列出账号下已有的机器，让用户选"这是新机器"还是"接替其中一台"（接替就沿用旧 id 的位置，旧数据随重新上传被覆盖）；还没定。
 - 按项目的报表：第一版不传项目。要做的话作为 `schema: 2` 给两张表的键加一个可选的 `project`，默认仍然不传，只传用户在本地逐个确认过的显示名。
-- 主页的前端放在哪里：直接用这个仓库 `web/` 的组件打包，还是单独建一个 Pages 项目。
+- 主页和报表的图表怎么复用 `web/` 的 dash 组件：现在 `cloud/web` 是个只有三页的小应用，等做主页时再把共用的部分抽成 workspace 包。
+- 用户名冒名：先到先得，没有任何验证。打算加"关联 GitHub"作为主页上的验证标记（不是登录方式）。
 - 排行榜：数据可以伪造，需要先想清楚怎么防作弊，或者干脆只做“好友对比”。
-- 服务端代码放在哪里：放进这个仓库的 `cloud/`（pnpm workspace 成员），还是单独建仓库。我倾向放在同一个仓库，上传 schema 就能和客户端在同一个 PR 里修改。

@@ -24,6 +24,7 @@ machines/<机器>.json
 crates/harl-core   库：hash / pack / store（raw 层）、event / normalize（canonical 层）、stats / composition / programs / resume（派生统计）
 crates/harl        CLI 二进制，含 serve（axum；web 的构建产物用 rust-embed 嵌进去）
 web                Vue 3 + Vite + TS + UnoCSS 的 UI（设计语言同 pfh）：按项目分组的会话侧栏、对话 / 事件两种视图、用量仪表盘
+cloud              harl cloud 的服务端（Cloudflare Worker + D1）和它的页面，见 cloud.md
 docs/backlog.md    任务池：判断"到时候再改"的项（附触发时机）和等确认的事项
 docs/adr/          架构决策记录
 ```
@@ -41,8 +42,8 @@ harl        main      只有 clap 定义、分发和各子命令的打印
             serve     HTTP：路由、读句柄池、响应缓存、静态文件
             capture   扫描、存快照、文件变化信号        events   一个快照的事件流、slim 占位与原文
             derived   stats / head 的缓存、预热、GC     summary  仪表盘聚合（纯计算，不碰存储）
-            head      会话头                            cloud    要上传到 harl cloud 的小时桶（纯计算，见 cloud.md）
-            sync / update / service / config
+            head      会话头                            cloud    harl cloud 的客户端：要上传的小时桶（纯计算）、
+            sync / update / service / config                     登录 / 登出、凭据文件。不碰存储，见 cloud.md
             term      终端输出约定                      common   harl 与 harlw 共用（数据目录、退出码……）
 
 web/src     locales ← i18n、api ← lib ← components ← views ← 入口（main / router / App）
@@ -57,7 +58,8 @@ pnpm install && pnpm build     # 构建 web/dist
 cargo build --release          # 嵌入 dist；没构建过 web 时 build.rs 放一个占位页，cargo 不依赖 pnpm
 pnpm dev                       # 前端开发：Vite（127.0.0.1:7462）代理 /api 到 127.0.0.1:7461，另开一个 harl serve
 pnpm dev:sample                # 同上，但后端读现造的样例会话（scripts/sample.mjs），自己的数据目录和端口（7463），见 adr/0005
-pnpm check                     # 架构约束（scripts/check-arch.mjs）；CI 另跑 clippy -D warnings、cargo test、web 构建
+pnpm dev:cloud                 # 云端：接口是 Node 里跑的 Worker 代码加内存库（7465），页面是 vite（7464），见 cloud.md
+pnpm check                     # 架构约束（scripts/check-arch.mjs）；CI 另跑 clippy -D warnings、cargo test、web 构建、cloud 的测试
 ```
 
 API（都在 `/api` 下，JSON）：`version`（当前与最新版本）、`POST update`（下载新版本并重启，只接受同源请求）、`status`、`sessions`（每个源文件的最新快照，id 是 tree hash；带标题、父会话、工作目录和 agent 身份，见下面「会话列表」）、
