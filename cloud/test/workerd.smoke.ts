@@ -1,0 +1,106 @@
+// 在真的 Workers 运行时（workerd）和真的 D1 上走一遍主流程：注册、登录、命令行登录、吊销。
+// 别的测试用 node:sqlite 顶替 D1、在 Node 里跑；这里验证的是那两处替身和生产的差别——
+// 通行密钥库在 workerd 上能不能用，以及 D1 对 BLOB、RETURNING、batch 的处理。
+//
+// 打包用 esbuild 的 API 并让它把结果交回内存（不让它自己写文件），再交给 miniflare；
+// 两个都从 wrangler 的依赖里取，版本跟着 wrangler 走。跑法：pnpm --filter harl-cloud smoke
+
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import type { Dispatch } from './kit.ts'
+import { ORIGIN, Service } from './kit.ts'
+
+const viaWrangler = createRequire(createRequire(import.meta.url).resolve('wrangler/package.json'))
+const esbuild = viaWrangler('esbuild') as {
+  build: (o: Record<string, unknown>) => Promise<{ outputFiles: { text: string }[] }>
+}
+const { Miniflare } = viaWrangler('miniflare') as {
+  Miniflare: new (o: Record<string, unknown>) => {
+    dispatchFetch: (url: string, init: Record<string, unknown>) => ReturnType<Dispatch>
+    getD1Database: (name: string) => Promise<{ exec: (sql: string) => Promise<unknown> }>
+    dispose: () => Promise<void>
+  }
+}
+
+const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
+let mf: InstanceType<typeof Miniflare>
+const svc = new Service()
+
+before(async () => {
+  const built = await esbuild.build({
+    entryPoints: [here('../src/index.ts')],
+    bundle: true,
+    format: 'esm',
+    target: 'es2023',
+    conditions: ['workerd', 'worker', 'browser'],
+    write: false,
+    logLevel: 'silent',
+  })
+  mf = new Miniflare({
+    workers: [{
+      config: {
+        name: 'harl-cloud',
+        compatibilityDate: '2026-11-01',
+        manifest: { mainModule: 'index.js', modulesRoot: '/', modules: { 'index.js': { type: 'esm', contents: built.outputFiles[0]!.text } } },
+        env: { DB: { type: 'd1', id: 'smoke' }, ORIGIN: { type: 'text', value: ORIGIN } },
+      },
+    }],
+  })
+  const db = await mf.getD1Database('DB')
+  for (const f of readdirSync(here('../migrations')).sort()) {
+    // D1 的 exec 一行一条语句：去掉注释，把每条语句压成一行
+    const sql = readFileSync(here(`../migrations/${f}`), 'utf8').replace(/--.*$/gm, '')
+    for (const stmt of sql.split(';').map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean)) await db.exec(stmt)
+  }
+  svc.dispatch = (url, init) => mf.dispatchFetch(url, { ...init, headers: Object.fromEntries(init.headers) })
+})
+
+after(() => mf?.dispose())
+
+test('workerd：注册、登录、加第二把通行密钥', async () => {
+  const b = svc.browser()
+  const r = await b.register('alice')
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.match(r.body.recovery, /^[A-Z2-9]{5}(-[A-Z2-9]{5}){3}$/)
+  await b.post('/v1/auth/logout')
+  assert.equal((await b.get('/v1/me')).status, 401)
+  // 公钥从 D1 的 BLOB 列读回来还能验签
+  const again = await b.login()
+  assert.equal(again.status, 200, JSON.stringify(again.body))
+  // 计数器写回去了：第二次登录也过
+  await b.post('/v1/auth/logout')
+  assert.equal((await b.login()).status, 200)
+  const o = await b.post('/v1/me/passkeys/options')
+  assert.equal(o.body.options.excludeCredentials.length, 1)
+})
+
+test('workerd：恢复码绑新的通行密钥', async () => {
+  const { recovery } = (await svc.browser().register('bob')).body
+  const b = svc.browser()
+  const o = await b.post('/v1/auth/recover/options', { username: 'bob', code: recovery })
+  assert.equal(o.status, 200, JSON.stringify(o.body))
+  const r = await b.post('/v1/auth/recover/verify', { flowId: o.body.flowId, response: await b.passkeys.create(o.body.options) })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.equal(r.body.passkeys.length, 2)
+})
+
+test('workerd：命令行登录、令牌、吊销、删号', async () => {
+  const b = svc.browser()
+  await b.register('carol')
+  const d = (await svc.cli('POST', '/v1/device', { body: { machine_id: 'abc123def456' } })).body
+  const poll = () => svc.cli('POST', '/v1/device/token', { body: { device_code: d.device_code } })
+  assert.equal((await poll()).body.error, 'authorization_pending')
+  assert.equal((await b.get(`/v1/device/grant?code=${d.user_code}`)).body.machine.name, 'machine-abc123')
+  assert.equal((await b.post('/v1/device/approve', { user_code: d.user_code, approve: true })).status, 200)
+  const t = await poll()
+  assert.equal(t.status, 200, JSON.stringify(t.body))
+  assert.equal((await svc.cli('GET', '/v1/me', { bearer: t.body.token })).body.user.username, 'carol')
+  assert.deepEqual((await b.get('/v1/me')).body.machines.map((m: { connected: boolean }) => m.connected), [true])
+  assert.equal((await svc.cli('POST', '/v1/auth/revoke', { bearer: t.body.token })).status, 200)
+  assert.equal((await svc.cli('GET', '/v1/me', { bearer: t.body.token })).status, 401)
+  assert.equal((await b.call('DELETE', '/v1/me', await b.assertion())).status, 200)
+  assert.equal((await b.login()).status, 401)
+})

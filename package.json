@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:sample": "node scripts/dev.mjs --sample",
+    "dev:cloud": "node scripts/dev.mjs --cloud",
     "check": "node scripts/check-arch.mjs",
     "dev:api": "cargo run -p harl -- serve",
     "capture": "cargo run -p harl -- capture",

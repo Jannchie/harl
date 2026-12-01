@@ -24,10 +24,18 @@ if (process.argv.includes('--sample')) {
 }
 
 // 和根目录 package.json 的 dev:api、web/package.json 的 dev 是同一条命令，改一边记得改另一边
-const tasks = [
+let tasks = [
   { name: 'api', color: 34, cmd: 'cargo', args: ['run', '-p', 'harl', '--', ...serve], cwd: root },
   { name: 'web', color: 32, cmd: process.execPath, args: [path.join(root, 'web/node_modules/vite/bin/vite.js')], cwd: path.join(root, 'web') },
 ]
+// `--cloud`（pnpm dev:cloud）：云端那一套——接口是 Node 里跑的 Worker 代码加内存库（cloud/scripts/dev.ts，7465），页面是 vite（7464）
+if (process.argv.includes('--cloud')) {
+  const cloud = path.join(root, 'cloud')
+  tasks = [
+    { name: 'api', color: 34, cmd: process.execPath, args: [path.join(cloud, 'scripts/dev.ts')], cwd: cloud },
+    { name: 'web', color: 32, cmd: process.execPath, args: [path.join(cloud, 'node_modules/vite/bin/vite.js')], cwd: path.join(cloud, 'web') },
+  ]
+}
 
 const children = []
 let stopping = false

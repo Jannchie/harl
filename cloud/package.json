@@ -1,0 +1,31 @@
+{
+  "name": "harl-cloud",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit && vue-tsc --noEmit -p web",
+    "test": "node --test \"test/*.test.ts\"",
+    "smoke": "node --test test/workerd.smoke.ts",
+    "dev": "node scripts/dev.ts",
+    "build": "vite build web",
+    "deploy": "pnpm build && wrangler deploy",
+    "migrate": "wrangler d1 migrations apply harl --remote"
+  },
+  "dependencies": {
+    "@simplewebauthn/browser": "^14.0.0",
+    "@simplewebauthn/server": "^14.1.0",
+    "vue": "^3.5.43",
+    "vue-i18n": "11.4.14"
+  },
+  "devDependencies": {
+    "@jannchie/iconify-json": "^0.4.0",
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "^6.0.9",
+    "typescript": "~5.9.3",
+    "unocss": "^66.10.5",
+    "vite": "^7.3.6",
+    "vue-tsc": "^3.3.11",
+    "wrangler": "^4.169.1"
+  }
+}

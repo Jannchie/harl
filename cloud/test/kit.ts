@@ -1,0 +1,94 @@
+// 测试夹具：一个内存里的服务，加上"浏览器"（带 Cookie 和 Origin）和"命令行"（不带）两种调用方式。
+
+import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server'
+import type { Env } from '../src/app.ts'
+import { handle } from '../src/app.ts'
+import { Authenticator } from './authenticator.ts'
+import { memoryD1 } from './d1.ts'
+
+export const ORIGIN = 'https://harl.test'
+
+export interface Reply {
+  status: number
+  body: any
+}
+
+interface CallOptions {
+  body?: unknown
+  bearer?: string
+  /** 浏览器发的 Origin；null 表示不带（命令行、脚本） */
+  origin?: string | null
+}
+
+/** 把请求送进服务：默认直接调 app.ts 的 handle；workerd 的冒烟测试换成 miniflare 的 dispatchFetch */
+export type Dispatch = (url: string, init: { method: string, headers: Headers, body?: string }) => Promise<{ status: number, headers: { get: (k: string) => string | null }, json: () => Promise<unknown> }>
+
+export class Service {
+  env: Env = { DB: memoryD1() }
+  /** 测试里的"现在"，要过期就往前拨（只对默认的 dispatch 有效） */
+  now = Date.UTC(2026, 11, 1)
+  dispatch: Dispatch = (url, init) => handle(new Request(url, init), this.env, this.now)
+
+  advance(ms: number) {
+    this.now += ms
+  }
+
+  async call(method: string, path: string, cookie: string | null, o: CallOptions = {}): Promise<Reply & { cookie: string | null }> {
+    const headers = new Headers()
+    if (o.body !== undefined) headers.set('content-type', 'application/json')
+    if (cookie) headers.set('cookie', cookie)
+    if (o.bearer) headers.set('authorization', `Bearer ${o.bearer}`)
+    if (o.origin) headers.set('origin', o.origin)
+    const res = await this.dispatch(ORIGIN + path, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) })
+    const set = res.headers.get('set-cookie')
+    return { status: res.status, body: await res.json(), cookie: set ? set.split(';')[0]! : null }
+  }
+
+  /** 不带 Cookie、不带 Origin：命令行 */
+  cli(method: string, path: string, o: CallOptions = {}) {
+    return this.call(method, path, null, o)
+  }
+
+  browser() {
+    return new Browser(this)
+  }
+}
+
+/** 一个浏览器：记着 Cookie，带着本站的 Origin，有自己的认证器 */
+export class Browser {
+  svc: Service
+  cookie: string | null = null
+  passkeys = new Authenticator(ORIGIN)
+
+  constructor(svc: Service) {
+    this.svc = svc
+  }
+
+  async call(method: string, path: string, body?: unknown): Promise<Reply> {
+    const r = await this.svc.call(method, path, this.cookie, { body, origin: ORIGIN })
+    // Max-Age=0 的是清 Cookie
+    if (r.cookie) this.cookie = r.cookie.endsWith('=') ? null : r.cookie
+    return r
+  }
+
+  get = (path: string) => this.call('GET', path)
+  post = (path: string, body: unknown = {}) => this.call('POST', path, body)
+
+  async register(username: string): Promise<Reply> {
+    const o = await this.post('/v1/auth/passkey/register/options', { username })
+    if (o.status !== 200) return o
+    const response = await this.passkeys.create(o.body.options as PublicKeyCredentialCreationOptionsJSON)
+    return this.post('/v1/auth/passkey/register/verify', { flowId: o.body.flowId, response, label: 'test' })
+  }
+
+  /** 一次通行密钥断言：登录、删号确认都用它 */
+  async assertion() {
+    const o = await this.post('/v1/auth/passkey/login/options')
+    const response = await this.passkeys.get(o.body.options as PublicKeyCredentialRequestOptionsJSON)
+    return { flowId: o.body.flowId as string, response }
+  }
+
+  async login(): Promise<Reply> {
+    return this.post('/v1/auth/passkey/login/verify', await this.assertion())
+  }
+}

@@ -1,0 +1,332 @@
+// 全部 SQL 都在这里：别的模块只认这些方法，不拼语句。表见 migrations/。
+//
+// `D1` 是这里用到的 D1 的那几个方法。生产环境是 Cloudflare 的 D1Database，测试里是 node:sqlite 包的一层
+// （test/d1.ts）——两边形状一样，所以测试跑的就是这份 SQL。
+
+export interface D1Statement {
+  bind: (...values: unknown[]) => D1Statement
+  first: <T = Record<string, unknown>>() => Promise<T | null>
+  all: <T = Record<string, unknown>>() => Promise<{ results: T[] }>
+  run: () => Promise<{ meta: { changes: number } }>
+}
+
+export interface D1 {
+  prepare: (sql: string) => D1Statement
+  /** 一批语句在一个事务里 */
+  batch: (statements: D1Statement[]) => Promise<unknown>
+}
+
+export interface User {
+  id: number
+  username: string
+  webauthn_id: string
+  created_at: number
+}
+
+export interface Passkey {
+  id: string
+  user_id: number
+  public_key: ArrayBuffer | Uint8Array | number[]
+  counter: number
+  transports: string
+  label: string
+  created_at: number
+  last_used: number
+}
+
+export type FlowKind = 'register' | 'login' | 'add' | 'recover'
+
+export interface Flow {
+  id: string
+  kind: FlowKind
+  challenge: string
+  username: string | null
+  webauthn_id: string | null
+  user_id: number | null
+  expires_at: number
+}
+
+export interface Grant {
+  user_code: string
+  machine_id: string
+  machine_name: string
+  user_id: number | null
+  status: 'pending' | 'approved' | 'denied'
+  expires_at: number
+  polled_at: number
+}
+
+export interface Machine {
+  id: string
+  name: string
+  created_at: number
+  last_seen: number
+  /** 还有没有没吊销的令牌 */
+  connected: number
+}
+
+/** 一次机器令牌换出来的身份 */
+export interface TokenIdentity {
+  user_id: number
+  username: string
+  machine_id: string
+  machine_name: string
+}
+
+const USER_COLS = 'id, username, webauthn_id, created_at'
+
+export class Db {
+  private d1: D1
+
+  constructor(d1: D1) {
+    this.d1 = d1
+  }
+
+  private q(sql: string, ...values: unknown[]) {
+    return this.d1.prepare(sql).bind(...values)
+  }
+
+  // ---------- 账号 ----------
+
+  userById(id: number) {
+    return this.q(`SELECT ${USER_COLS} FROM users WHERE id = ?`, id).first<User>()
+  }
+
+  userByName(username: string) {
+    return this.q(`SELECT ${USER_COLS} FROM users WHERE username = ?`, username).first<User>()
+  }
+
+  /** 用户名被占了返回 null */
+  async createUser(u: { username: string, webauthn_id: string, recovery_hash: string }, now: number): Promise<number | null> {
+    const row = await this.q(
+      'INSERT INTO users (username, webauthn_id, recovery_hash, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id',
+      u.username,
+      u.webauthn_id,
+      u.recovery_hash,
+      now,
+    ).first<{ id: number }>()
+    return row?.id ?? null
+  }
+
+  recoveryHash(username: string) {
+    return this.q('SELECT id, recovery_hash FROM users WHERE username = ?', username).first<{ id: number, recovery_hash: string }>()
+  }
+
+  async setRecoveryHash(userId: number, hash: string) {
+    await this.q('UPDATE users SET recovery_hash = ? WHERE id = ?', hash, userId).run()
+  }
+
+  /** 删号：账号名下的东西一起删，一个事务 */
+  async purgeUser(userId: number) {
+    const tables = ['passkeys', 'sessions', 'flows', 'device_grants', 'machines', 'tokens']
+    await this.d1.batch([
+      ...tables.map(t => this.q(`DELETE FROM ${t} WHERE user_id = ?`, userId)),
+      this.q('DELETE FROM users WHERE id = ?', userId),
+    ])
+  }
+
+  // ---------- 通行密钥 ----------
+
+  passkey(id: string) {
+    return this.q('SELECT * FROM passkeys WHERE id = ?', id).first<Passkey>()
+  }
+
+  async passkeysOf(userId: number) {
+    const r = await this.q('SELECT id, label, transports, created_at, last_used FROM passkeys WHERE user_id = ? ORDER BY created_at', userId).all<
+      Pick<Passkey, 'id' | 'label' | 'transports' | 'created_at' | 'last_used'>
+    >()
+    return r.results
+  }
+
+  /** 这个凭证 id 已经登记过（不管是谁的）返回 false */
+  async addPasskey(p: { id: string, user_id: number, public_key: Uint8Array, counter: number, transports: string[], label: string }, now: number) {
+    const r = await this.q(
+      'INSERT INTO passkeys (id, user_id, public_key, counter, transports, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
+      p.id,
+      p.user_id,
+      p.public_key,
+      p.counter,
+      JSON.stringify(p.transports),
+      p.label,
+      now,
+    ).run()
+    return r.meta.changes > 0
+  }
+
+  async touchPasskey(id: string, counter: number, now: number) {
+    await this.q('UPDATE passkeys SET counter = ?, last_used = ? WHERE id = ?', counter, now, id).run()
+  }
+
+  /** 删一把通行密钥；最后一把不删（没有密码，删了就只剩恢复码了） */
+  async deletePasskey(userId: number, id: string): Promise<'ok' | 'last' | 'missing'> {
+    const r = await this.q(
+      'DELETE FROM passkeys WHERE id = ? AND user_id = ? AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?) > 1',
+      id,
+      userId,
+      userId,
+    ).run()
+    if (r.meta.changes > 0) return 'ok'
+    return (await this.q('SELECT 1 AS x FROM passkeys WHERE id = ? AND user_id = ?', id, userId).first()) ? 'last' : 'missing'
+  }
+
+  // ---------- 一次通行密钥流程 ----------
+
+  async putFlow(f: Flow) {
+    await this.q(
+      'INSERT INTO flows (id, kind, challenge, username, webauthn_id, user_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      f.id,
+      f.kind,
+      f.challenge,
+      f.username,
+      f.webauthn_id,
+      f.user_id,
+      f.expires_at,
+    ).run()
+  }
+
+  /** 取出并作废：同一个挑战只能用一次 */
+  async takeFlow(id: string, kind: FlowKind, now: number) {
+    const f = await this.q('DELETE FROM flows WHERE id = ? RETURNING *', id).first<Flow>()
+    return f && f.kind === kind && f.expires_at > now ? f : null
+  }
+
+  // ---------- 会话 ----------
+
+  async putSession(tokenHash: string, userId: number, expiresAt: number) {
+    await this.q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', tokenHash, userId, expiresAt).run()
+  }
+
+  async sessionUser(tokenHash: string, now: number) {
+    const r = await this.q('SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?', tokenHash, now).first<{ user_id: number }>()
+    return r?.user_id ?? null
+  }
+
+  async deleteSession(tokenHash: string) {
+    await this.q('DELETE FROM sessions WHERE token_hash = ?', tokenHash).run()
+  }
+
+  // ---------- 设备授权 ----------
+
+  /** user_code 撞了返回 false（调用方换一个再试） */
+  async putGrant(g: { device_hash: string, user_code: string, machine_id: string, machine_name: string, expires_at: number }) {
+    const r = await this.q(
+      'INSERT INTO device_grants (device_hash, user_code, machine_id, machine_name, expires_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
+      g.device_hash,
+      g.user_code,
+      g.machine_id,
+      g.machine_name,
+      g.expires_at,
+    ).run()
+    return r.meta.changes > 0
+  }
+
+  /** 确认页：还在等确认、没过期的那一条 */
+  grantByCode(userCode: string, now: number) {
+    return this.q("SELECT * FROM device_grants WHERE user_code = ? AND status = 'pending' AND expires_at > ?", userCode, now).first<Grant>()
+  }
+
+  /** 确认或拒绝；只对还在等确认的生效 */
+  async decideGrant(userCode: string, userId: number, approve: boolean, now: number) {
+    const r = await this.q(
+      "UPDATE device_grants SET status = ?, user_id = ? WHERE user_code = ? AND status = 'pending' AND expires_at > ?",
+      approve ? 'approved' : 'denied',
+      userId,
+      userCode,
+      now,
+    ).run()
+    return r.meta.changes > 0
+  }
+
+  grantByDevice(deviceHash: string) {
+    return this.q('SELECT * FROM device_grants WHERE device_hash = ?', deviceHash).first<Grant>()
+  }
+
+  async touchGrant(deviceHash: string, now: number) {
+    await this.q('UPDATE device_grants SET polled_at = ? WHERE device_hash = ?', now, deviceHash).run()
+  }
+
+  async deleteGrant(deviceHash: string) {
+    await this.q('DELETE FROM device_grants WHERE device_hash = ?', deviceHash).run()
+  }
+
+  /** 把确认过的授权换成机器令牌：授权只能取走一次。这台机器之前的令牌作废，机器已经在账号下就留着原来的名字 */
+  async redeemGrant(deviceHash: string, tokenHash: string, now: number): Promise<TokenIdentity | null> {
+    const g = await this.q("DELETE FROM device_grants WHERE device_hash = ? AND status = 'approved' AND expires_at > ? RETURNING *", deviceHash, now).first<Grant>()
+    if (!g || g.user_id == null) return null
+    await this.d1.batch([
+      this.q('INSERT INTO machines (user_id, id, name, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING', g.user_id, g.machine_id, g.machine_name, now),
+      this.q('DELETE FROM tokens WHERE user_id = ? AND machine_id = ?', g.user_id, g.machine_id),
+      this.q('INSERT INTO tokens (hash, user_id, machine_id, created_at, last_used) VALUES (?, ?, ?, ?, ?)', tokenHash, g.user_id, g.machine_id, now, now),
+    ])
+    return this.tokenIdentity(tokenHash)
+  }
+
+  // ---------- 机器与令牌 ----------
+
+  tokenIdentity(tokenHash: string) {
+    return this.q(
+      `SELECT t.user_id, u.username, t.machine_id, m.name AS machine_name
+       FROM tokens t JOIN users u ON u.id = t.user_id JOIN machines m ON m.user_id = t.user_id AND m.id = t.machine_id
+       WHERE t.hash = ?`,
+      tokenHash,
+    ).first<TokenIdentity>()
+  }
+
+  /** 记一下令牌刚用过；一分钟内用过就不写 */
+  async touchToken(tokenHash: string, now: number) {
+    await this.q('UPDATE tokens SET last_used = ? WHERE hash = ? AND last_used < ?', now, tokenHash, now - 60_000).run()
+  }
+
+  async deleteToken(tokenHash: string) {
+    await this.q('DELETE FROM tokens WHERE hash = ?', tokenHash).run()
+  }
+
+  async machinesOf(userId: number) {
+    const r = await this.q(
+      `SELECT m.id, m.name, m.created_at, MAX(m.last_seen, COALESCE((SELECT MAX(last_used) FROM tokens t WHERE t.user_id = m.user_id AND t.machine_id = m.id), 0)) AS last_seen,
+              EXISTS (SELECT 1 FROM tokens t WHERE t.user_id = m.user_id AND t.machine_id = m.id) AS connected
+       FROM machines m WHERE m.user_id = ? ORDER BY m.created_at`,
+      userId,
+    ).all<Machine>()
+    return r.results
+  }
+
+  hasMachine(userId: number, id: string) {
+    return this.q('SELECT 1 AS x FROM machines WHERE user_id = ? AND id = ?', userId, id).first()
+  }
+
+  async renameMachine(userId: number, id: string, name: string) {
+    const r = await this.q('UPDATE machines SET name = ? WHERE user_id = ? AND id = ?', name, userId, id).run()
+    return r.meta.changes > 0
+  }
+
+  /** 删一台机器：它的令牌一起吊销（第 3 阶段起还有它的统计） */
+  async deleteMachine(userId: number, id: string) {
+    await this.d1.batch([
+      this.q('DELETE FROM tokens WHERE user_id = ? AND machine_id = ?', userId, id),
+      this.q('DELETE FROM machines WHERE user_id = ? AND id = ?', userId, id),
+    ])
+  }
+
+  // ---------- 限流与清理 ----------
+
+  /** 这个 key 在这一分钟里第几次了（含这一次） */
+  async hit(key: string, now: number) {
+    const r = await this.q(
+      'INSERT INTO attempts (key, minute, n) VALUES (?, ?, 1) ON CONFLICT (key, minute) DO UPDATE SET n = n + 1 RETURNING n',
+      key,
+      Math.floor(now / 60_000),
+    ).first<{ n: number }>()
+    return r?.n ?? 1
+  }
+
+  /** 清掉过期的行。定时任务每天跑一次 */
+  async sweep(now: number) {
+    await this.d1.batch([
+      this.q('DELETE FROM flows WHERE expires_at <= ?', now),
+      this.q('DELETE FROM sessions WHERE expires_at <= ?', now),
+      this.q('DELETE FROM device_grants WHERE expires_at <= ?', now),
+      this.q('DELETE FROM attempts WHERE minute < ?', Math.floor(now / 60_000) - 60),
+    ])
+  }
+}

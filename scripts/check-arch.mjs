@@ -252,6 +252,22 @@ const WORKER_BANNED = ['vue', 'vue-i18n', 'vue-router', 'echarts']
   }
 }
 
+// ---- cloud ----
+// 云端的 Worker：SQL 只在 db.ts 里（别的模块只调 Db 的方法）；运行的代码不引测试、脚本和页面
+{
+  const dir = 'cloud/src'
+  for (const file of walk(path.join(root, dir), ['.ts'])) {
+    checked++
+    const code = readFileSync(file, 'utf8').replace(/\/\/[^\n]*/g, m => ' '.repeat(m.length))
+    if (rel(file) !== `${dir}/db.ts`) {
+      for (const m of code.matchAll(/\.prepare\(|\.batch\(/g)) problems.push(`${rel(file)}:${lineOf(code, m.index)}: SQL 只能写在 ${dir}/db.ts 里`)
+    }
+    for (const m of code.matchAll(/from\s+'((?:\.\.\/)+(?:test|scripts|web)\/[^']*)'/g)) {
+      problems.push(`${rel(file)}:${lineOf(code, m.index)}: Worker 的代码不该引 ${m[1]}`)
+    }
+  }
+}
+
 if (problems.length) {
   console.error(`架构约束：${problems.length} 处违反\n` + problems.map(p => '  ' + p).join('\n'))
   process.exit(1)
