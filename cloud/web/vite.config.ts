@@ -9,6 +9,8 @@ export default defineConfig({
   // 指明配置文件：构建是从 cloud/ 跑的（vite build web），不指明的话 UnoCSS 会先在当前目录找一遍、
   // 打一行「Config file not found」的 ERROR 再按 vite 的 root 找到——产物是对的，但那行报错会让人以为图标没了
   plugins: [vue(), UnoCSS({ configFile: fileURLToPath(new URL('./uno.config.ts', import.meta.url)) })],
+  // harl-ui 是工作区里直接引源码的包：保证它和页面用的是同一份 vue
+  resolve: { dedupe: ['vue'] },
   server: {
     port: 7464,
     strictPort: true,

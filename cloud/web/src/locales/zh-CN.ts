@@ -73,6 +73,7 @@ export default {
     models: '模型',
     providers: 'Harness',
     rhythm: '活跃时段',
+    peak: '最活跃：{when} · {turns}',
     turns: '{n} 轮',
     sessionCount: '{n} 会话',
     less: '少',

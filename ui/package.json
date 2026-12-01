@@ -1,0 +1,19 @@
+{
+  "name": "harl-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./tokens.css": "./src/tokens.css",
+    "./components.css": "./src/components.css",
+    "./uno": "./src/uno.ts",
+    "./*.vue": "./src/*.vue"
+  },
+  "dependencies": {
+    "@jannchie/iconify-json": "^0.20.0"
+  },
+  "peerDependencies": {
+    "unocss": "^66.10.5",
+    "vue": "^3.5.43"
+  }
+}

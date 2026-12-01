@@ -74,6 +74,7 @@ export default {
     models: 'モデル',
     providers: 'ハーネス',
     rhythm: '活動時間帯',
+    peak: '最多：{when} · {turns}',
     turns: '{n} ターン',
     sessionCount: '{n} セッション',
     less: '少',
