@@ -1,6 +1,7 @@
 // 读一个账号的汇总，和从汇总推出图表要的序列。时区用浏览器的。
 import type { Ref } from 'vue'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import type { DayRow, Summary } from './api'
 import { api } from './api'
 
@@ -19,21 +20,33 @@ export interface Loaded {
   loading: Ref<boolean>
 }
 
-/** 汇总跟着 (用户名, 范围, 访客视角) 变；后发的请求先回来时，先发的结果不会盖上去 */
-export function useSummary(username: Ref<string>, range: Ref<string>, asPublic?: Ref<boolean>): Loaded {
+/** 范围和项目写在地址里，刷新、分享都还是这一份；默认值（30 天、整个账号）不写 */
+export function useFilters() {
+  const route = useRoute()
+  const router = useRouter()
+  const read = (k: string) => (typeof route.query[k] === 'string' ? (route.query[k] as string) : '')
+  const write = (range: string, project: string) => void router.replace({ query: { ...(range !== '30d' ? { range } : {}), ...(project ? { project } : {}) } })
+  const range = computed({ get: () => read('range') || '30d', set: (r: string) => write(r, read('project')) })
+  const project = computed({ get: () => read('project'), set: (p: string) => write(read('range') || '30d', p) })
+  return { range, project }
+}
+
+/** 汇总跟着 (用户名, 范围, 访客视角, 项目) 变；后发的请求先回来时，先发的结果不会盖上去 */
+export function useSummary(username: Ref<string>, range: Ref<string>, asPublic?: Ref<boolean>, project?: Ref<string>): Loaded {
   const data = ref<Summary | null>(null)
   const error = ref<unknown>(null)
   const loading = ref(false)
   let seq = 0
   watch(
-    [username, range, () => asPublic?.value ?? false],
-    async ([name, r, pub]) => {
+    [username, range, () => asPublic?.value ?? false, () => project?.value ?? ''],
+    async ([name, r, pub, proj]) => {
       const mine = ++seq
       loading.value = true
       error.value = null
       try {
         const q = new URLSearchParams({ range: r, tz: String(TZ) })
         if (pub) q.set('as', 'public')
+        if (proj) q.set('project', proj)
         const s = await api<Summary>('GET', `/v1/users/${encodeURIComponent(name)}/summary?${q}`)
         if (mine === seq) data.value = s
       } catch (e) {

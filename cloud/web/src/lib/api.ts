@@ -43,6 +43,8 @@ export interface Me {
   visibility: Visibility
   /** "凭链接"用的只读 key；没生成过是 null */
   read_key: string | null
+  /** 上传过的项目，每个一个级别 */
+  projects: { name: string; level: Level }[]
   passkeys: PasskeyInfo[]
   machines: MachineInfo[]
   uploaded: Uploaded
@@ -109,6 +111,10 @@ export interface Summary {
   /** from / to 是 unix 秒；tz 是本地时间比 UTC 快多少分钟 */
   range: { key: string; from: number; to: number; tz: number }
   facets: Facet[]
+  /** 只算了这一个项目；null 是整个账号（或者这个项目对访问者不可见） */
+  project: string | null
+  /** 访问者能单独打开的项目 */
+  projects: string[]
   totals?: Totals
   models?: ModelRow[]
   providers?: ProviderRow[]

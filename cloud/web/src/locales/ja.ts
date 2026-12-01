@@ -89,6 +89,7 @@ export default {
   overview: {
     noData: 'アップロードされたデータはありません',
   },
+  projects: { label: 'プロジェクト', all: 'すべてのプロジェクト', notFound: 'このプロジェクトはありません' },
   profile: {
     nothing: '公開されている内容はありません',
     notFound: 'このユーザーは存在しません',
@@ -141,6 +142,9 @@ export default {
     visibility: '公開範囲',
     totalsFirst: '他の項目を足せば合計になるため、合計の公開範囲は他の項目より狭くできません',
     delay: '変更がバッジとカードに反映されるまで最大 5 分かかります',
+    projects: 'プロジェクト',
+    noProjects: 'プロジェクトはありません',
+    projectsHint: 'プロジェクトのレベルで公開されるのは、そのプロジェクトの合計です。モデル・Harness・アクティビティは、上の対応する項目も公開している場合に限ります',
     readKey: '読み取りキー',
     noKey: '未生成',
     makeKey: '生成',

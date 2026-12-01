@@ -20,6 +20,8 @@ export interface EmbedOptions {
   range: string
   /** 这个面是"凭链接"时带上只读 key */
   key: string | null
+  /** 只算一个项目；null 是整个账号 */
+  project: string | null
   /** 徽章 */
   style: BadgeStyle
   /** 卡片 */
@@ -38,13 +40,14 @@ function query(pairs: [string, string | null, string?][]): string {
 }
 
 export function badgeUrl(metric: Metric, o: EmbedOptions): string {
-  return `${location.origin}/badge/${o.username}/${metric}.svg${query([['range', o.range, '30d'], ['key', o.key], ['lang', o.lang, 'en'], ['style', o.style, 'flat']])}`
+  return `${location.origin}/badge/${o.username}/${metric}.svg${query([['project', o.project], ['range', o.range, '30d'], ['key', o.key], ['lang', o.lang, 'en'], ['style', o.style, 'flat']])}`
 }
 
 export function cardUrl(kind: CardKind, o: EmbedOptions): string {
   // 卡片按天分桶，时区要对；徽章只有合计，用不着
   const needsTz = CARD_FACET[kind] === 'activity'
   return `${location.origin}/card/${o.username}/${kind}.svg${query([
+    ['project', o.project],
     ['range', o.range, CARD_RANGE[kind]],
     ['key', o.key],
     ['theme', o.theme, 'dark'],

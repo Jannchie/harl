@@ -89,6 +89,7 @@ export default {
   overview: {
     noData: 'No uploaded data',
   },
+  projects: { label: 'Project', all: 'All projects', notFound: 'No such project' },
   profile: {
     nothing: 'Nothing is public',
     notFound: 'No such user',
@@ -141,6 +142,9 @@ export default {
     visibility: 'Visibility',
     totalsFirst: 'The other facets add up to the totals, so totals is always at least as open as they are',
     delay: 'Changes reach badges and cards within 5 minutes',
+    projects: 'Projects',
+    noProjects: 'No projects',
+    projectsHint: "A project's level opens that project's totals. Its models, harnesses and activity also need the matching facet above.",
     readKey: 'Read key',
     noKey: 'Not generated',
     makeKey: 'Generate',
