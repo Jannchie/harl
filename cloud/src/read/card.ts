@@ -95,17 +95,17 @@ const WORDS: Record<Lang, Record<string, string>> = {
   'en': {
     tokens: 'Tokens', cost: 'Est. cost', sessions: 'Sessions', time: 'Agent time', models: 'Models', overview: 'Overview', activity: 'Activity',
     perDay: 'Tokens per day', perWeek: 'Tokens per week', perMonth: 'Tokens per month', other: 'Other', private: 'private', all: 'all time', days: 'last {n} days',
-    less: 'less', more: 'more', none: 'no data', avg: 'avg', peakOn: 'Peak {v} on {d}', perActive: '{v} per active day', sessionsDays: '{s} sessions · {d} active days', tokensTotal: '{v} tokens',
+    less: 'less', more: 'more', none: 'no data', avg: 'avg', peakOn: 'Peak {v} on {d}', activeDays: '{d} active days', perActive: '{v} per active day', sessionsDays: '{s} sessions · {d} active days', tokensTotal: '{v} tokens',
   },
   'zh-CN': {
     tokens: 'Tokens', cost: '等价费用', sessions: '会话', time: 'Agent 时长', models: '模型', overview: '概览', activity: '活动',
     perDay: '每日 tokens', perWeek: '每周 tokens', perMonth: '每月 tokens', other: '其他', private: '未公开', all: '全部', days: '最近 {n} 天',
-    less: '少', more: '多', none: '没有数据', avg: '均值', peakOn: '峰值 {v}（{d}）', perActive: '每个活跃日 {v}', sessionsDays: '{s} 个会话 · {d} 个活跃日', tokensTotal: '{v} tokens',
+    less: '少', more: '多', none: '没有数据', avg: '均值', peakOn: '峰值 {v}（{d}）', activeDays: '{d} 个活跃日', perActive: '每个活跃日 {v}', sessionsDays: '{s} 个会话 · {d} 个活跃日', tokensTotal: '{v} tokens',
   },
   'ja': {
     tokens: 'トークン', cost: '相当費用', sessions: 'セッション', time: 'Agent 時間', models: 'モデル', overview: '概要', activity: 'アクティビティ',
     perDay: '日別トークン', perWeek: '週別トークン', perMonth: '月別トークン', other: 'その他', private: '非公開', all: '全期間', days: '直近 {n} 日',
-    less: '少', more: '多', none: 'データなし', avg: '平均', peakOn: 'ピーク {v}（{d}）', perActive: 'アクティブ日あたり {v}', sessionsDays: '{s} セッション · アクティブ {d} 日', tokensTotal: '{v} トークン',
+    less: '少', more: '多', none: 'データなし', avg: '平均', peakOn: 'ピーク {v}（{d}）', activeDays: 'アクティブ {d} 日', perActive: 'アクティブ日あたり {v}', sessionsDays: '{s} セッション · アクティブ {d} 日', tokensTotal: '{v} トークン',
   },
 }
 
@@ -508,53 +508,107 @@ function trendCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, str
   return frame(width, height, p, o, head, rangeText(s.range.key, w), barChart(values, rows.map(r => tick(r.date, unit)), plot, p, p.accent.blue, compact, w))
 }
 
-// ---------- 日历热力图：一列一周，一格一天 ----------
+// ---------- 日历热力图：一格一天 ----------
+//
+// 范围长短不同，画法不同，免得短的范围是一大张卡里几列小格子：
+// - 6 周以内是月历：一行一周、一列一个星期几，左边是总量和活跃天数；
+// - 18 周以内是竖着的周列（一列一周），格子按右半边的宽度放大，左边同样是总量；
+// - 更长的是整张卡宽的年历，宽度跟着周数走，总量写在图例那一行。
+
+/** 一天的格子，悬停时显示日期和用量 */
+function dayCell(x: number, y: number, size: number, fill: string, d: DayRow): string {
+  return `<rect x="${f1(x)}" y="${f1(y)}" width="${size}" height="${size}" rx="${size > 10 ? 3 : 2}" fill="${fill}"><title>${esc(`${d.date}  ${compact(d.total_tokens)}`)}</title></rect>`
+}
+
+/** 图例：少 → 多，右端对齐到 right */
+function heatLegend(right: number, y: number, p: Palette, w: Record<string, string>): string {
+  const swatches = [p.groove, ...p.ramp]
+  const legendW = swatches.length * 12 - 2
+  const lx = right - legendW - 6 - estimate(w.more!, 10)
+  return text(lx - 6, y + 9, w.less!, `font-size="10" fill="${p.text3}" text-anchor="end"`)
+    + swatches.map((c, i) => `<rect x="${f1(lx + i * 12)}" y="${y}" width="10" height="10" rx="2" fill="${c}"/>`).join('')
+    + text(right, y + 9, w.more!, `font-size="10" fill="${p.text3}" text-anchor="end"`)
+}
+
+const WEEKDAYS: Record<Lang, string[]> = {
+  'en': ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+  'zh-CN': ['一', '二', '三', '四', '五', '六', '日'],
+  'ja': ['月', '火', '水', '木', '金', '土', '日'],
+}
 
 function heatmapCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, string>): string {
   const head: Head = { kind: 'heatmap', title: w.activity!, accent: p.accent.blue }
   if (!s.activity) return hidden(WIDTH, 168, p, o, head, w)
   const series = dailySeries(s).slice(-371)
-  // 第一天是星期几（周一为 0）：前面空出来，让每一列是完整的一周
+  const range = rangeText(s.range.key, w)
+  // 第一天是星期几（周一为 0）：前面空出来，让每一周是完整的一行（或一列）
   const firstWeekday = series.length ? (new Date(`${series[0]!.date}T00:00:00Z`).getUTCDay() + 6) % 7 : 0
   const weeks = Math.max(1, Math.ceil((series.length + firstWeekday) / 7))
-  // 一个季度以内格子放大些；图例的色块固定 10px
-  const [cell, gap] = weeks <= 13 ? [16, 3] : [10, 2]
-  const [swatch, swatchGap] = [10, 2]
-  const range = rangeText(s.range.key, w)
-  const total = series.reduce((n, d) => n + d.total_tokens, 0)
-  const sumText = w.tokensTotal!.replace('{v}', compact(total))
-  const swatches = [p.groove, ...p.ramp]
-  const legendW = swatches.length * (swatch + swatchGap) - swatchGap
-  // 宽度跟着周数走：最窄到头部那行（标题和右上角）、底下那行（总量和图例）放得下为止
-  const width = Math.max(
-    PAD * 2 + weeks * (cell + gap) - gap,  // 格子
-    PAD + 24 + estimate(head.title, 14) + 28 + estimate(`${whoOf(o)} · ${range}`, 12) + PAD,
-    PAD + estimate(sumText, 12) + 20 + estimate(w.less!, 10) + 6 + legendW + 6 + estimate(w.more!, 10) + PAD,
-  )
-  // 格子比头部窄时居中
-  const gridW = weeks * (cell + gap) - gap
-  const [x0, y0] = [Math.round(Math.max(PAD, (width - gridW) / 2)), 56]
-  const legendY = y0 + 7 * (cell + gap) + 12
-  const height = legendY + swatch + 22
   // 分档：有数据的日子按四分位落到 4 档，没数据的是底槽色。用分位而不是线性，免得一天的峰值把别的日子都压成最浅
   const values = series.map(d => d.total_tokens).filter(v => v > 0).sort((a, b) => a - b)
   const cut = (q: number) => values[Math.min(values.length - 1, Math.floor(q * values.length))] ?? 0
   const cuts = [cut(0.25), cut(0.5), cut(0.75)]
-  const level = (v: number) => (v <= 0 ? -1 : cuts.filter(c => v > c).length)
+  const fill = (v: number) => (v <= 0 ? p.groove : p.ramp[cuts.filter(c => v > c).length]!)
+  const total = series.reduce((n, d) => n + d.total_tokens, 0)
+
+  if (weeks <= 18) {
+    // 左边：总量、活跃天数和峰值那天，和指标卡同一个位置
+    const width = WIDTH
+    const right = width - PAD
+    const [num, unit] = split(compact(total))
+    const active = series.filter(d => d.total_tokens > 0).length
+    const peak = series.reduce((a, d) => (d.total_tokens > a.total_tokens ? d : a), series[0]!)
+    const note = total > 0 ? `${w.activeDays!.replace('{d}', String(active))} · ${w.peakOn!.replace('{v}', compact(peak.total_tokens)).replace('{d}', peak.date.slice(5))}` : w.none!
+    let body = `<text x="${PAD}" y="100" font-size="42" font-weight="500" letter-spacing="-1" fill="${p.text}" ${NUM}>${esc(num)}`
+      + (unit ? `<tspan dx="3" font-size="18" letter-spacing="0" fill="${p.text2}">${esc(unit)}</tspan>` : '')
+      + `</text>`
+      + text(PAD, 134, note, `font-size="13" fill="${p.text3}" ${NUM}`)
+    let bottom: number
+    if (weeks <= 6) {
+      // 月历：七列是星期几，上面一行写着星期几
+      const [cell, gap] = [18, 4]
+      const x0 = right - (7 * (cell + gap) - gap)
+      const y0 = 66
+      body += WEEKDAYS[o.lang].map((d, i) => text(x0 + i * (cell + gap) + cell / 2, y0 - 8, d, `font-size="10" fill="${p.text3}" text-anchor="middle"`)).join('')
+      body += series.map((d, i) => {
+        const slot = i + firstWeekday
+        return dayCell(x0 + (slot % 7) * (cell + gap), y0 + Math.floor(slot / 7) * (cell + gap), cell, fill(d.total_tokens), d)
+      }).join('')
+      bottom = y0 + weeks * (cell + gap) - gap
+    } else {
+      // 竖着的周列：格子按右半边的宽度放大，最大 16px
+      const pitch = Math.min(19, Math.floor(214 / weeks))
+      const cell = pitch - (pitch >= 12 ? 3 : 2)
+      const x0 = right - (weeks * pitch - (pitch - cell))
+      const y0 = 58
+      body += series.map((d, i) => {
+        const slot = i + firstWeekday
+        return dayCell(x0 + Math.floor(slot / 7) * pitch, y0 + (slot % 7) * pitch, cell, fill(d.total_tokens), d)
+      }).join('')
+      bottom = y0 + 7 * pitch - (pitch - cell)
+    }
+    const legendY = Math.max(bottom + 12, 116)
+    body += heatLegend(right, legendY, p, w)
+    return frame(width, Math.max(160, legendY + 10 + 22), p, o, head, range, body)
+  }
+
+  // 年历：一列一周，宽度跟着周数走，最窄到头部那行、图例那行放得下为止
+  const [cell, gap] = [10, 2]
+  const sumText = w.tokensTotal!.replace('{v}', compact(total))
+  const gridW = weeks * (cell + gap) - gap
+  const width = Math.max(
+    PAD * 2 + gridW,
+    PAD + 24 + estimate(head.title, 14) + 28 + estimate(`${whoOf(o)} · ${range}`, 12) + PAD,
+    PAD + estimate(sumText, 12) + 20 + estimate(w.less!, 10) + 6 + 70 + 6 + estimate(w.more!, 10) + PAD,
+  )
+  const [x0, y0] = [Math.round(Math.max(PAD, (width - gridW) / 2)), 56]
   const cells = series.map((d, i) => {
     const slot = i + firstWeekday
-    const [col, row] = [Math.floor(slot / 7), slot % 7]
-    const l = level(d.total_tokens)
-    const fill = l < 0 ? p.groove : p.ramp[l]!
-    return `<rect x="${x0 + col * (cell + gap)}" y="${y0 + row * (cell + gap)}" width="${cell}" height="${cell}" rx="${cell > 10 ? 3 : 2}" fill="${fill}"><title>${esc(`${d.date}  ${compact(d.total_tokens)}`)}</title></rect>`
+    return dayCell(x0 + Math.floor(slot / 7) * (cell + gap), y0 + (slot % 7) * (cell + gap), cell, fill(d.total_tokens), d)
   }).join('')
-  // 图例：少 → 多，右对齐；左边是这段时间的总量
-  const lx = width - PAD - legendW - 6 - estimate(w.more!, 10)
-  const legend = text(lx - 6, legendY + 9, w.less!, `font-size="10" fill="${p.text3}" text-anchor="end"`)
-    + swatches.map((c, i) => `<rect x="${lx + i * (swatch + swatchGap)}" y="${legendY}" width="${swatch}" height="${swatch}" rx="2" fill="${c}"/>`).join('')
-    + text(width - PAD, legendY + 9, w.more!, `font-size="10" fill="${p.text3}" text-anchor="end"`)
+  const legendY = y0 + 7 * (cell + gap) + 12
   const sum = text(PAD, legendY + 9, sumText, `font-size="12" fill="${p.text2}" ${NUM}`)
-  return frame(width, height, p, o, head, range, cells + legend + sum)
+  return frame(width, legendY + 10 + 22, p, o, head, range, cells + heatLegend(width - PAD, legendY, p, w) + sum)
 }
 
 /** summary 是已经按访问者裁剪过的；null 表示没有这个用户 */
