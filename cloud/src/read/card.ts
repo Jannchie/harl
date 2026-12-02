@@ -119,8 +119,10 @@ export interface CardOptions {
 
 const FONT = `-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans', sans-serif`
 const NUM = 'style="font-variant-numeric: tabular-nums"'
-const PAD = 24
-const WIDTH = 540
+const PAD = 18
+const WIDTH = 500
+/** 头部下面、正文开始的地方 */
+const TOP = 44
 
 /** 16×16 的线框图标，全用 path（热力图的测试按 <rect> 数格子） */
 const ICONS: Record<CardKind, string> = {
@@ -170,22 +172,22 @@ function estimate(s: string, size: number): number {
   return Math.ceil(em * size * 1.05)
 }
 
-/** 外框和头部：左边图标和标题，右边是谁的、哪个项目、什么范围。body 画在 y = 56 以下 */
+/** 外框和头部：左边图标和标题，右边是谁的、哪个项目、什么范围。body 画在 y = TOP 以下 */
 function frame(width: number, height: number, p: Palette, o: CardOptions, head: Head, range: string, body: string): string {
   const who = whoOf(o)
   const label = ['harl', head.title, who, range].join(' · ')
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}" font-family="${FONT}">`
-    + `<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="18" fill="${p.bg}" stroke="${p.line}"/>`
-    + `<path d="${ICONS[head.kind]}" transform="translate(${PAD} 23)" fill="none" stroke="${head.accent}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`
-    + text(PAD + 24, 36, head.title, `font-size="14" font-weight="500" fill="${p.text2}"`)
-    + text(width - PAD, 36, `${who} · ${range}`, `font-size="12" fill="${p.text3}" text-anchor="end"`)
+    + `<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="14" fill="${p.bg}" stroke="${p.line}"/>`
+    + `<path d="${ICONS[head.kind]}" transform="translate(${PAD} 15)" fill="none" stroke="${head.accent}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`
+    + text(PAD + 23, 28, head.title, `font-size="13" font-weight="500" fill="${p.text2}"`)
+    + text(width - PAD, 28, `${who} · ${range}`, `font-size="11" fill="${p.text3}" text-anchor="end"`)
     + body
     + `</svg>`
 }
 
 /** 看不到（或没有这个用户）时的卡片：尺寸和正常的一样，嵌它的页面不会跳 */
 function hidden(width: number, height: number, p: Palette, o: CardOptions, head: Head, w: Record<string, string>): string {
-  const body = text(width / 2, (height + 56) / 2, w.private!, `font-size="13" fill="${p.text3}" text-anchor="middle"`)
+  const body = text(width / 2, (height + TOP) / 2, w.private!, `font-size="13" fill="${p.text3}" text-anchor="middle"`)
   return frame(width, height, p, o, head, '—', body)
 }
 
@@ -287,7 +289,7 @@ function grid(plot: Plot, p: Palette, max: number, fmt: (v: number) => string, t
   return dash(top) + dash(mid)
     + `<line x1="${x0}" y1="${base + 0.5}" x2="${x1}" y2="${base + 0.5}" stroke="${p.line}"/>`
     + label(top, fmt(max)) + label(base, '0')
-    + xs.map(([x, s, anchor]) => text(x, base + 18, s, `font-size="10" fill="${p.text3}" text-anchor="${anchor}" ${NUM}`)).join('')
+    + xs.map(([x, s, anchor]) => text(x, base + 16, s, `font-size="10" fill="${p.text3}" text-anchor="${anchor}" ${NUM}`)).join('')
 }
 
 /** 带数值的点：空心圈加上方的数字。数字夹在图的左右两端之内 */
@@ -379,7 +381,7 @@ function pill(x: number, y: number, now: number, before: number, p: Palette, acc
 }
 
 function metricCard(kind: MetricKind, s: Summary, p: Palette, o: CardOptions, w: Record<string, string>): string {
-  const [width, height] = [WIDTH, 160]
+  const [width, height] = [WIDTH, 124]
   const accent = p.accent[kind]
   const head: Head = { kind, title: kind === 'time' ? w.time! : kind === 'cost' ? w.cost! : w.tokens!, accent }
   if (!s.activity) return hidden(width, height, p, o, head, w)
@@ -394,14 +396,14 @@ function metricCard(kind: MetricKind, s: Summary, p: Palette, o: CardOptions, w:
 
   // 左边：大数和单位在同一个 <text> 里，单位紧跟着数字，不用量字宽
   const [num, unit] = split(fmt(total))
-  let left = `<text x="${PAD}" y="100" font-size="42" font-weight="500" letter-spacing="-1" fill="${p.text}" ${NUM}>${esc(num)}`
+  let left = `<text x="${PAD}" y="80" font-size="38" font-weight="500" letter-spacing="-1" fill="${p.text}" ${NUM}>${esc(num)}`
     + (unit ? `<tspan dx="3" font-size="18" letter-spacing="0" fill="${p.text2}">${esc(unit)}</tspan>` : '')
     + `</text>`
   const prev = s.totals?.previous
   const before = prev ? { tokens: prev.total_tokens, cost: prev.cost_usd, time: prev.wall_ms / HOUR }[kind] : 0
   let x = PAD
   if (before > 0) {
-    const [svg, pw] = pill(x, 134, total, before, p, accent)
+    const [svg, pw] = pill(x, 108, total, before, p, accent)
     left += svg
     x += pw + 10
   }
@@ -413,11 +415,11 @@ function metricCard(kind: MetricKind, s: Summary, p: Palette, o: CardOptions, w:
       : kind === 'cost'
         ? w.perActive!.replace('{v}', usd(total / Math.max(1, active)))
         : w.sessionsDays!.replace('{s}', compact(days.reduce((n, d) => n + d.sessions, 0))).replace('{d}', String(active))
-  left += text(x, 134, note, `font-size="13" fill="${p.text3}" ${NUM}`)
+  left += text(x, 108, note, `font-size="12" fill="${p.text3}" ${NUM}`)
 
   // 右边：tokens 是每天的折线、标出峰值；费用是累计的折线，最后一个点就是左边的大数；时长是柱子
   // 右侧刻度最宽是 $8.0K、400M 这种五个字，图的右端留出它和末端那个光圈的位置
-  const plot: Plot = { x0: 318, x1: 464, top: 64, base: 116, axis: width - PAD }
+  const plot: Plot = { x0: 302, x1: 442, top: 50, base: 92, axis: width - PAD }
   const { unit: by, rows } = bucketed(days)
   const ticks = rows.map(r => tick(r.date, by))
   let values = rows.map(r => r[field] * scale)
@@ -437,7 +439,7 @@ function metricCard(kind: MetricKind, s: Summary, p: Palette, o: CardOptions, w:
 // ---------- 用量概览：四个数 ----------
 
 function summaryCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, string>): string {
-  const [width, height] = [WIDTH, 136]
+  const [width, height] = [WIDTH, 104]
   const head: Head = { kind: 'summary', title: w.overview!, accent: p.accent.blue }
   const t = s.totals
   if (!t) return hidden(width, height, p, o, head, w)
@@ -450,8 +452,8 @@ function summaryCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, s
   const col = (width - PAD * 2) / figures.length
   const body = figures.map(([label, value], i) => {
     const x = PAD + i * col
-    return text(x, 76, label, `font-size="12" fill="${p.text3}"`)
-      + text(x, 110, value, `font-size="28" font-weight="500" letter-spacing="-0.5" fill="${p.text}" ${NUM}`)
+    return text(x, 62, label, `font-size="11" fill="${p.text3}"`)
+      + text(x, 88, value, `font-size="24" font-weight="500" letter-spacing="-0.5" fill="${p.text}" ${NUM}`)
   }).join('')
   return frame(width, height, p, o, head, rangeText(s.range.key, w), body)
 }
@@ -461,7 +463,7 @@ function summaryCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, s
 function modelsCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, string>): string {
   const width = WIDTH
   const head: Head = { kind: 'models', title: w.models!, accent: p.accent.models }
-  if (!s.models) return hidden(width, 150, p, o, head, w)
+  if (!s.models) return hidden(width, 136, p, o, head, w)
   const total = s.models.reduce((n, m) => n + m.total_tokens, 0)
   const top = s.models.filter(m => m.total_tokens > 0).slice(0, p.series.length)
   const rest = total - top.reduce((n, m) => n + m.total_tokens, 0)
@@ -469,10 +471,10 @@ function modelsCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, st
     ...top.map((m, i) => ({ label: m.label, value: m.total_tokens, color: p.series[i]! })),
     ...(rest > 0 ? [{ label: w.other!, value: rest, color: p.other }] : []),
   ]
-  const height = 94 + Math.max(parts.length, 1) * 24
-  if (!parts.length) return frame(width, height, p, o, head, rangeText(s.range.key, w), text(PAD, 78, w.none!, `font-size="13" fill="${p.text3}"`))
+  const height = 76 + Math.max(parts.length, 1) * 20
+  if (!parts.length) return frame(width, height, p, o, head, rangeText(s.range.key, w), text(PAD, 66, w.none!, `font-size="13" fill="${p.text3}"`))
   // 条：段与段之间 2px 底色；每段至少 2px 宽，不然小份额的看不见
-  const [barX, barY, barW, barH, gap] = [PAD, 58, width - PAD * 2, 10, 2]
+  const [barX, barY, barW, barH, gap] = [PAD, 46, width - PAD * 2, 10, 2]
   const usable = barW - gap * (parts.length - 1)
   let x = barX
   const clip = `<clipPath id="bar"><rect x="${barX}" y="${barY}" width="${barW}" height="${barH}" rx="5"/></clipPath>`
@@ -485,11 +487,11 @@ function modelsCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, st
     return rect
   }).join('')
   const legend = parts.map((part, i) => {
-    const y = 100 + i * 24
+    const y = 78 + i * 20
     const share = (part.value / total) * 100
     return `<rect x="${PAD}" y="${y - 9}" width="10" height="10" rx="3" fill="${part.color}"/>`
-      + text(PAD + 20, y, part.label, `font-size="13" fill="${p.text}"`)
-      + text(width - PAD, y, `${share < 10 ? share.toFixed(1) : Math.round(share)}%`, `font-size="13" fill="${p.text2}" text-anchor="end" ${NUM}`)
+      + text(PAD + 18, y, part.label, `font-size="12" fill="${p.text}"`)
+      + text(width - PAD, y, `${share < 10 ? share.toFixed(1) : Math.round(share)}%`, `font-size="12" fill="${p.text2}" text-anchor="end" ${NUM}`)
   }).join('')
   return frame(width, height, p, o, head, rangeText(s.range.key, w), clip + `<g clip-path="url(#bar)">${segments}</g>` + legend)
 }
@@ -497,14 +499,14 @@ function modelsCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, st
 // ---------- 每日趋势：整张卡宽的柱状图 ----------
 
 function trendCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, string>): string {
-  const [width, height] = [WIDTH, 168]
+  const [width, height] = [WIDTH, 132]
   const head: Head = { kind: 'trend', title: w.perDay!, accent: p.accent.blue }
   if (!s.activity) return hidden(width, height, p, o, head, w)
   const { unit, rows } = bucketed(dailySeries(s))
   head.title = unit === 'day' ? w.perDay! : unit === 'week' ? w.perWeek! : w.perMonth!
   const values = rows.map(r => r.total_tokens)
-  if (Math.max(...values, 0) === 0) return frame(width, height, p, o, head, rangeText(s.range.key, w), text(PAD, 96, w.none!, `font-size="13" fill="${p.text3}"`))
-  const plot: Plot = { x0: PAD, x1: width - PAD - 34, top: 70, base: 128, axis: width - PAD }
+  if (Math.max(...values, 0) === 0) return frame(width, height, p, o, head, rangeText(s.range.key, w), text(PAD, 80, w.none!, `font-size="13" fill="${p.text3}"`))
+  const plot: Plot = { x0: PAD, x1: width - PAD - 34, top: 56, base: 104, axis: width - PAD }
   return frame(width, height, p, o, head, rangeText(s.range.key, w), barChart(values, rows.map(r => tick(r.date, unit)), plot, p, p.accent.blue, compact, w))
 }
 
@@ -538,7 +540,7 @@ const WEEKDAYS: Record<Lang, string[]> = {
 
 function heatmapCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, string>): string {
   const head: Head = { kind: 'heatmap', title: w.activity!, accent: p.accent.blue }
-  if (!s.activity) return hidden(WIDTH, 168, p, o, head, w)
+  if (!s.activity) return hidden(WIDTH, 124, p, o, head, w)
   const series = dailySeries(s).slice(-371)
   const range = rangeText(s.range.key, w)
   // 第一天是星期几（周一为 0）：前面空出来，让每一周是完整的一行（或一列）
@@ -559,16 +561,16 @@ function heatmapCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, s
     const active = series.filter(d => d.total_tokens > 0).length
     const peak = series.reduce((a, d) => (d.total_tokens > a.total_tokens ? d : a), series[0]!)
     const note = total > 0 ? `${w.activeDays!.replace('{d}', String(active))} · ${w.peakOn!.replace('{v}', compact(peak.total_tokens)).replace('{d}', peak.date.slice(5))}` : w.none!
-    let body = `<text x="${PAD}" y="100" font-size="42" font-weight="500" letter-spacing="-1" fill="${p.text}" ${NUM}>${esc(num)}`
+    let body = `<text x="${PAD}" y="80" font-size="38" font-weight="500" letter-spacing="-1" fill="${p.text}" ${NUM}>${esc(num)}`
       + (unit ? `<tspan dx="3" font-size="18" letter-spacing="0" fill="${p.text2}">${esc(unit)}</tspan>` : '')
       + `</text>`
-      + text(PAD, 134, note, `font-size="13" fill="${p.text3}" ${NUM}`)
+      + text(PAD, 108, note, `font-size="12" fill="${p.text3}" ${NUM}`)
     let bottom: number
     if (weeks <= 6) {
       // 月历：七列是星期几，上面一行写着星期几
-      const [cell, gap] = [18, 4]
+      const [cell, gap] = [16, 3]
       const x0 = right - (7 * (cell + gap) - gap)
-      const y0 = 66
+      const y0 = 56
       body += WEEKDAYS[o.lang].map((d, i) => text(x0 + i * (cell + gap) + cell / 2, y0 - 8, d, `font-size="10" fill="${p.text3}" text-anchor="middle"`)).join('')
       body += series.map((d, i) => {
         const slot = i + firstWeekday
@@ -576,20 +578,20 @@ function heatmapCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, s
       }).join('')
       bottom = y0 + weeks * (cell + gap) - gap
     } else {
-      // 竖着的周列：格子按右半边的宽度放大，最大 16px
-      const pitch = Math.min(19, Math.floor(214 / weeks))
+      // 竖着的周列：格子按右半边的宽度放大，最大 12px
+      const pitch = Math.min(15, Math.floor(180 / weeks))
       const cell = pitch - (pitch >= 12 ? 3 : 2)
       const x0 = right - (weeks * pitch - (pitch - cell))
-      const y0 = 58
+      const y0 = 46
       body += series.map((d, i) => {
         const slot = i + firstWeekday
         return dayCell(x0 + Math.floor(slot / 7) * pitch, y0 + (slot % 7) * pitch, cell, fill(d.total_tokens), d)
       }).join('')
       bottom = y0 + 7 * pitch - (pitch - cell)
     }
-    const legendY = Math.max(bottom + 12, 116)
+    const legendY = Math.max(bottom + 10, 98)
     body += heatLegend(right, legendY, p, w)
-    return frame(width, Math.max(160, legendY + 10 + 22), p, o, head, range, body)
+    return frame(width, Math.max(124, legendY + 10 + 16), p, o, head, range, body)
   }
 
   // 年历：一列一周，宽度跟着周数走，最窄到头部那行、图例那行放得下为止
@@ -598,17 +600,17 @@ function heatmapCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, s
   const gridW = weeks * (cell + gap) - gap
   const width = Math.max(
     PAD * 2 + gridW,
-    PAD + 24 + estimate(head.title, 14) + 28 + estimate(`${whoOf(o)} · ${range}`, 12) + PAD,
+    PAD + 23 + estimate(head.title, 13) + 24 + estimate(`${whoOf(o)} · ${range}`, 11) + PAD,
     PAD + estimate(sumText, 12) + 20 + estimate(w.less!, 10) + 6 + 70 + 6 + estimate(w.more!, 10) + PAD,
   )
-  const [x0, y0] = [Math.round(Math.max(PAD, (width - gridW) / 2)), 56]
+  const [x0, y0] = [Math.round(Math.max(PAD, (width - gridW) / 2)), TOP]
   const cells = series.map((d, i) => {
     const slot = i + firstWeekday
     return dayCell(x0 + Math.floor(slot / 7) * (cell + gap), y0 + (slot % 7) * (cell + gap), cell, fill(d.total_tokens), d)
   }).join('')
-  const legendY = y0 + 7 * (cell + gap) + 12
+  const legendY = y0 + 7 * (cell + gap) + 10
   const sum = text(PAD, legendY + 9, sumText, `font-size="12" fill="${p.text2}" ${NUM}`)
-  return frame(width, legendY + 10 + 22, p, o, head, range, cells + heatLegend(width - PAD, legendY, p, w) + sum)
+  return frame(width, legendY + 10 + 16, p, o, head, range, cells + heatLegend(width - PAD, legendY, p, w) + sum)
 }
 
 /** summary 是已经按访问者裁剪过的；null 表示没有这个用户 */
@@ -617,7 +619,7 @@ export function card(kind: CardKind, summary: Summary | null, o: CardOptions): s
   const w = WORDS[o.lang]
   if (!summary) {
     const title = { tokens: w.tokens, cost: w.cost, time: w.time, summary: w.overview, models: w.models, trend: w.perDay, heatmap: w.activity }[kind]!
-    const height = { tokens: 160, cost: 160, time: 160, summary: 136, models: 150, trend: 168, heatmap: 168 }[kind]
+    const height = { tokens: 124, cost: 124, time: 124, summary: 104, models: 136, trend: 132, heatmap: 124 }[kind]
     return hidden(WIDTH, height, p, o, { kind, title, accent: p.text3 }, w)
   }
   if (kind === 'tokens' || kind === 'cost' || kind === 'time') return metricCard(kind, summary, p, o, w)
