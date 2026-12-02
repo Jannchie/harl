@@ -1,6 +1,6 @@
 {
-  "schema": 2,
-  "stats_v": 16,
+  "schema": 3,
+  "stats_v": 17,
   "usage": [
     {
       "machine": "sample-machine",
@@ -30,7 +30,11 @@
       "turns": 1,
       "tool_calls": 2,
       "tool_failures": 0,
-      "wall_ms": 4000
+      "wall_ms": 4000,
+      "lines_added": 0,
+      "lines_removed": 0,
+      "chars_added": 0,
+      "chars_removed": 0
     },
     {
       "machine": "sample-machine",
@@ -40,7 +44,11 @@
       "turns": 1,
       "tool_calls": 1,
       "tool_failures": 0,
-      "wall_ms": 2000
+      "wall_ms": 2000,
+      "lines_added": 0,
+      "lines_removed": 0,
+      "chars_added": 0,
+      "chars_removed": 0
     }
   ],
   "project_usage": [
@@ -65,7 +73,11 @@
       "turns": 1,
       "tool_calls": 2,
       "tool_failures": 0,
-      "wall_ms": 4000
+      "wall_ms": 4000,
+      "lines_added": 0,
+      "lines_removed": 0,
+      "chars_added": 0,
+      "chars_removed": 0
     }
   ]
 }

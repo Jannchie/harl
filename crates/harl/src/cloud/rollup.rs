@@ -2,6 +2,7 @@
 //!
 //! 纯计算，不碰存储也不联网（`scripts/check-arch.mjs` 守着）。服务端能看到的只有这里造出来的东西：
 //! 机器 id、小时、provider、模型名和一组数字——没有路径、会话 id、提示词、工具名与参数、skill 名。
+//! 改动的行数、字符数也只是数，不带文件名和内容。
 //! 项目默认也没有：只有用户在 config.toml 的 `[[cloud.projects]]` 里一个个选了的项目，才多出按项目分的两张表，
 //! 里面带的是用户起的名字，不是目录（`Projects`）。
 //!
@@ -14,13 +15,14 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
+use harl_core::churn::Churn;
 use harl_core::stats::{ModelAgg, STATS_VERSION, TurnStat};
 
 use super::projects::Projects;
 use crate::derived::Snapshot;
 
-/// 上传格式的版本：行的字段或语义变了就 +1，服务端按它决定怎么读。2 起多了按项目的两张表
-pub const SCHEMA: u32 = 2;
+/// 上传格式的版本：行的字段或语义变了就 +1，服务端按它决定怎么读。2 起多了按项目的两张表，3 起活动多了改动的行数和字符数
+pub const SCHEMA: u32 = 3;
 
 /// 模型用量，每个 (machine, hour, provider, model) 一行
 #[derive(Serialize, Debug, Clone)]
@@ -54,6 +56,9 @@ pub struct Activity {
     pub tool_calls: u32,
     pub tool_failures: u32,
     pub wall_ms: u64,
+    /// 编辑工具增删的行数、字符数（lines_added / lines_removed / chars_added / chars_removed）
+    #[serde(flatten)]
+    pub churn: Churn,
 }
 
 impl Activity {
@@ -63,6 +68,7 @@ impl Activity {
         self.tool_calls += t.tool_calls;
         self.tool_failures += t.tool_failures;
         self.wall_ms += t.wall_ms;
+        self.churn.add(&t.churn);
     }
 }
 
@@ -279,13 +285,18 @@ mod tests {
             total.tool_calls += a.counts.tool_calls;
             total.tool_failures += a.counts.tool_failures;
             total.wall_ms += a.counts.wall_ms;
+            total.churn.add(&a.counts.churn);
         }
+        // 改动量仪表盘的合计里没有，对着各会话的统计加
+        let mut churn = Churn::default();
+        snapshots.iter().for_each(|s| churn.add(&s.stats.churn));
         let want = Activity {
             sessions_started: s.totals.sessions,
             turns: s.totals.turns,
             tool_calls: s.totals.tool_calls,
             tool_failures: s.totals.tool_failures,
             wall_ms: s.totals.wall_ms,
+            churn,
         };
         assert_eq!(total, want);
         assert!(total.turns > 0);

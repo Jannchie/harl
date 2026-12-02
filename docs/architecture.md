@@ -129,6 +129,9 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 - skill 加载（`harl-core::composition::SkillLoad`）：skill 工具的结果（名字取 `<skill_content name=…>`，没有就取参数的 `name` / `skill`）、dsh 的 `skill-invocation` 注入、
   Codex 的 `<skill>` 注入、Claude Code 的「Base directory for this skill:」（紧跟 Skill 工具结果时只补路径，否则是斜杠命令直接加载）。
   `source` 在汇总时按路径推断：`bundled:` 前缀、`/plugins/` 下、会话 cwd 下（project），其余算 user。
+- 改动量（`harl-core::churn`）：编辑工具增删的行数、字符数，只算成功的调用，按结果所在的 turn 记。Claude Code 优先用结果里的 `toolUseResult.structuredPatch`
+  （新建文件是 `type: create` 的 `content`），没有就看参数；`apply_patch` 的补丁也认嵌在 Codex shell / exec 里的（heredoc 或 JS 字符串）；
+  dsh 不看 run_code 的代码，看它派发的嵌套调用（`tool/*-dispatch`）。shell 命令改的文件不计。只有 harl cloud 的上传用到，仪表盘还没显示。
 - 上下文组成（`harl-core::composition`）：重放事件流，口径同下面的上下文视图（七类、同样的字符估算和校准），每步在第一条模型事件之前拍快照，
   按这步的实际 prompt 校准后累加到 turn 的 `composition`；会话末尾另记当前上下文（最后一次请求的 prompt + 之后新增的估算）。
   和 web 的已知偏差：图片不估；快照点按 stats 的步边界（pfh 不带 assistant 角色的工具调用会晚一条）；都会在校准时被吸收（complete 时按比例摊开，否则落进 other）。

@@ -51,6 +51,10 @@ export interface ActivityByDay {
   tool_calls: number
   tool_failures: number
   wall_ms: number
+  lines_added: number
+  lines_removed: number
+  chars_added: number
+  chars_removed: number
 }
 
 export interface Passkey {
@@ -134,6 +138,11 @@ export interface ActivityRow {
   tool_calls: number
   tool_failures: number
   wall_ms: number
+  /** 编辑工具增删的行数、字符数 */
+  lines_added: number
+  lines_removed: number
+  chars_added: number
+  chars_removed: number
 }
 
 /** 按项目的行：形状和合计的一样，多一个项目名 */
@@ -487,7 +496,7 @@ export class Db {
     const col = (name: string) => `json_extract(value, '$.${name}')`
     const inBuckets = `user_id = ? AND (machine_id, hour) IN (SELECT ${col('machine')}, ${col('hour')} FROM json_each(?))`
     const usageCols = ['steps', 'input', 'output', 'cache_read', 'cache_write', 'cache_write_1h', 'reasoning', 'model_ms']
-    const activityCols = ['sessions_started', 'turns', 'tool_calls', 'tool_failures', 'wall_ms']
+    const activityCols = ['sessions_started', 'turns', 'tool_calls', 'tool_failures', 'wall_ms', 'lines_added', 'lines_removed', 'chars_added', 'chars_removed']
     await this.d1.batch([
       this.q(
         `INSERT INTO machines (user_id, id, name, created_at) SELECT ?, value, 'machine-' || substr(value, 1, 6), ? FROM json_each(?) WHERE true ON CONFLICT DO NOTHING`,
@@ -596,7 +605,8 @@ export class Db {
     const s = this.scope('activity', project)
     const r = await this.q(
       `SELECT CAST((hour + ?) / 86400 AS INTEGER) AS day, provider, SUM(sessions_started) AS sessions, SUM(turns) AS turns,
-              SUM(tool_calls) AS tool_calls, SUM(tool_failures) AS tool_failures, SUM(wall_ms) AS wall_ms
+              SUM(tool_calls) AS tool_calls, SUM(tool_failures) AS tool_failures, SUM(wall_ms) AS wall_ms,
+              SUM(lines_added) AS lines_added, SUM(lines_removed) AS lines_removed, SUM(chars_added) AS chars_added, SUM(chars_removed) AS chars_removed
        FROM ${s.table} WHERE user_id = ? AND hour >= ? AND hour < ?${s.also} GROUP BY day, provider`,
       tz,
       userId,

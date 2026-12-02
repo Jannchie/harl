@@ -10,23 +10,26 @@ import { Service } from './kit.ts'
 const SELF = 'aaaa1111bbbb2222'
 const ZERO = { input: 0, output: 0, cache_read: 0, cache_write: 0, cache_write_1h: 0, reasoning: 0 }
 
-interface Row { hour: string, model: string, provider?: string, input: number, output?: number, turns?: number, sessions?: number, wall_ms?: number }
+interface Row { hour: string, model: string, provider?: string, input: number, output?: number, turns?: number, sessions?: number, wall_ms?: number, lines?: [number, number] }
+
+/** 增删的行数；字符数按每行 40 个算 */
+const churn = ([a, r] = [0, 0]) => ({ lines_added: a, lines_removed: r, chars_added: a * 40, chars_removed: r * 40 })
 
 /** 把几行"某个小时某个模型用了多少"变成一份上传 */
 function upload(rows: Row[]) {
   const usage = rows.map(r => ({ machine: SELF, hour: r.hour, provider: r.provider ?? 'claude-code', model: r.model, steps: 1, tokens: { ...ZERO, input: r.input, output: r.output ?? 0 }, model_ms: 0 }))
   const hours = new Map<string, Row>()
   for (const r of rows) if (!hours.has(`${r.hour}|${r.provider ?? 'claude-code'}`)) hours.set(`${r.hour}|${r.provider ?? 'claude-code'}`, r)
-  const activity = [...hours.values()].map(r => ({ machine: SELF, hour: r.hour, provider: r.provider ?? 'claude-code', sessions_started: r.sessions ?? 1, turns: r.turns ?? 2, tool_calls: 0, tool_failures: 0, wall_ms: r.wall_ms ?? 3_600_000 }))
-  return { schema: 1, stats_v: 16, usage, activity }
+  const activity = [...hours.values()].map(r => ({ machine: SELF, hour: r.hour, provider: r.provider ?? 'claude-code', sessions_started: r.sessions ?? 1, turns: r.turns ?? 2, tool_calls: 0, tool_failures: 0, wall_ms: r.wall_ms ?? 3_600_000, ...churn(r.lines) }))
+  return { schema: 3, stats_v: 17, usage, activity }
 }
 
 // 测试里的"现在"是 2026-12-01T00:00Z（周二）。最近 30 天从 11-02 起，上一期是 10-03 到 11-01
 const DATA: Row[] = [
-  { hour: '2026-11-29T16:00:00Z', model: 'claude-opus-5', input: 1_000_000, output: 100_000, turns: 3 },
-  { hour: '2026-11-30T03:00:00Z', model: 'claude-opus-5', input: 2_000_000 },
+  { hour: '2026-11-29T16:00:00Z', model: 'claude-opus-5', input: 1_000_000, output: 100_000, turns: 3, lines: [900, 100] },
+  { hour: '2026-11-30T03:00:00Z', model: 'claude-opus-5', input: 2_000_000, lines: [300, 600] },
   { hour: '2026-11-30T03:00:00Z', model: 'house-model', provider: 'codex', input: 500_000, turns: 5, sessions: 2 },
-  { hour: '2026-10-15T00:00:00Z', model: 'claude-opus-5', input: 4_000_000 },
+  { hour: '2026-10-15T00:00:00Z', model: 'claude-opus-5', input: 4_000_000, lines: [500, 0] },
 ]
 
 async function seeded(rows = DATA) {
@@ -283,7 +286,7 @@ test('徽章：看不到就是灰色的 private，不是 404', async () => {
 
 test('卡片：每种都画得出来；看不到的是一张写着 private 的图', async () => {
   const { svc, b } = await seeded()
-  const cards = ['tokens', 'cost', 'time', 'sessions', 'summary', 'models', 'trend', 'heatmap']
+  const cards = ['tokens', 'cost', 'time', 'sessions', 'lines', 'chars', 'summary', 'models', 'trend', 'heatmap']
   for (const kind of cards) {
     const r = await svc.raw(`/card/alice/${kind}.svg`, b.cookie)
     assert.deepEqual([r.status, r.headers.get('content-type'), r.headers.get('content-security-policy')], [200, 'image/svg+xml; charset=utf-8', 'default-src \'none\'; style-src \'unsafe-inline\''], kind)
@@ -305,6 +308,12 @@ test('卡片：每种都画得出来；看不到的是一张写着 private 的�
   // 会话数：4 个会话、10 轮、360 万 tokens；上一期 1 个会话
   const sessions = await get('/card/alice/sessions.svg')
   for (const piece of ['>4</text>', '↑</tspan> 300%', '3 turns · 900K tokens per session']) assert.ok(sessions.includes(piece), piece)
+  // 改动：+1.2K −700，比上一期的 500 行多了 280%；净增 500，两天有改动；新增两根朝上、删除两根朝下
+  const lines = await get('/card/alice/lines.svg')
+  for (const piece of ['>1.2<tspan', '>K</tspan>', '>700</tspan>', '↑</tspan> 280%', 'Net +500 · 2 days with edits']) assert.ok(lines.includes(piece), piece)
+  assert.equal(lines.match(/<path class="bar"/g)?.length, 4)
+  const chars = await get('/card/alice/chars.svg?lang=zh-CN')
+  for (const piece of ['>改动字符数<', '>48.0<tspan', '>28.0K</tspan>', '净增 +20.0K · 2 天有改动']) assert.ok(chars.includes(piece), piece)
   const heat = await get('/card/alice/heatmap.svg')
   assert.equal(heat.match(/<rect /g)?.length, 1 + 365 + 5)
   assert.ok(heat.includes('<title>2026-11-30  2.5M</title>'))

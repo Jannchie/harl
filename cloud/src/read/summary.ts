@@ -21,6 +21,11 @@ export interface Totals {
   tool_calls: number
   tool_failures: number
   wall_ms: number
+  /** 编辑工具增删的行数、字符数 */
+  lines_added: number
+  lines_removed: number
+  chars_added: number
+  chars_removed: number
   /** 有活动的本地日数 */
   active_days: number
 }
@@ -52,7 +57,15 @@ export interface DayRow {
   sessions: number
   turns: number
   wall_ms: number
+  lines_added: number
+  lines_removed: number
+  chars_added: number
+  chars_removed: number
 }
+
+/** 改动量的四个数：活动表、合计和每天的行里都有 */
+export const CHURN = ['lines_added', 'lines_removed', 'chars_added', 'chars_removed'] as const
+const zeroChurn = () => ({ lines_added: 0, lines_removed: 0, chars_added: 0, chars_removed: 0 })
 
 export interface HeatCell {
   /** 0 = 周一 */
@@ -67,7 +80,7 @@ export interface Summary {
   facets: Facet[]
   /** 只算了这一个项目；null 是整个账号。一个面都看不到时也是 null：不告诉来的人有没有这个项目 */
   project: string | null
-  totals?: Totals & { previous: Pick<Totals, 'total_tokens' | 'cost_usd' | 'sessions' | 'wall_ms'> | null }
+  totals?: Totals & { previous: Pick<Totals, 'total_tokens' | 'cost_usd' | 'sessions' | 'wall_ms' | (typeof CHURN)[number]> | null }
   models?: ModelRow[]
   providers?: ProviderRow[]
   activity?: { daily: DayRow[], heatmap: HeatCell[] }
@@ -89,12 +102,12 @@ function slot<K, V>(m: Map<K, V>, k: K, make: () => V): V {
 /** 一期的合计：用量按 (日, 模型) 折算费用再相加，所以跨了调价日的范围也按当天的价算 */
 async function totalsOf(db: Db, prices: Prices, userId: number, from: number, to: number, tz: number, project: string | null) {
   const [usage, activity] = await Promise.all([db.usageByDay(userId, from, to, tz, project), db.activityByDay(userId, from, to, tz, project)])
-  const totals: Totals = { tokens: zeroTokens(), total_tokens: 0, cost_usd: 0, unpriced_tokens: 0, steps: 0, sessions: 0, turns: 0, tool_calls: 0, tool_failures: 0, wall_ms: 0, active_days: 0 }
+  const totals: Totals = { tokens: zeroTokens(), total_tokens: 0, cost_usd: 0, unpriced_tokens: 0, steps: 0, sessions: 0, turns: 0, tool_calls: 0, tool_failures: 0, wall_ms: 0, ...zeroChurn(), active_days: 0 }
   const models = new Map<string, ModelRow>()
   const providers = new Map<string, ProviderRow>()
   const days = new Map<number, DayRow>()
   const provider = (name: string) => slot(providers, name, () => ({ provider: name, total_tokens: 0, cost_usd: 0, sessions: 0, turns: 0, wall_ms: 0 }))
-  const day = (n: number) => slot(days, n, () => ({ date: dateOf(n), total_tokens: 0, cost_usd: 0, sessions: 0, turns: 0, wall_ms: 0 }))
+  const day = (n: number) => slot(days, n, () => ({ date: dateOf(n), total_tokens: 0, cost_usd: 0, sessions: 0, turns: 0, wall_ms: 0, ...zeroChurn() }))
 
   for (const u of usage) {
     const n = totalTokens(u)
@@ -130,6 +143,10 @@ async function totalsOf(db: Db, prices: Prices, userId: number, from: number, to
     d.sessions += a.sessions
     d.turns += a.turns
     d.wall_ms += a.wall_ms
+    for (const k of CHURN) {
+      totals[k] += a[k]
+      d[k] += a[k]
+    }
   }
   totals.active_days = days.size
   const byTokens = <T extends { total_tokens: number }>(rows: Iterable<T>) => [...rows].sort((a, b) => b.total_tokens - a.total_tokens)
@@ -156,7 +173,9 @@ export async function summarize(db: Db, userId: number, range: Range, facets: Fa
     const prev = range.previous && (await totalsOf(db, prices, userId, range.previous.from, range.previous.to, range.tz, project)).totals
     out.totals = {
       ...current.totals,
-      previous: prev ? { total_tokens: prev.total_tokens, cost_usd: prev.cost_usd, sessions: prev.sessions, wall_ms: prev.wall_ms } : null,
+      previous: prev
+        ? { total_tokens: prev.total_tokens, cost_usd: prev.cost_usd, sessions: prev.sessions, wall_ms: prev.wall_ms, ...Object.fromEntries(CHURN.map(k => [k, prev[k]])) as Record<(typeof CHURN)[number], number> }
+        : null,
     }
   }
   if (has('models')) out.models = current.models
