@@ -58,6 +58,20 @@ test('样例请求体收得下、读得回', async () => {
   assert.equal((await uploaded(b)).tokens, 403)
 })
 
+test('改动量：schema 3 带着的存下来读得回，旧客户端的记 0', async () => {
+  const svc = new Service()
+  const { b, token } = await account(svc)
+  const churn = { lines_added: 120, lines_removed: 30, chars_added: 4800, chars_removed: 900 }
+  const [h1, h2] = ['2026-10-01T01:00:00Z', '2026-10-02T01:00:00Z']
+  await post(svc, token, { schema: 3, stats_v: 17, usage: [usage(SELF, h1, 1)], activity: [{ ...activity(SELF, h1), ...churn }] })
+  // 旧客户端报的行没有这几个数，带了也不认
+  await post(svc, token, { schema: 2, stats_v: 16, usage: [usage(SELF, h2, 1)], activity: [{ ...activity(SELF, h2), lines_added: 7 }] })
+  const s = (await b.get('/v1/users/alice/summary?range=all')).body
+  const pick = (r: Record<string, number>) => [r.lines_added, r.lines_removed, r.chars_added, r.chars_removed]
+  assert.deepEqual(pick(s.totals), [120, 30, 4800, 900])
+  assert.deepEqual(s.activity.daily.map(pick), [[120, 30, 4800, 900], [0, 0, 0, 0]])
+})
+
 test('整桶覆盖：改了的小时换成新的，清空的小时没了，没提到的小时不动', async () => {
   const svc = new Service()
   const { b, token } = await account(svc)
@@ -136,7 +150,9 @@ test('看不懂的请求体不收，也不留下半截', async () => {
     const r = await post(svc, token, p)
     assert.deepEqual([r.status, r.body.error], [400, 'bad_payload'], what)
   }
-  assert.equal((await post(svc, token, { ...ok(), schema: 3 })).body.error, 'bad_schema')
+  assert.equal((await post(svc, token, { ...ok(), schema: 4 })).body.error, 'bad_schema')
+  // schema 3 起活动行必须带改动量
+  assert.equal((await post(svc, token, { ...ok(), schema: 3 })).body.error, 'bad_payload')
   const raw = await svc.dispatch('https://harl.test/v1/ingest', { method: 'POST', headers: new Headers({ authorization: `Bearer ${token}` }), body: '{not json' })
   assert.equal(raw.status, 400)
   assert.equal((await uploaded(b)).hours, 0)

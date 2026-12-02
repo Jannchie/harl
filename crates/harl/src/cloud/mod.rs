@@ -375,7 +375,7 @@ mod tests {
         });
         rollup::Upload {
             schema: rollup::SCHEMA,
-            stats_v: 16,
+            stats_v: 17,
             usage: usage.collect(),
             activity: activity.collect(),
             project_usage: Vec::new(),
@@ -447,7 +447,10 @@ mod tests {
         assert_eq!((first.sent, first.unchanged), (3, 0));
         let bodies = fake.ingests.lock().unwrap().clone();
         assert_eq!(bodies.len(), 1);
-        assert_eq!((bodies[0]["schema"].as_u64(), bodies[0]["stats_v"].as_u64()), (Some(2), Some(16)));
+        assert_eq!(
+            (bodies[0]["schema"].as_u64(), bodies[0]["stats_v"].as_u64()),
+            (Some(u64::from(rollup::SCHEMA)), Some(17))
+        );
         // 没选项目：两张项目表也在，是空的
         assert_eq!(sent_projects(&bodies[0]), [vec![], vec![]]);
         let hours: Vec<_> = sent(&bodies[0]).into_iter().map(|(_, h, input)| (h, input)).collect();

@@ -10,8 +10,11 @@ import type { ActivityRow, ProjectActivityRow, ProjectUsageRow, UsageRow } from 
 import { PROJECT_NAME } from './db.ts'
 import { fail, json } from './http.ts'
 
-/** 请求体格式的版本，和客户端 cloud::SCHEMA 是同一个数。2 多了按项目的两张表；1 是不认识项目的旧客户端，照收（它的桶里没有按项目的行） */
-const SCHEMAS = [1, 2]
+/**
+ * 请求体格式的版本，和客户端 cloud::SCHEMA 是同一个数。3 的活动多了改动的行数、字符数；2 多了按项目的两张表；
+ * 1、2 是旧客户端，照收（1 的桶里没有按项目的行，1、2 的活动没有改动量，记 0）
+ */
+const SCHEMAS = [1, 2, 3]
 /** 一次请求最多这么多个 (机器, 小时)、这么多行、这么大 */
 const MAX_BUCKETS = 500
 const MAX_ROWS = 5000
@@ -92,7 +95,8 @@ function usageRow(r: Record<string, unknown>, now: number): UsageRow {
   }
 }
 
-function activityRow(r: Record<string, unknown>, now: number): ActivityRow {
+function activityRow(r: Record<string, unknown>, now: number, churn: boolean): ActivityRow {
+  const n = (v: unknown) => (churn ? count(v) : 0)
   return {
     ...bucket(r, now),
     provider: provider(r.provider),
@@ -101,6 +105,10 @@ function activityRow(r: Record<string, unknown>, now: number): ActivityRow {
     tool_calls: count(r.tool_calls),
     tool_failures: count(r.tool_failures),
     wall_ms: count(r.wall_ms),
+    lines_added: n(r.lines_added),
+    lines_removed: n(r.lines_removed),
+    chars_added: n(r.chars_added),
+    chars_removed: n(r.chars_removed),
   }
 }
 
@@ -131,11 +139,12 @@ function capped(list: { machine: string, hour: number }[], max: number) {
 
 function parse(b: Record<string, unknown>, now: number) {
   const usage = rows(b.usage).map(r => usageRow(r, now))
-  const activity = rows(b.activity).map(r => activityRow(r, now))
-  // 按项目的行：只有认识项目的客户端（schema 2）才带。旧客户端的桶里没有它们，整桶覆盖时原有的也就清掉了
-  const withProjects = b.schema === 2
+  const churn = (b.schema as number) >= 3
+  const activity = rows(b.activity).map(r => activityRow(r, now, churn))
+  // 按项目的行：只有认识项目的客户端（schema 2 起）才带。旧客户端的桶里没有它们，整桶覆盖时原有的也就清掉了
+  const withProjects = (b.schema as number) >= 2
   const projectUsage: ProjectUsageRow[] = withProjects ? rows(b.project_usage).map(r => ({ ...usageRow(r, now), project: project(r.project) })) : []
-  const projectActivity: ProjectActivityRow[] = withProjects ? rows(b.project_activity).map(r => ({ ...activityRow(r, now), project: project(r.project) })) : []
+  const projectActivity: ProjectActivityRow[] = withProjects ? rows(b.project_activity).map(r => ({ ...activityRow(r, now, churn), project: project(r.project) })) : []
   // 现在什么都没有了的小时：只清空，不写入
   const empty = rows(b.empty).map(r => bucket(r, now))
   check(usage.length + activity.length + projectUsage.length + projectActivity.length <= MAX_ROWS)

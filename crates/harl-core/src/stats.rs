@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, HashMap};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::churn::{self, Churn};
 use crate::composition::{self, Composer, Mix};
 use crate::event::{Event, Kind, Review, Role, Signal, ToolCategory, Usage, Verdict};
 use crate::programs;
@@ -271,6 +272,9 @@ pub struct TurnStat {
     /// 这个 turn 里各步 prompt（新输入 + 缓存读写）按上下文组成拆开之和；只算报了 usage 的步
     #[serde(default, skip_serializing_if = "Mix::is_empty")]
     pub composition: Mix,
+    /// 编辑工具增删的行数和字符数，只算成功的调用（见 churn）
+    #[serde(default, skip_serializing_if = "Churn::is_empty")]
+    pub churn: Churn,
 }
 
 /// 协作节点的计数（见 event::Signal）
@@ -302,7 +306,7 @@ impl Signals {
 }
 
 /// SessionStats 的口径版本：本文件的算法或任何 normalizer 的输出口径变了就 +1，index.db 里按 tree 缓存的旧统计自动作废
-pub const STATS_VERSION: u32 = 16;
+pub const STATS_VERSION: u32 = 17;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct SessionStats {
@@ -335,6 +339,9 @@ pub struct SessionStats {
     /// 全部 turn 的 composition 之和
     #[serde(default, skip_serializing_if = "Mix::is_empty")]
     pub composition: Mix,
+    /// 全部 turn 的 churn 之和
+    #[serde(default, skip_serializing_if = "Churn::is_empty")]
+    pub churn: Churn,
 }
 
 /// last_user 截到多少个字符
@@ -387,6 +394,8 @@ struct Pending {
     category: ToolCategory,
     /// shell 调用用到的程序（结果失败时记到它们头上）
     programs: Vec<String>,
+    /// 按参数算的改动量，结果成功才记
+    churn: Churn,
 }
 
 #[derive(Clone)]
@@ -511,19 +520,25 @@ impl Folder {
                             record_use(&mut cur.stat.programs, p, ev.ts, None);
                         }
                     }
-                    let p = Pending { ts: ev.ts, name: tool.name.clone(), category, programs: progs };
+                    let churn = churn::of_call(&tool.name, category, tool.input.as_ref());
+                    let p = Pending { ts: ev.ts, name: tool.name.clone(), category, programs: progs, churn };
                     self.pending.insert(tool.call_id.clone(), p);
                 }
                 Kind::ToolResult => {
-                    let Pending { ts: start, name, category: cat, programs: progs } =
+                    let Pending { ts: start, name, category: cat, programs: progs, churn: by_input } =
                         self.pending.remove(&tool.call_id).unwrap_or_else(|| Pending {
                             ts: None,
                             name: tool.name.clone(),
                             category: tool.category.unwrap_or_default(),
                             programs: Vec::new(),
+                            churn: Churn::default(),
                         });
                     let name = if name.is_empty() { tool.name.clone() } else { name };
                     let failed = tool.failed();
+                    if !failed {
+                        // 结果行上有实际落盘的 diff 就用它，参数只是意图
+                        self.add_churn(&churn::of_result(&ev.ext).unwrap_or(by_input));
+                    }
                     if failed {
                         for p in &progs {
                             self.out.programs.entry(p.clone()).or_default().failures += 1;
@@ -560,6 +575,11 @@ impl Folder {
             }
         }
 
+        // dsh run_code 派发的嵌套调用：派发事件自带成败
+        if let Some(c) = churn::of_dispatch(&ev.ext) {
+            self.add_churn(&c);
+        }
+
         // 上下文组成、skill 加载
         if let Some(load) = self.composer.push(ev) {
             let tables = std::iter::once(&mut self.out.skills).chain(self.turn.as_mut().map(|c| &mut c.stat.skills));
@@ -583,6 +603,13 @@ impl Folder {
 
         if ev.ts.is_some() {
             self.last_ts = ev.ts;
+        }
+    }
+
+    fn add_churn(&mut self, c: &Churn) {
+        self.out.churn.add(c);
+        if let Some(cur) = &mut self.turn {
+            cur.stat.churn.add(c);
         }
     }
 

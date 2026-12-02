@@ -72,7 +72,7 @@ async function demoUsage(userId: number, now: number) {
       if (project) projectUsage.push({ ...row, project })
     }
     for (const provider of providers) {
-      const row = { machine, hour, provider, sessions_started: noise > 0.7 ? 1 : 0, turns: 1 + Math.round(noise * 5), tool_calls: 20, tool_failures: 1, wall_ms: Math.round(1_200_000 + noise * 1_800_000) }
+      const row = { machine, hour, provider, sessions_started: noise > 0.7 ? 1 : 0, turns: 1 + Math.round(noise * 5), tool_calls: 20, tool_failures: 1, wall_ms: Math.round(1_200_000 + noise * 1_800_000), lines_added: Math.round(noise * 160), lines_removed: Math.round(noise * noise * 70), chars_added: Math.round(noise * 160 * 42), chars_removed: Math.round(noise * noise * 70 * 38) }
       activity.push(row)
       if (project) projectActivity.push({ ...row, project })
     }
@@ -86,7 +86,7 @@ async function demoUsage(userId: number, now: number) {
       const [machine, hour] = k.split('|')
       return { machine: machine!, hour: Number(hour) }
     })
-    await db.putBuckets(userId, self, 16, [self, other], buckets, inBatch(usage), inBatch(activity), { usage: inBatch(projectUsage), activity: inBatch(projectActivity) }, now)
+    await db.putBuckets(userId, self, 17, [self, other], buckets, inBatch(usage), inBatch(activity), { usage: inBatch(projectUsage), activity: inBatch(projectActivity) }, now)
   }
   // 合计和活动公开，模型凭链接，harness 私有：三种级别在页面上都看得到
   await db.setVisibility(userId, JSON.stringify({ totals: 'public', activity: 'public', models: 'link' }))

@@ -108,11 +108,16 @@ README ──(卡片的 SVG)─────────────────�
 - **activity**：键为 `(machine_id, hour, provider)`，字段有：
   - `sessions_started`：按会话第一个带时间的 turn 归到小时，保证可以相加；不按“活跃会话数”统计，因为跨小时的活跃会话无法相加。一个 turn 都没有的会话不计，和仪表盘的会话数同一口径（子 agent 的会话文件也各算一个）。
   - `turns`、`tool_calls`、`tool_failures`、`wall_ms`。
+  - `lines_added`、`lines_removed`、`chars_added`、`chars_removed`：编辑工具增删的行数和字符数（`crates/harl-core/src/churn.rs`）。
+    只算成功的调用。Claude Code 用结果里实际落盘的 diff（覆盖写的 Write 也有）；其他 harness 看调用参数：
+    `old_string` / `new_string` 一类去掉首尾相同的行后计差，`apply_patch` 的补丁按 `+` / `-` 行计（含 Codex 在 shell 和 exec 里嵌的补丁），
+    dsh 按 run_code 派发的嵌套调用计。字符按 Unicode 字符计，不含换行，不含补丁的上下文行。
+    看不到的：覆盖已有文件的写入没有旧内容时只记新增；agent 用 shell 命令（sed、脚本）改的文件不计；临时目录里写的文件和仓库里的一样计。
 
 归属规则：一个 turn 的全部 token 和计数都记到该 turn `ts` 所在的小时。跨整点的 turn 不拆分，没有 `ts` 的 turn 不计。
 这和本地仪表盘是同一口径，所以全部桶加起来等于不带过滤的 `/api/summary` 合计（`crates/harl/src/cloud/rollup.rs` 的测试守着）。
 
-**不上传**：路径、session id、提示词、工具名与参数（MCP 工具名里带服务器名）、skill 名（自定义 skill 名可能暴露私有信息）。机器名默认是 `machine-<id 前 6 位>`，不用 hostname，用户可以自己改。
+**不上传**：路径、session id、提示词、工具名与参数（改动量只是四个数，不带文件名和内容）（MCP 工具名里带服务器名）、skill 名（自定义 skill 名可能暴露私有信息）。机器名默认是 `machine-<id 前 6 位>`，不用 hostname，用户可以自己改。
 
 **项目名默认也不上传**。只有用户在本地配置里逐个点了名的项目才带着他起的那个名字上传，多出两张按项目的表（见「项目」）；没点名的会话只进上面两张表的合计。
 
@@ -124,17 +129,19 @@ README ──(卡片的 SVG)─────────────────�
 
 ```json
 {
-  "schema": 2,
-  "stats_v": 16,
+  "schema": 3,
+  "stats_v": 17,
   "usage":    [{ "machine": "…", "hour": "2026-10-14T09:00:00Z", "provider": "claude-code", "model": "claude-opus-5-5", "steps": 12, "tokens": { … }, "model_ms": 81234 }],
-  "activity": [{ "machine": "…", "hour": "2026-10-14T09:00:00Z", "provider": "claude-code", "sessions_started": 1, "turns": 4, "tool_calls": 30, "tool_failures": 1, "wall_ms": 610000 }],
+  "activity": [{ "machine": "…", "hour": "2026-10-14T09:00:00Z", "provider": "claude-code", "sessions_started": 1, "turns": 4, "tool_calls": 30, "tool_failures": 1, "wall_ms": 610000, "lines_added": 120, "lines_removed": 18, "chars_added": 4310, "chars_removed": 602 }],
   "project_usage":    [{ "machine": "…", "hour": "…", "project": "harl", "provider": "…", "model": "…", "steps": 9, "tokens": { … }, "model_ms": 60000 }],
-  "project_activity": [{ "machine": "…", "hour": "…", "project": "harl", "provider": "…", "sessions_started": 1, "turns": 3, "tool_calls": 22, "tool_failures": 0, "wall_ms": 480000 }],
+  "project_activity": [{ "machine": "…", "hour": "…", "project": "harl", "provider": "…", "sessions_started": 1, "turns": 3, "tool_calls": 22, "tool_failures": 0, "wall_ms": 480000, "lines_added": 80, "lines_removed": 9, "chars_added": 2950, "chars_removed": 301 }],
   "empty":    [{ "machine": "…", "hour": "2026-10-13T22:00:00Z" }]
 }
 ```
 
 - `schema` 是这份格式的版本；`stats_v` 是算出这些数字的统计口径版本（`STATS_VERSION`）。
+- `schema: 3` 的活动行（`activity` 和 `project_activity`）多了四个改动量，必须带。`schema: 1`、`2` 的旧客户端照收，改动量记 0；
+  客户端升级后 `stats_v` 变了、每个小时的行也变了，会把全部小时重报一遍，历史随之补齐。
 - `schema: 2` 多了 `project_usage` 和 `project_activity`：行的形状和上面两张一样，多一个 `project`，只含点过名的项目的会话。
   `usage` / `activity` 照旧是全部会话的合计，按项目的行是它的一部分，不是另外加上去的。同一个桶里按项目的行也是整桶覆盖。
   按项目的行每个数都不能超过合计里对应的那一行（同一个机器、小时、provider、模型），也不能没有对应的合计，不然整个请求不收。
@@ -227,6 +234,7 @@ CREATE TABLE usage (
 CREATE TABLE activity (
   user_id INTEGER NOT NULL, machine_id TEXT NOT NULL, hour INTEGER NOT NULL, provider TEXT NOT NULL,
   sessions_started INTEGER, turns INTEGER, tool_calls INTEGER, tool_failures INTEGER, wall_ms INTEGER,
+  lines_added INTEGER, lines_removed INTEGER, chars_added INTEGER, chars_removed INTEGER,  -- 0005_churn.sql，默认 0
   PRIMARY KEY (user_id, machine_id, hour, provider)
 );
 ```
@@ -292,7 +300,7 @@ CREATE TABLE activity (
 | `totals` | tokens、等价费用、会话数、时间的合计，以及和上一期的对比 | `tokens`、`cost`、`sessions`、`hours` | `summary` |
 | `models` | 按模型的 tokens 和费用 | `model` | `models` |
 | `providers` | 按 harness 的 tokens 和会话数 | – | – |
-| `activity` | 按天的用量、星期 × 小时的热力图（看得出作息） | – | `tokens`、`cost`、`time`、`sessions`、`trend`、`heatmap` |
+| `activity` | 按天的用量、星期 × 小时的热力图（看得出作息） | – | `tokens`、`cost`、`time`、`sessions`、`lines`、`chars`、`trend`、`heatmap` |
 
 - **合计是其余各面的前提**：按模型、按 harness、按天的数字加起来就是合计，公开了它们就等于公开了合计。所以别的面不能比合计更开放——
   服务端不收这样的设置，设置页里抬高别的面会把合计带上去，压低合计会把别的面带下来。
@@ -399,6 +407,8 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 | `cost` | 等价费用（美元）、涨跌、每个活跃日的平均；右边是累计费用的折线 | `30d` |
 | `time` | Agent 时长、涨跌、会话数和活跃天数；右边是按天的柱子和均值线 | `30d` |
 | `sessions` | 会话数、涨跌、每个会话平均几轮和多少 tokens；右边是按天的柱子和均值线 | `30d` |
+| `lines` | 新增和删除的行数、增删合计的涨跌、净增和有改动的天数；右边新增朝上、删除朝下的柱子 | `30d` |
+| `chars` | 同 `lines`，按字符数 | `30d` |
 | `summary` | tokens、等价费用、会话数、时长四个数 | `30d` |
 | `models` | 模型占比：一条分段的横条加图例，前 5 名各一种颜色，其余并成"其他" | `30d` |
 | `trend` | 按天的 tokens 柱状图，范围长了按周 | `30d` |

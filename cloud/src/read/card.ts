@@ -2,6 +2,7 @@
 //
 // 版式统一：深色（或白色）圆角底，左上角图标加标题，右上角是谁的、什么范围。
 // 指标卡（tokens / cost / time / sessions）左边一个大数、和上一期比的涨跌、一行补充，右边一张小图：
+// 改动卡（lines / chars）同样的版式，大数是新增和删除两个数，图是新增朝上、删除朝下的柱子。
 // 虚线网格、右侧刻度、峰值用空心点标出数值、最后一个点是带光圈的实心点。
 //
 // 图的规矩（dataviz）：文字用文字色，不用系列色；两个以上的系列一定有图例；相邻的色块之间留 2px 的底色；
@@ -11,9 +12,10 @@
 
 import { compact, duration, esc, usd } from './format.ts'
 import type { DayRow, Summary } from './summary.ts'
+import { CHURN } from './summary.ts'
 import type { Facet } from './visibility.ts'
 
-export const CARDS = ['tokens', 'cost', 'time', 'sessions', 'summary', 'models', 'trend', 'heatmap'] as const
+export const CARDS = ['tokens', 'cost', 'time', 'sessions', 'lines', 'chars', 'summary', 'models', 'trend', 'heatmap'] as const
 export type CardKind = (typeof CARDS)[number]
 
 /**
@@ -25,13 +27,15 @@ export const CARD_FACETS: Record<CardKind, Facet[]> = {
   cost: ['activity', 'totals'],
   time: ['activity', 'totals'],
   sessions: ['activity', 'totals'],
+  lines: ['activity', 'totals'],
+  chars: ['activity', 'totals'],
   summary: ['totals'],
   models: ['models'],
   trend: ['activity'],
   heatmap: ['activity'],
 }
 /** 没指定范围时：热力图看一年，其余看 30 天 */
-export const CARD_RANGE: Record<CardKind, string> = { tokens: '30d', cost: '30d', time: '30d', sessions: '30d', summary: '30d', models: '30d', trend: '30d', heatmap: '365d' }
+export const CARD_RANGE: Record<CardKind, string> = { tokens: '30d', cost: '30d', time: '30d', sessions: '30d', lines: '30d', chars: '30d', summary: '30d', models: '30d', trend: '30d', heatmap: '365d' }
 
 export const THEMES = ['dark', 'light'] as const
 export type Theme = (typeof THEMES)[number]
@@ -52,6 +56,9 @@ interface Palette {
   pill: string
   /** 每种卡片一个强调色：图标和图用它，文字不用 */
   accent: Record<'tokens' | 'cost' | 'time' | 'sessions' | 'blue' | 'models', string>
+  /** 改动卡的新增、删除 */
+  added: string
+  removed: string
   /** 分类色，按这个顺序发，不循环：第 6 个起并进"其他" */
   series: string[]
   other: string
@@ -71,6 +78,8 @@ const PALETTE: Record<Theme, Palette> = {
     dot: '#ffffff',
     pill: '#1c1c20',
     accent: { tokens: '#f5b544', cost: '#4cd69b', time: '#a78bfa', sessions: '#38bdf8', blue: '#4f8fe6', models: '#f472b6' },
+    added: '#4ade80',
+    removed: '#f87171',
     series: ['#4f8fe6', '#ae4e22', '#1cab93', '#bb8b1c', '#cf6f96'],
     other: '#6b6b70',
     ramp: ['#184f95', '#256abf', '#3987e5', '#9ec5f4'],
@@ -86,6 +95,8 @@ const PALETTE: Record<Theme, Palette> = {
     dot: '#18181b',
     pill: '#f4f4f5',
     accent: { tokens: '#c7860a', cost: '#13a06b', time: '#7c5ce6', sessions: '#0284c7', blue: '#2a78d6', models: '#d9709a' },
+    added: '#1a9e52',
+    removed: '#d94848',
     series: ['#2a78d6', '#c45920', '#12a594', '#d6960a', '#d9709a'],
     other: '#8f8f94',
     ramp: ['#9ec5f4', '#6da7ec', '#3987e5', '#184f95'],
@@ -96,17 +107,17 @@ const WORDS: Record<Lang, Record<string, string>> = {
   'en': {
     tokens: 'Tokens', cost: 'Est. cost', sessions: 'Sessions', time: 'Agent time', models: 'Models', overview: 'Overview', activity: 'Activity',
     perDay: 'Tokens per day', perWeek: 'Tokens per week', perMonth: 'Tokens per month', other: 'Other', private: 'private', all: 'all time', days: 'last {n} days',
-    less: 'less', more: 'more', none: 'no data', avg: 'avg', peakOn: 'Peak {v} on {d}', activeDays: '{d} active days', perActive: '{v} per active day', sessionsDays: '{s} sessions · {d} active days', perSession: '{t} turns · {v} tokens per session', tokensTotal: '{v} tokens',
+    less: 'less', more: 'more', none: 'no data', avg: 'avg', peakOn: 'Peak {v} on {d}', activeDays: '{d} active days', perActive: '{v} per active day', sessionsDays: '{s} sessions · {d} active days', perSession: '{t} turns · {v} tokens per session', lines: 'Lines changed', chars: 'Characters changed', netDays: 'Net {n} · {d} days with edits', tokensTotal: '{v} tokens',
   },
   'zh-CN': {
     tokens: 'Tokens', cost: '等价费用', sessions: '会话', time: 'Agent 时长', models: '模型', overview: '概览', activity: '活动',
     perDay: '每日 tokens', perWeek: '每周 tokens', perMonth: '每月 tokens', other: '其他', private: '未公开', all: '全部', days: '最近 {n} 天',
-    less: '少', more: '多', none: '没有数据', avg: '均值', peakOn: '峰值 {v}（{d}）', activeDays: '{d} 个活跃日', perActive: '每个活跃日 {v}', sessionsDays: '{s} 个会话 · {d} 个活跃日', perSession: '每个会话 {t} 轮 · {v} tokens', tokensTotal: '{v} tokens',
+    less: '少', more: '多', none: '没有数据', avg: '均值', peakOn: '峰值 {v}（{d}）', activeDays: '{d} 个活跃日', perActive: '每个活跃日 {v}', sessionsDays: '{s} 个会话 · {d} 个活跃日', perSession: '每个会话 {t} 轮 · {v} tokens', lines: '改动行数', chars: '改动字符数', netDays: '净增 {n} · {d} 天有改动', tokensTotal: '{v} tokens',
   },
   'ja': {
     tokens: 'トークン', cost: '相当費用', sessions: 'セッション', time: 'Agent 時間', models: 'モデル', overview: '概要', activity: 'アクティビティ',
     perDay: '日別トークン', perWeek: '週別トークン', perMonth: '月別トークン', other: 'その他', private: '非公開', all: '全期間', days: '直近 {n} 日',
-    less: '少', more: '多', none: 'データなし', avg: '平均', peakOn: 'ピーク {v}（{d}）', activeDays: 'アクティブ {d} 日', perActive: 'アクティブ日あたり {v}', sessionsDays: '{s} セッション · アクティブ {d} 日', perSession: 'セッションあたり {t} ターン · {v} トークン', tokensTotal: '{v} トークン',
+    less: '少', more: '多', none: 'データなし', avg: '平均', peakOn: 'ピーク {v}（{d}）', activeDays: 'アクティブ {d} 日', perActive: 'アクティブ日あたり {v}', sessionsDays: '{s} セッション · アクティブ {d} 日', perSession: 'セッションあたり {t} ターン · {v} トークン', lines: '変更行数', chars: '変更文字数', netDays: '純増 {n} · 編集した日 {d} 日', tokensTotal: '{v} トークン',
   },
 }
 
@@ -131,6 +142,8 @@ const ICONS: Record<CardKind, string> = {
   cost: 'M8 1.5a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13 M10.2 5.9c-.4-.7-1.2-1.1-2.2-1.1-1.2 0-2.1.6-2.1 1.6 0 2.2 4.4 1.1 4.4 3.4 0 1-.9 1.7-2.3 1.7-1.1 0-1.9-.4-2.3-1.2 M8 3.6v1.2 M8 11.4v1.1',
   time: 'M8 1.5a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13 M8 4.6V8l2.4 1.5',
   sessions: 'M3 2.5h10a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H7.5L4.5 14v-2.5H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5Z M5 6h6 M5 8.5h4',
+  lines: 'M2 4.5h5 M4.5 2v5 M9 11.5h5 M12.5 2.5l-9 11',
+  chars: 'M3 4V2.5h10V4 M8 2.5v11 M6 13.5h4',
   summary: 'M2 2h5v5H2Z M9 2h5v5H9Z M2 9h5v5H2Z M9 9h5v5H9Z',
   models: 'M8 1.5 14 4.8v6.4L8 14.5 2 11.2V4.8Z M2 4.8 8 8l6-3.2 M8 8v6.5',
   trend: 'M2.5 14.5V9.5 M6.2 14.5V5 M9.8 14.5V7.5 M13.5 14.5V2',
@@ -195,8 +208,13 @@ function hidden(width: number, height: number, p: Palette, o: CardOptions, head:
 
 // ---------- 数据：范围里的每一天，长了按周、按月并 ----------
 
-type Field = 'total_tokens' | 'cost_usd' | 'sessions' | 'turns' | 'wall_ms'
-const FIELDS: Field[] = ['total_tokens', 'cost_usd', 'sessions', 'turns', 'wall_ms']
+type Field = Exclude<keyof DayRow, 'date'>
+const FIELDS: Field[] = ['total_tokens', 'cost_usd', 'sessions', 'turns', 'wall_ms', ...CHURN]
+
+/** 一天全是 0 */
+function emptyDay(date: string): DayRow {
+  return { date, ...Object.fromEntries(FIELDS.map(k => [k, 0])) } as DayRow
+}
 
 /** 范围里的每个本地日（没数据的补 0），按日期升序 */
 function dailySeries(s: Summary): DayRow[] {
@@ -209,7 +227,7 @@ function dailySeries(s: Summary): DayRow[] {
   const out: DayRow[] = []
   for (let d = first; d <= last && out.length < 3700; d++) {
     const date = new Date(d * day * 1000).toISOString().slice(0, 10)
-    out.push(have.get(date) ?? { date, total_tokens: 0, cost_usd: 0, sessions: 0, turns: 0, wall_ms: 0 })
+    out.push(have.get(date) ?? emptyDay(date))
   }
   return out
 }
@@ -220,7 +238,7 @@ type Unit = 'day' | 'week' | 'month'
 function bucketed(days: DayRow[]): { unit: Unit, rows: DayRow[] } {
   if (days.length <= 92) return { unit: 'day', rows: days }
   const merge = (group: DayRow[], date: string): DayRow => {
-    const row = { date, total_tokens: 0, cost_usd: 0, sessions: 0, turns: 0, wall_ms: 0 }
+    const row = emptyDay(date)
     for (const d of group) for (const k of FIELDS) row[k] += d[k]
     return row
   }
@@ -409,7 +427,7 @@ function metricCard(kind: MetricKind, s: Summary, p: Palette, o: CardOptions, w:
     left += svg
     x += pw + 10
   }
-  const peakDay = days.reduce((a, d) => (d[field] > a[field] ? d : a), days[0] ?? { date: '', total_tokens: 0, cost_usd: 0, sessions: 0, turns: 0, wall_ms: 0 })
+  const peakDay = days.reduce((a, d) => (d[field] > a[field] ? d : a), days[0] ?? emptyDay(''))
   const note = total <= 0
     ? w.none!
     : kind === 'tokens'
@@ -438,6 +456,76 @@ function metricCard(kind: MetricKind, s: Summary, p: Palette, o: CardOptions, w:
     }
     chart = lineChart(values, ticks, plot, p, accent, fmt, kind === 'tokens')
   }
+  return frame(width, height, p, o, head, rangeText(s.range.key, w), left + chart)
+}
+
+// ---------- 改动卡：新增和删除 ----------
+
+/** 上下两组柱子：新增朝上、删除朝下，共用一个比例尺；0 线按两边的最大值分开高度，删得少时下半截就矮 */
+function churnChart(up: number[], down: number[], ticks: string[], plot: Plot, p: Palette, fmt: (v: number) => string): string {
+  const [maxUp, maxDown] = [Math.max(...up, 0), Math.max(...down, 0)]
+  const span = plot.base - plot.top
+  // 两边都至少留 8px，一边是 0 时也看得出是上下两半
+  const zero = Math.round(Math.min(plot.base - 8, Math.max(plot.top + 8, plot.top + (span * maxUp) / Math.max(1, maxUp + maxDown))))
+  const k = Math.min((zero - plot.top) / Math.max(1, maxUp), (plot.base - zero) / Math.max(1, maxDown))
+  const n = up.length
+  const band = (plot.x1 - plot.x0) / n
+  const barW = Math.max(1, Math.min(14, band - 2))
+  const bar = (i: number, v: number, sign: 1 | -1, fill: string) => {
+    if (v <= 0) return ''
+    const h = Math.max(1.5, v * k)
+    const x = plot.x0 + i * band + (band - barW) / 2
+    const r = Math.min(3, barW / 2, h)
+    // 朝数据的一端圆角，贴 0 线的一端直的；上下之间留 1px 底色
+    const y0 = zero - sign
+    const tip = y0 - sign * h
+    const d = `M${f1(x)} ${y0}V${f1(tip + sign * r)}a${f1(r)} ${f1(r)} 0 0 ${sign === 1 ? 1 : 0} ${f1(r)} ${f1(-sign * r)}h${f1(barW - 2 * r)}a${f1(r)} ${f1(r)} 0 0 ${sign === 1 ? 1 : 0} ${f1(r)} ${f1(sign * r)}V${y0}Z`
+    return `<path class="bar" d="${d}" fill="${fill}"/>`
+  }
+  const dash = (y: number) => `<line x1="${plot.x0}" y1="${f1(y) + 0.5}" x2="${plot.x1}" y2="${f1(y) + 0.5}" stroke="${p.grid}" stroke-dasharray="2 4"/>`
+  const label = (y: number, s: string) => text(plot.axis, y + 3.5, s, `font-size="10" fill="${p.text3}" text-anchor="end" ${NUM}`)
+  const xs = [[plot.x0, ticks[0] ?? '', 'start'], [plot.x1, ticks.at(-1) ?? '', 'end']] as const
+  return dash(plot.top) + dash(plot.base)
+    + `<line x1="${plot.x0}" y1="${zero + 0.5}" x2="${plot.x1}" y2="${zero + 0.5}" stroke="${p.line}"/>`
+    + (maxUp > 0 ? label(plot.top, `+${fmt(maxUp)}`) : '') + (maxDown > 0 ? label(plot.base, `−${fmt(maxDown)}`) : '')
+    + up.map((v, i) => bar(i, v, 1, p.added)).join('') + down.map((v, i) => bar(i, v, -1, p.removed)).join('')
+    + xs.map(([x, s, anchor]) => text(x, plot.base + 16, s, `font-size="10" fill="${p.text3}" text-anchor="${anchor}" ${NUM}`)).join('')
+}
+
+function churnCard(kind: 'lines' | 'chars', s: Summary, p: Palette, o: CardOptions, w: Record<string, string>): string {
+  const [width, height] = [WIDTH, 124]
+  const head: Head = { kind, title: w[kind]!, accent: p.added }
+  if (!s.activity) return hidden(width, height, p, o, head, w)
+
+  const [addKey, delKey] = kind === 'lines' ? (['lines_added', 'lines_removed'] as const) : (['chars_added', 'chars_removed'] as const)
+  const days = dailySeries(s)
+  const added = days.reduce((n, d) => n + d[addKey], 0)
+  const removed = days.reduce((n, d) => n + d[delKey], 0)
+
+  // 左边：新增是大数，删除跟在后面小一号；正负号用新增、删除的颜色，数字用文字色
+  const [num, unit] = split(compact(added))
+  const [dnum, dunit] = split(compact(removed))
+  let left = `<text x="${PAD}" y="80" font-size="38" font-weight="500" letter-spacing="-1" fill="${p.text}" ${NUM}>`
+    + `<tspan fill="${p.added}">+</tspan>${esc(num)}`
+    + (unit ? `<tspan dx="3" font-size="18" letter-spacing="0" fill="${p.text2}">${esc(unit)}</tspan>` : '')
+    + `<tspan dx="12" font-size="22" letter-spacing="0" fill="${p.removed}">−</tspan><tspan font-size="22" letter-spacing="0" fill="${p.text2}">${esc(dnum + dunit)}</tspan>`
+    + `</text>`
+  const prev = s.totals?.previous
+  const before = prev ? prev[addKey] + prev[delKey] : 0
+  let x = PAD
+  if (before > 0) {
+    const [svg, pw] = pill(x, 108, added + removed, before, p, p.added)
+    left += svg
+    x += pw + 10
+  }
+  const net = added - removed
+  const edited = days.filter(d => d[addKey] + d[delKey] > 0).length
+  const note = added + removed <= 0 ? w.none! : w.netDays!.replace('{n}', `${net < 0 ? '−' : '+'}${compact(Math.abs(net))}`).replace('{d}', String(edited))
+  left += text(x, 108, note, `font-size="12" fill="${p.text3}" ${NUM}`)
+
+  const plot: Plot = { x0: 302, x1: 442, top: 48, base: 92, axis: width - PAD }
+  const { unit: by, rows } = bucketed(days)
+  const chart = churnChart(rows.map(r => r[addKey]), rows.map(r => r[delKey]), rows.map(r => tick(r.date, by)), plot, p, compact)
   return frame(width, height, p, o, head, rangeText(s.range.key, w), left + chart)
 }
 
@@ -623,11 +711,12 @@ export function card(kind: CardKind, summary: Summary | null, o: CardOptions): s
   const p = PALETTE[o.theme]
   const w = WORDS[o.lang]
   if (!summary) {
-    const title = { tokens: w.tokens, cost: w.cost, time: w.time, sessions: w.sessions, summary: w.overview, models: w.models, trend: w.perDay, heatmap: w.activity }[kind]!
-    const height = { tokens: 124, cost: 124, time: 124, sessions: 124, summary: 104, models: 136, trend: 132, heatmap: 124 }[kind]
+    const title = { tokens: w.tokens, cost: w.cost, time: w.time, sessions: w.sessions, lines: w.lines, chars: w.chars, summary: w.overview, models: w.models, trend: w.perDay, heatmap: w.activity }[kind]!
+    const height = { tokens: 124, cost: 124, time: 124, sessions: 124, lines: 124, chars: 124, summary: 104, models: 136, trend: 132, heatmap: 124 }[kind]
     return hidden(WIDTH, height, p, o, { kind, title, accent: p.text3 }, w)
   }
   if (kind === 'tokens' || kind === 'cost' || kind === 'time' || kind === 'sessions') return metricCard(kind, summary, p, o, w)
+  if (kind === 'lines' || kind === 'chars') return churnCard(kind, summary, p, o, w)
   if (kind === 'summary') return summaryCard(summary, p, o, w)
   if (kind === 'models') return modelsCard(summary, p, o, w)
   if (kind === 'trend') return trendCard(summary, p, o, w)
