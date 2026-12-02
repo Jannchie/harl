@@ -281,9 +281,9 @@ test('徽章：看不到就是灰色的 private，不是 404', async () => {
   assert.deepEqual([...odd.searchParams.keys()].sort(), ['label', 'url'])
 })
 
-test('卡片：四种都画得出来；看不到的是一张写着 private 的图', async () => {
+test('卡片：每种都画得出来；看不到的是一张写着 private 的图', async () => {
   const { svc, b } = await seeded()
-  const cards = ['summary', 'models', 'trend', 'heatmap']
+  const cards = ['tokens', 'cost', 'time', 'summary', 'models', 'trend', 'heatmap']
   for (const kind of cards) {
     const r = await svc.raw(`/card/alice/${kind}.svg`, b.cookie)
     assert.deepEqual([r.status, r.headers.get('content-type'), r.headers.get('content-security-policy')], [200, 'image/svg+xml; charset=utf-8', 'default-src \'none\'; style-src \'unsafe-inline\''], kind)
@@ -292,11 +292,16 @@ test('卡片：四种都画得出来；看不到的是一张写着 private 的�
   await publish(b, { totals: 'public', models: 'public', activity: 'public' })
   const get = async (path: string) => (await svc.raw(path)).text
   const overview = await get('/card/alice/summary.svg?lang=zh-CN')
-  for (const piece of ['>3.6M<', '>等价费用<', '>4<', '>3.0h<', 'harl · @alice · 最近 30 天']) assert.ok(overview.includes(piece), piece)
+  for (const piece of ['>3.6M<', '>等价费用<', '>4<', '>3.0h<', '@alice · 最近 30 天']) assert.ok(overview.includes(piece), piece)
   const models = await get('/card/alice/models.svg?theme=light')
   for (const piece of ['>Claude Opus 5<', '>house-model<', '>86%<', '>14%<', 'fill="#ffffff"']) assert.ok(models.includes(piece), piece)
   // 趋势：30 天里有数据的两天各一根柱子；热力图：一年的每一天一格，外加图例的五格
-  assert.equal((await get('/card/alice/trend.svg')).match(/<path /g)?.length, 2)
+  assert.equal((await get('/card/alice/trend.svg')).match(/<path class="bar"/g)?.length, 2)
+  // 指标卡：大数拆成数字和单位；30 天比上一期（10 月那 400 万）少了 10%；时长按天是柱子
+  const tokens = await get('/card/alice/tokens.svg')
+  for (const piece of ['>3.6<tspan', '>M</tspan>', '↓</tspan> 10%', 'Peak 2.5M on 11-30']) assert.ok(tokens.includes(piece), piece)
+  assert.ok((await get('/card/alice/cost.svg?lang=ja')).includes('>相当費用<'))
+  assert.equal((await get('/card/alice/time.svg')).match(/<path class="bar"/g)?.length, 2)
   const heat = await get('/card/alice/heatmap.svg')
   assert.equal(heat.match(/<rect /g)?.length, 1 + 365 + 5)
   assert.ok(heat.includes('<title>2026-11-30  2.5M</title>'))
@@ -461,9 +466,9 @@ test('按项目的徽章和卡片', async () => {
   const to = new URL((await svc.raw('/badge/alice/tokens.svg?project=harl&style=flat')).headers.get('location')!)
   assert.equal(to.searchParams.get('url'), 'https://harl.test/badge/alice/tokens.json?project=harl')
 
-  // 卡片的页脚写着是哪个项目；看不到的项目不写名字
+  // 卡片的右上角写着是哪个项目；看不到的项目不写名字
   const shown = (await svc.raw('/card/alice/summary.svg?project=HARL')).text
-  for (const piece of ['>3.1M<', 'harl · @alice · harl · last 30 days']) assert.ok(shown.includes(piece), piece)
+  for (const piece of ['>3.1M<', '@alice · harl · last 30 days']) assert.ok(shown.includes(piece), piece)
   const hidden = (await svc.raw('/card/alice/summary.svg?project=side')).text
   assert.ok(hidden.includes('>private<') && !hidden.includes('side'))
 })
