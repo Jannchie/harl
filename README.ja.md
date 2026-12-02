@@ -2,9 +2,17 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 日本語
 
+<p>
+  <a href="https://github.com/Jannchie/harl/releases/latest"><img src="https://img.shields.io/github/v/release/Jannchie/harl" alt="release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="license"></a>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/badge/jannchie/tokens.svg?project=harl&amp;range=all&amp;lang=ja" alt="Harness トークン"></a>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/badge/jannchie/cost.svg?project=harl&amp;range=all&amp;lang=ja" alt="Harness 費用"></a>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/badge/jannchie/hours.svg?project=harl&amp;range=all&amp;lang=ja" alt="Harness 時間"></a>
+</p>
+
 harl は AI コーディングエージェント（Claude Code、Codex、preferred-harness（pfh）、dsh）のセッションログを、ローカルの追記専用・コンテンツアドレス方式のストアにアーカイブし、会話の閲覧とトークン使用量・費用・所要時間の分析を行う Web ダッシュボードを提供する。
 
-各ハーネスは自身のログをローテーション、圧縮、削除する。harl はすべてのバージョンをバイト単位で正確に保存する。capture ごとに未保存の行のみを格納するため、520 MiB のログディレクトリはアーカイブ後に約 150 MiB となり、以降の差分は通常数 KiB である。すべてのハーネスは共通のイベントストリームに正規化されるため、ダッシュボード上で同じ基準で比較できる。
+各ハーネスは自身のログをローテーション、圧縮、削除する。harl はすべてのバージョンをバイト単位で正確に保存する。capture ごとに未保存の行のみを格納するため、520 MiB のログディレクトリはアーカイブ後に約 150 MiB となり、以降の差分は通常数 KiB である。すべてのハーネスは共通のイベントストリームに正規化されるため、ダッシュボード上で同じ基準で比較できる。任意で [harl cloud](https://harl.jannchie.com) を使うと、1 時間ごとの合計をこのページにあるようなバッジとカードにできる。
 
 ## インストール
 
@@ -25,6 +33,8 @@ harl service install    # ログイン時に harl serve を起動し、終了し
 
 http://127.0.0.1:7461 を開く。サーバーは起動時に既存のセッションを capture し、以降はセッションフォルダを監視して差分を capture する。フォアグラウンドで実行する場合は `harl serve --open` を使う。
 
+ダッシュボードはセッションを git リポジトリ単位でまとめ（同じリポジトリのすべての clone と worktree を一つのプロジェクトとして扱う）、各セッションのトークン、費用、時間、コンテキスト使用量、会話全体を表示する。
+
 実行中のサーバーは新しいバージョンを自動でインストールする。`~/.harl/config.toml` で `[update] auto = false` を設定すると通知のみになる。手動の場合は `harl update` を実行する。
 
 ## 主なコマンド
@@ -38,6 +48,36 @@ harl --help                  # コマンド一覧
 ```
 
 Web UI と CLI は英語・簡体字中国語・日本語に対応する。Web UI はブラウザの言語に従い、サイドバーで切り替えられる。CLI は `HARL_LANG`、`LC_ALL` / `LANG`、システムの言語の順に参照する。
+
+## バッジとカード
+
+harl cloud が受け取るのは、モデルとハーネスごとの 1 時間単位の合計（トークン、費用、セッション数、時間）のみである。プロンプト、コード、ファイルパス、リポジトリのアドレスはマシンの外に出ない。すべての数値は初期状態で非公開であり、項目ごと・プロジェクトごとに公開またはリンク限定公開に変更できる。
+
+```sh
+harl cloud login           # ブラウザでパスキーにより一度確認する
+harl cloud project add     # リポジトリ内で実行：そのリポジトリを個別のプロジェクトとしてアップロードする
+harl cloud preview         # アップロードされる内容を表示する（何も送信しない）
+```
+
+バッジとカードは [harl.jannchie.com/embeds](https://harl.jannchie.com/embeds) で設定してコピーする。以下はこのリポジトリ自身の使用量を harl で集計したものである：
+
+<p>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/tokens.svg?project=harl&amp;range=all&amp;lang=ja" alt="harl tokens" width="49%"></a>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/cost.svg?project=harl&amp;range=all&amp;lang=ja" alt="harl cost" width="49%"></a>
+</p>
+<p>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/time.svg?project=harl&amp;range=all&amp;lang=ja" alt="harl time" width="49%"></a>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/summary.svg?project=harl&amp;range=all&amp;lang=ja" alt="harl summary" width="49%"></a>
+</p>
+<p>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/trend.svg?project=harl&amp;lang=ja" alt="harl trend" width="49%"></a>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/models.svg?project=harl&amp;range=all&amp;lang=ja" alt="harl models" width="49%"></a>
+</p>
+<p>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/heatmap.svg?project=harl&amp;lang=ja" alt="harl heatmap"></a>
+</p>
+
+カードの種類は `tokens`、`cost`、`time`、`summary`、`models`、`trend`、`heatmap`、バッジの種類は `tokens`、`cost`、`sessions`、`hours`、`model` である。URL には `project`、`range`（`7d`、`30d`、`90d`、`365d`、`all`、月、ISO 週）、`lang` を指定でき、カードは `theme`、バッジは `style` も指定できる。詳細は [docs/cloud.md](docs/cloud.md) を参照。
 
 ## 複数マシン
 
@@ -65,8 +105,8 @@ pnpm dev                         # Vite（127.0.0.1:7462）が /api を 127.0.0.
 pnpm dev:sample                  # 同じ構成で、自分のデータではなく生成したサンプルセッションを使う
 ```
 
-ストレージ形式、同期プロトコル、統計の算出方法、JSON API は [docs/architecture.md](docs/architecture.md) を参照。
+ストレージ形式、同期プロトコル、統計の算出方法、JSON API は [docs/architecture.md](docs/architecture.md)、クラウドサービスは [docs/cloud.md](docs/cloud.md) を参照。
 
 ## ライセンス
 
-MIT。コンテキストビューは [dsh-context](https://github.com/bowenliang123/dsh-context)（Apache-2.0）から派生しています。[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照してください。
+MIT。コンテキストビューは [dsh-context](https://github.com/bowenliang123/dsh-context)（Apache-2.0）から派生している。[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照。
