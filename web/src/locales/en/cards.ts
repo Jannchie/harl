@@ -48,7 +48,7 @@ export default {
     noCwd: 'Sessions without a working directory',
     only: 'Show only project {label}',
     showAll: 'Show all {n} project | Show all {n} projects',
-    titleHint: 'Grouped by session working directory; click a row to show only that project',
+    titleHint: 'Grouped by session working directory',
   },
   reviewCard: {
     blockRate: 'Block rate',
@@ -70,7 +70,7 @@ export default {
     peakCtx: 'Peak context',
     peakCtxHint: 'Largest single-step prompt (new input + cache reads/writes), i.e. when the context was fullest',
     showAll: 'Show all {n} session | Show all {n} sessions',
-    titleHint: 'Sessions active in this range; subagents get their own rows. Click a row to open the session',
+    titleHint: 'Sessions active in this range; subagents get their own rows',
   },
   timeShare: {
     empty: 'No duration data.',

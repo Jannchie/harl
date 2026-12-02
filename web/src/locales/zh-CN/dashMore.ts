@@ -11,7 +11,6 @@ export default {
     sessions: '会话',
     activeSessions: '活跃会话',
     sessionsHint: '首尾时间覆盖这一天的会话（跨天的会话每天都算）',
-    pickHint: '点某一天只看那天；再点一次恢复',
     picked: '已选 {day}',
   },
   filter: {

@@ -48,9 +48,6 @@ const recent = computed(() => forest(sessions.value ?? [], bySession.value).top.
 <template>
   <div class="mx-auto w-full max-w-chat px-4 pb-16 pt-14 md:px-6 md:pt-10">
     <h1 class="m-0 text-base font-semibold">{{ t('common.nav.archive') }}</h1>
-    <i18n-t keypath="session.sessionHome.intro" tag="p" class="m-0 mt-1 text-sm ink-soft" scope="global">
-      <template #cmd><code class="text-xs">harl capture</code></template>
-    </i18n-t>
 
     <!-- 窄屏侧栏收着，这里就是整页：加载中、失败都得有交代，不能留白 -->
     <div v-if="error && !sessions && !status" role="alert" class="flex flex-col items-center gap-3 py-20 text-center text-sm">

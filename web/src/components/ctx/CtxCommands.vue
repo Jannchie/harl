@@ -233,7 +233,7 @@ function toggle(r: CmdRow) {
 </script>
 
 <template>
-  <DashCard icon="i-jannchie-terminal" :title="t('ctxCmds.title')" :caption="t('ctxCmds.caption')" :title-hint="t('ctxCmds.titleHint')">
+  <DashCard icon="i-jannchie-terminal" :title="t('ctxCmds.title')" :title-hint="t('ctxCmds.titleHint')">
     <template v-if="log.rows.length" #controls>
       <Segmented small v-model="sort" :label="t('ctxCmds.sortLabel')" :options="SORTS" />
     </template>

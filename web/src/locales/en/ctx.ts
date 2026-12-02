@@ -119,7 +119,7 @@ export default {
   },
   current: {
     title: 'Current context',
-    caption: 'What the next request carries, anchored to the last request’s actual prompt',
+    titleHint: 'What the next request carries, anchored to the last request’s actual prompt',
     ofWindow: '{pct} of window',
     window: '{n} window',
     noWindow: 'The log does not record the context window',
@@ -129,7 +129,7 @@ export default {
   },
   trend: {
     title: 'Context trend',
-    caption: 'The makeup of every request; ✂ marks a compaction',
+    titleHint: 'The makeup of every request; ✂ marks a compaction',
     step: 'Request',
     turn: 'Turn',
     total: 'Total',
@@ -146,7 +146,6 @@ export default {
     stepN: 'Request {n}',
     turnN: 'Turn {n}',
     turnSteps: '{n} request | {n} requests',
-    pickHint: 'Click a bar to open that request in the browser below',
     brief: {
       user: 'User',
       in: 'In',
@@ -156,7 +155,6 @@ export default {
   },
   browser: {
     title: 'Context browser',
-    caption: 'What a request actually carried; expand an item to read it',
     live: 'Next request (current)',
     stepLabel: '#{n} · turn {turn}',
     prev: 'Previous request',
@@ -171,7 +169,6 @@ export default {
     output: 'This request’s output',
     noItems: 'Nothing in this category',
     dna: 'Flat',
-    dnaHint: 'Every item in the order the model reads it, newest on top',
     grouped: 'Grouped',
     args: 'Arguments',
     result: 'Result',
@@ -194,7 +191,6 @@ export default {
   },
   events: {
     title: 'Context events',
-    caption: 'When and why the context changed',
     kinds: {
       inject: 'Inject',
       compaction: 'Compact',
@@ -221,7 +217,7 @@ export default {
   },
   files: {
     title: 'File activity',
-    caption: 'Files read, written and searched; line counts are estimated from tool arguments',
+    titleHint: 'Line counts are estimated from tool arguments',
     search: 'Filter paths…',
     read: 'Read',
     written: 'Written',
@@ -244,7 +240,6 @@ export default {
   },
   fleet: {
     title: 'Agent network',
-    caption: 'This session’s parent and every subagent',
     current: 'Current',
     parent: 'Parent',
     running: 'Running',

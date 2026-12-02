@@ -82,7 +82,7 @@ const list = computed(() => props.fold.events.filter((e) => !picked.value || e.k
 </script>
 
 <template>
-  <DashCard icon="i-jannchie-history" :title="t('ctx.events.title')" :caption="t('ctx.events.caption')">
+  <DashCard icon="i-jannchie-history" :title="t('ctx.events.title')">
     <div class="flex flex-col gap-2">
       <div class="flex flex-wrap gap-1">
         <button

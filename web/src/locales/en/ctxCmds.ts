@@ -2,7 +2,6 @@ import type zh from '../zh-CN/ctxCmds'
 
 export default {
   title: 'Command Executions',
-  caption: 'Every shell and code execution call: status, exit code, wall time',
   titleHint:
     'Covers Claude Code Bash / PowerShell, Codex shell / exec_command / exec, and pfh and dsh bash / pwsh / run_code. Timing uses dsh job records when present; otherwise it is call-to-result time, which parallel calls can overstate',
   search: 'Filter commands…',
@@ -62,7 +61,7 @@ export default {
   },
   notable: {
     title: 'Attention',
-    tip: 'Session-wide highlights, independent of the list filters; clicking one applies its lens, clicking again clears it.',
+    tip: 'Session-wide figures, independent of the list filters',
     slowest: 'Slowest',
     failing: 'Most failures',
     repeats: 'Most repeated',
@@ -70,7 +69,7 @@ export default {
   },
   programs: {
     title: 'Program · {n}',
-    tip: 'For each program, ×N counts invocations and N runs counts the runs containing it; repeats within one run still count as one run. Both stay independent of list filters. Clicking a program filters runs containing it; clicking again clears the filter. Unresolvable primary heads group under shell/pwsh.',
+    tip: 'For each program, ×N counts invocations and N runs counts the runs containing it; repeats within one run still count as one run. Both stay independent of list filters. Unresolvable primary heads group under shell/pwsh.',
     search: 'Filter programs…',
     runs: '{n} run | {n} runs',
     filter: 'Filter the list to {name}',

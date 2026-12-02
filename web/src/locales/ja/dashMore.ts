@@ -12,7 +12,6 @@ export default {
     sessions: 'セッション',
     activeSessions: 'アクティブなセッション',
     sessionsHint: '最初から最後の活動がこの日にかかるセッション（日をまたぐセッションは各日に数えます）',
-    pickHint: '日付をクリックするとその日だけ表示、もう一度クリックで元に戻します',
     picked: '{day} を選択中',
   },
   filter: {

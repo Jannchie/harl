@@ -53,9 +53,7 @@ export default {
     lastTime: '上一次',
     loadingAll: '正在汇总全部会话',
     elapsed: '（{s}s）',
-    firstOpen: '首次打开要把每个会话的事件过一遍并缓存，之后只算新增。',
-    empty: '还没有任何会话可统计。先跑 {capture} 归档一些会话，或去 {link} 看看。',
-    sessionList: '会话列表',
+    empty: '没有可统计的会话。运行 {capture}',
     noTurnsFilter: '当前筛选下没有任何 turn。',
     noTurnsFilterRange: '当前筛选和时间范围下没有任何 turn。',
     noTurnsRange: '{range} 这段里没有任何 turn。',
@@ -64,7 +62,6 @@ export default {
     toolsHint: '「等用户」类别的耗时是在等人回答，不是执行时间',
     toolCount: '共 {n} 个工具',
     toolView: '工具视图',
-    footer: '{n} 个会话 · 费用是按一方 API 价折算的等价费用，不是账单',
   },
   rangePicker: {
     triggerAria: '时间范围：{summary}',

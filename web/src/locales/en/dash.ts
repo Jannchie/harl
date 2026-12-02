@@ -55,9 +55,7 @@ export default {
     lastTime: 'the last load',
     loadingAll: 'Summarizing all sessions',
     elapsed: ' ({s}s)',
-    firstOpen: 'The first load walks through every session’s events and caches them; later loads only process new ones.',
-    empty: 'No sessions to summarize yet. Run {capture} to archive some sessions, or check the {link}.',
-    sessionList: 'session list',
+    empty: 'No sessions to summarize. Run {capture}',
     noTurnsFilter: 'No turns match the current filters.',
     noTurnsFilterRange: 'No turns match the current filters and time range.',
     noTurnsRange: 'No turns in {range}.',
@@ -66,7 +64,6 @@ export default {
     toolsHint: 'Time in the “Waiting on user” category is spent waiting for a human answer, not executing',
     toolCount: '{n} tool | {n} tools',
     toolView: 'Tool view',
-    footer: '{n} session · costs are equivalent first-party API prices, not a bill | {n} sessions · costs are equivalent first-party API prices, not a bill',
   },
   rangePicker: {
     triggerAria: 'Time range: {summary}',

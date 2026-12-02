@@ -1,7 +1,6 @@
 // ctxCmds：命令执行卡
 export default {
   title: '命令执行',
-  caption: 'shell 与代码执行的每一次调用：状态、退出码、墙钟时长',
   titleHint:
     '覆盖 Claude Code 的 Bash / PowerShell、Codex 的 shell / exec_command / exec、pfh 和 dsh 的 bash / pwsh / run_code。dsh 有 job 记录时按它计时，其余是调用到结果的时间，并行调用会算长',
   search: '过滤命令…',
@@ -61,7 +60,7 @@ export default {
   },
   notable: {
     title: '值得注意',
-    tip: '整个会话里的几项，与列表筛选无关；点一下套用对应的筛选，再点取消',
+    tip: '整个会话的统计，与列表筛选无关',
     slowest: '最慢',
     failing: '失败最多',
     repeats: '重复最多',
@@ -69,7 +68,7 @@ export default {
   },
   programs: {
     title: '程序 · {n}',
-    tip: '×N 是调用次数（一条命令里出现几次算几次），N 条是含它的命令条数，都与列表筛选无关。点程序只看含它的命令，再点取消。认不出的主命令归到 shell / pwsh',
+    tip: '×N 是调用次数（一条命令里出现几次算几次），N 条是含它的命令条数，都与列表筛选无关。认不出的主命令归到 shell / pwsh',
     search: '过滤程序…',
     runs: '{n} 条',
     filter: '只看 {name}',

@@ -211,7 +211,7 @@ function opDetail(o: FileOp): string {
 </script>
 
 <template>
-  <DashCard icon="i-jannchie-folder-code" :title="t('ctx.files.title')" :caption="t('ctx.files.caption')">
+  <DashCard icon="i-jannchie-folder-code" :title="t('ctx.files.title')" :title-hint="t('ctx.files.titleHint')">
     <template #controls>
       <Segmented small v-model="sort" :label="t('ctx.files.sortCount')" :options="SORTS" />
     </template>

@@ -29,7 +29,6 @@ export default {
     events: 'イベント',
   },
   sessionHome: {
-    intro: '{cmd} が各 agent のセッションログを 1 行ずつここに保存します。左のリストからセッションを選んで開いてください。',
     sessionFiles: 'セッションファイル',
     snapshots: 'スナップショット {n} 件',
     rawSize: '元のサイズ',

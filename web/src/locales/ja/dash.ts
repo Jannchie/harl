@@ -55,9 +55,7 @@ export default {
     lastTime: '前回',
     loadingAll: '全セッションを集計中',
     elapsed: '（{s}s）',
-    firstOpen: '初回は全セッションのイベントを走査してキャッシュするため時間がかかります。以降は差分のみ計算します。',
-    empty: '集計できるセッションがまだありません。{capture} でセッションをアーカイブするか、{link} を確認してください。',
-    sessionList: 'セッション一覧',
+    empty: '集計できるセッションはありません。{capture} を実行',
     noTurnsFilter: '現在のフィルターに該当するターンはありません。',
     noTurnsFilterRange: '現在のフィルターと期間に該当するターンはありません。',
     noTurnsRange: '{range} の期間にターンはありません。',
@@ -66,7 +64,6 @@ export default {
     toolsHint: '「ユーザー待ち」カテゴリの時間は人の回答を待っている時間で、実行時間ではありません',
     toolCount: '全 {n} 個のツール',
     toolView: 'ツール表示',
-    footer: '{n} セッション · コストはファーストパーティ API 価格で換算した相当額で、請求額ではありません',
   },
   rangePicker: {
     triggerAria: '期間：{summary}',

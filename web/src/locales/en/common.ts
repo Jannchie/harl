@@ -17,7 +17,7 @@ export default {
     listLabel: 'Session list',
     loadFailed: 'Failed to load sessions: {error}',
     loading: 'Loading sessions…',
-    empty: 'No sessions archived yet. Run {cmd} first.',
+    empty: 'No archived sessions. Run {cmd}',
     noMatch: 'No matching sessions.',
     noCwd: 'The log does not record a working directory',
     showMore: 'Show {n} more',

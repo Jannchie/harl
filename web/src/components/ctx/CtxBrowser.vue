@@ -448,7 +448,7 @@ watch(
 </script>
 
 <template>
-  <DashCard icon="i-jannchie-search-list" :title="t('ctx.browser.title')" :caption="t('ctx.browser.caption')">
+  <DashCard icon="i-jannchie-search-list" :title="t('ctx.browser.title')">
     <template #controls>
       <button
         type="button"
@@ -584,7 +584,6 @@ watch(
 
       <!-- 平铺 -->
       <div v-else class="flex flex-col gap-1">
-        <p class="m-0 text-xs ink-soft">{{ t('ctx.browser.dnaHint') }}</p>
         <!-- DNA 色带：读取顺序从左到右，悬停看是哪一项，点击展开 -->
         <template v-if="strip.total > 0">
           <svg
@@ -608,7 +607,7 @@ watch(
               fill-opacity="0.45"
             />
           </svg>
-          <p class="m-0 min-h-4 truncate text-xs ink-soft num">{{ stripHovered ? describeSeg(stripHovered) : t('ctxBrowser.dna.hint') }}</p>
+          <p class="m-0 min-h-4 truncate text-xs ink-soft num">{{ stripHovered ? describeSeg(stripHovered) : '' }}</p>
         </template>
         <ul class="m-0 flex max-h-[40rem] flex-col gap-px overflow-y-auto p-0">
           <CtxItem
