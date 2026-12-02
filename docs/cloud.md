@@ -292,7 +292,7 @@ CREATE TABLE activity (
 | `totals` | tokens、等价费用、会话数、时间的合计，以及和上一期的对比 | `tokens`、`cost`、`sessions`、`hours` | `summary` |
 | `models` | 按模型的 tokens 和费用 | `model` | `models` |
 | `providers` | 按 harness 的 tokens 和会话数 | – | – |
-| `activity` | 按天的用量、星期 × 小时的热力图（看得出作息） | – | `tokens`、`cost`、`time`、`trend`、`heatmap` |
+| `activity` | 按天的用量、星期 × 小时的热力图（看得出作息） | – | `tokens`、`cost`、`time`、`sessions`、`trend`、`heatmap` |
 
 - **合计是其余各面的前提**：按模型、按 harness、按天的数字加起来就是合计，公开了它们就等于公开了合计。所以别的面不能比合计更开放——
   服务端不收这样的设置，设置页里抬高别的面会把合计带上去，压低合计会把别的面带下来。
@@ -398,6 +398,7 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 | `tokens` | tokens 总量、和上一期比的涨跌、峰值那天；右边是按天的折线，标出峰值 | `30d` |
 | `cost` | 等价费用（美元）、涨跌、每个活跃日的平均；右边是累计费用的折线 | `30d` |
 | `time` | Agent 时长、涨跌、会话数和活跃天数；右边是按天的柱子和均值线 | `30d` |
+| `sessions` | 会话数、涨跌、每个会话平均几轮和多少 tokens；右边是按天的柱子和均值线 | `30d` |
 | `summary` | tokens、等价费用、会话数、时长四个数 | `30d` |
 | `models` | 模型占比：一条分段的横条加图例，前 5 名各一种颜色，其余并成"其他" | `30d` |
 | `trend` | 按天的 tokens 柱状图，范围长了按周 | `30d` |

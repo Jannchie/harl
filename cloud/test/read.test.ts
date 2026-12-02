@@ -283,7 +283,7 @@ test('徽章：看不到就是灰色的 private，不是 404', async () => {
 
 test('卡片：每种都画得出来；看不到的是一张写着 private 的图', async () => {
   const { svc, b } = await seeded()
-  const cards = ['tokens', 'cost', 'time', 'summary', 'models', 'trend', 'heatmap']
+  const cards = ['tokens', 'cost', 'time', 'sessions', 'summary', 'models', 'trend', 'heatmap']
   for (const kind of cards) {
     const r = await svc.raw(`/card/alice/${kind}.svg`, b.cookie)
     assert.deepEqual([r.status, r.headers.get('content-type'), r.headers.get('content-security-policy')], [200, 'image/svg+xml; charset=utf-8', 'default-src \'none\'; style-src \'unsafe-inline\''], kind)
@@ -302,6 +302,9 @@ test('卡片：每种都画得出来；看不到的是一张写着 private 的�
   for (const piece of ['>3.6<tspan', '>M</tspan>', '↓</tspan> 10%', 'Peak 2.5M on 11-30']) assert.ok(tokens.includes(piece), piece)
   assert.ok((await get('/card/alice/cost.svg?lang=ja')).includes('>相当費用<'))
   assert.equal((await get('/card/alice/time.svg')).match(/<path class="bar"/g)?.length, 2)
+  // 会话数：4 个会话、10 轮、360 万 tokens；上一期 1 个会话
+  const sessions = await get('/card/alice/sessions.svg')
+  for (const piece of ['>4</text>', '↑</tspan> 300%', '3 turns · 900K tokens per session']) assert.ok(sessions.includes(piece), piece)
   const heat = await get('/card/alice/heatmap.svg')
   assert.equal(heat.match(/<rect /g)?.length, 1 + 365 + 5)
   assert.ok(heat.includes('<title>2026-11-30  2.5M</title>'))
