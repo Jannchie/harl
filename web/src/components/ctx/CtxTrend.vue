@@ -989,11 +989,10 @@ const chartLabel = computed(() => {
   return `${t('ctx.trend.title')}: ${rows.value.length}${last?.step.prompt != null ? `, ${fmtInt(last.step.prompt)}` : ''}`
 })
 
-const hint = computed(() => (view.value === 'overview' ? t('ctxTrend.overviewHint') : view.value === 'dna' ? t('ctxTrend.dnaHint') : t('ctx.trend.pickHint')))
 </script>
 
 <template>
-  <DashCard icon="i-jannchie-chart-stacked" :title="t('ctx.trend.title')" :caption="t('ctx.trend.caption')">
+  <DashCard icon="i-jannchie-chart-stacked" :title="t('ctx.trend.title')" :title-hint="t('ctx.trend.titleHint')">
     <template #controls>
       <div class="flex flex-wrap items-center justify-end gap-2">
         <Segmented small v-model="gran" :label="t('ctx.trend.granularity')" :options="GRAN_OPTIONS" />
@@ -1046,8 +1045,7 @@ const hint = computed(() => (view.value === 'overview' ? t('ctxTrend.overviewHin
       }}</span>
     </div>
 
-    <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ink-soft">
-      <p class="m-0 min-w-0 flex-1">{{ hint }}</p>
+    <div class="mt-1 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs ink-soft">
       <button v-if="view === 'overview' && pinnedCat" type="button" class="pin-chip surface" :title="t('ctxTrend.unpin')" @click="pinnedCat = null">
         <span class="inline-block h-2 w-2 rounded-full" :style="{ background: catColor(pinnedCat, theme) }" />
         {{ t('ctxTrend.pinned', { cat: catLabel(pinnedCat) }) }}

@@ -204,7 +204,7 @@ const option = computed<EChartsOption>(() => {
   <DashCard
     icon="i-jannchie-calendar"
     :title="t('dash.common.calendar')"
-    :caption="selected ? t('dashMore.calendar.picked', { day: selected }) + ' · ' + t('dashMore.calendar.pickHint') : t('dashMore.calendar.pickHint')"
+    :caption="selected ? t('dashMore.calendar.picked', { day: selected }) : undefined"
     :title-hint="metric === 'sessions' ? t('dashMore.calendar.sessionsHint') : undefined"
   >
     <template #controls>

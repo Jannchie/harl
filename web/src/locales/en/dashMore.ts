@@ -12,7 +12,6 @@ export default {
     sessions: 'Sessions',
     activeSessions: 'Active sessions',
     sessionsHint: 'Sessions whose first-to-last activity covers this day (a multi-day session counts on each day)',
-    pickHint: 'Click a day to focus on it; click again to restore',
     picked: '{day} selected',
   },
   filter: {

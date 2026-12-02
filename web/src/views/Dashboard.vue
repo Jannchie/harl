@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api, type SummaryFilter } from '../api'
 import { ensurePricing, modelLabel, priceSummary, type PricedSummary } from '../lib/pricing'
@@ -365,14 +365,10 @@ const tzLabel = computed(() => {
       <span
         >{{ t('dash.dashboard.loadingAll') }}<span v-if="elapsed > 0" class="num">{{ t('dash.dashboard.elapsed', { s: elapsed }) }}</span></span
       >
-      <span class="text-xs">{{ t('dash.dashboard.firstOpen') }}</span>
     </div>
 
     <i18n-t v-else-if="empty" keypath="dash.dashboard.empty" tag="div" class="py-24 text-center text-sm ink-soft" scope="global">
       <template #capture><code>harl capture</code></template>
-      <template #link>
-        <RouterLink :to="{ name: 'sessions' }" class="ink-accent">{{ t('dash.dashboard.sessionList') }}</RouterLink>
-      </template>
     </i18n-t>
 
     <div v-else-if="rangeEmpty" class="flex flex-col items-center gap-2 py-24 text-sm ink-soft transition-opacity" :class="{ 'opacity-55': loading }">
@@ -459,10 +455,6 @@ const tzLabel = computed(() => {
       />
       <ProjectTable :sessions="summary.sessions" @pick="(k) => setFilter('project', [k])" />
       <SessionList :sessions="summary.sessions" :picks="picks" />
-
-      <p class="m-0 text-center text-xs ink-soft">
-        {{ tn('dash.dashboard.footer', summary.totals.sessions) }}
-      </p>
     </div>
   </div>
 </template>

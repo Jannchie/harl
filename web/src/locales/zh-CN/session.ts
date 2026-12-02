@@ -27,7 +27,6 @@ export default {
     events: '事件',
   },
   sessionHome: {
-    intro: '{cmd} 把各家 agent 的会话日志逐行存进这里。从左侧选一个会话打开。',
     sessionFiles: '会话文件',
     snapshots: '{n} 条快照',
     rawSize: '原始大小',

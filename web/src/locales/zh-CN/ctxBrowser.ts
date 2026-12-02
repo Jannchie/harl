@@ -11,12 +11,11 @@ export default {
   },
   dna: {
     aria: '按读取顺序的内容色带',
-    hint: '每一项按 token 占一段，顺序同模型读取；悬停看是哪一项，点击在下面展开',
     tools: '{n} 个工具定义',
   },
   map: {
     toggle: '块图',
-    tip: '块图：面积按 token，同类的项合成一块（比如所有 bash 结果）；点一块在下面只看这些行',
+    tip: '面积按 token，同类的项合成一块（比如所有 bash 结果）',
     others: '其余 {n} 组',
     empty: '这次请求的上下文是空的',
     items: '{n} 项',

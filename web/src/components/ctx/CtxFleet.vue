@@ -123,7 +123,7 @@ const hasCollab = computed(() => model.value.records.length > 0 || model.value.t
 </script>
 
 <template>
-  <DashCard v-if="cards.length > 1" icon="i-jannchie-network" :title="t('ctx.fleet.title')" :caption="t('ctx.fleet.caption')" :title-hint="t('ctxFleet.summary.coverage')">
+  <DashCard v-if="cards.length > 1" icon="i-jannchie-network" :title="t('ctx.fleet.title')" :title-hint="t('ctxFleet.summary.coverage')">
     <div class="flex flex-col gap-4">
       <!-- 概要 -->
       <div class="flex flex-wrap items-center gap-2 text-xs">

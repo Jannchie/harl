@@ -119,7 +119,7 @@ export default {
   },
   current: {
     title: '現在のコンテキスト',
-    caption: '次のリクエストに含まれる内容。最後のリクエストの実プロンプトで補正',
+    titleHint: '次のリクエストに含まれる内容。最後のリクエストの実プロンプトで補正',
     ofWindow: 'ウィンドウの {pct}',
     window: 'ウィンドウ {n}',
     noWindow: 'ログにコンテキストウィンドウの記録がありません',
@@ -129,7 +129,7 @@ export default {
   },
   trend: {
     title: 'コンテキストの推移',
-    caption: 'リクエストごとの構成。✂ は圧縮',
+    titleHint: 'リクエストごとの構成。✂ は圧縮',
     step: 'リクエスト',
     turn: 'ターン',
     total: '累計',
@@ -146,7 +146,6 @@ export default {
     stepN: 'リクエスト {n}',
     turnN: 'ターン {n}',
     turnSteps: '{n} リクエスト',
-    pickHint: '棒をクリックすると下のブラウザーでそのリクエストを開きます',
     brief: {
       user: 'ユーザー',
       in: '新規',
@@ -156,7 +155,6 @@ export default {
   },
   browser: {
     title: 'コンテキストブラウザー',
-    caption: 'あるリクエストが実際に含んでいた内容。展開すると原文を表示',
     live: '次のリクエスト（現在）',
     stepLabel: '#{n} · ターン {turn}',
     prev: '前のリクエスト',
@@ -171,7 +169,6 @@ export default {
     output: 'このリクエストの出力',
     noItems: 'このカテゴリは空です',
     dna: 'フラット',
-    dnaHint: 'モデルが読む順にすべてを並べ、最新を一番上に',
     grouped: 'カテゴリ別',
     args: '引数',
     result: '結果',
@@ -194,7 +191,6 @@ export default {
   },
   events: {
     title: 'コンテキストイベント',
-    caption: 'コンテキストがいつ、なぜ変わったか',
     kinds: {
       inject: '注入',
       compaction: '圧縮',
@@ -221,7 +217,7 @@ export default {
   },
   files: {
     title: 'ファイル操作',
-    caption: '読み取り・書き込み・検索したファイル。行数はツール引数からの推定',
+    titleHint: '行数はツール引数からの推定',
     search: 'パスで絞り込み…',
     read: '読み取り',
     written: '書き込み',
@@ -244,7 +240,6 @@ export default {
   },
   fleet: {
     title: 'エージェントネットワーク',
-    caption: 'このセッションの親とすべてのサブエージェント',
     current: '現在',
     parent: '親',
     running: '実行中',

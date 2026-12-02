@@ -86,7 +86,7 @@ const pct = computed(() => (win.value ? Math.min(1, props.tokens / win.value) : 
 </script>
 
 <template>
-  <DashCard icon="i-jannchie-layers" :title="t('ctx.current.title')" :caption="t('ctx.current.caption')">
+  <DashCard icon="i-jannchie-layers" :title="t('ctx.current.title')" :title-hint="t('ctx.current.titleHint')">
     <template #controls>
       <div class="text-right">
         <div class="text-xl font-semibold leading-tight num" :title="fmtInt(tokens)">

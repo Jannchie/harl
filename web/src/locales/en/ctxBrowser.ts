@@ -12,12 +12,11 @@ export default {
   },
   dna: {
     aria: 'Context items as color bands in read order',
-    hint: 'One band per item sized by tokens, in the order the model reads them; hover for details, click to open its row',
     tools: '{n} tool schemas',
   },
   map: {
     toggle: 'Block map',
-    tip: 'Block map: regions sized by tokens, with same-kind items grouped into one block (e.g. every bash result together); click a block to show only its rows below',
+    tip: 'Regions sized by tokens, with same-kind items grouped into one block (e.g. every bash result together)',
     others: '{n} more',
     empty: 'Nothing to map — this step’s context is empty',
     items: '{n} items',

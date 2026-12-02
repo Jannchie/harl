@@ -118,7 +118,7 @@ export default {
   },
   current: {
     title: '当前上下文',
-    caption: '下一次请求会带上的内容；按最后一次请求的实际 prompt 校准',
+    titleHint: '下一次请求会带上的内容，按最后一次请求的实际 prompt 校准',
     ofWindow: '占窗口 {pct}',
     window: '窗口 {n}',
     noWindow: '日志没记上下文窗口',
@@ -128,7 +128,7 @@ export default {
   },
   trend: {
     title: '上下文趋势',
-    caption: '每次请求的上下文组成；✂ 是压缩',
+    titleHint: '每次请求的上下文组成；✂ 是压缩',
     step: '请求',
     turn: '轮',
     total: '累计',
@@ -145,7 +145,6 @@ export default {
     stepN: '第 {n} 次请求',
     turnN: '第 {n} 轮',
     turnSteps: '{n} 次请求',
-    pickHint: '点柱子在下面的浏览器里打开那次请求',
     brief: {
       user: '用户',
       in: '新进入',
@@ -155,7 +154,6 @@ export default {
   },
   browser: {
     title: '上下文浏览器',
-    caption: '某次请求实际带了哪些内容；展开看原文',
     live: '下一次请求（当前）',
     stepLabel: '#{n} · 第 {turn} 轮',
     prev: '上一次请求',
@@ -170,7 +168,6 @@ export default {
     output: '本次请求的输出',
     noItems: '这一类是空的',
     dna: '平铺',
-    dnaHint: '按模型读取的顺序平铺所有内容，最新的在最上面',
     grouped: '分类',
     args: '参数',
     result: '结果',
@@ -193,7 +190,6 @@ export default {
   },
   events: {
     title: '上下文事件',
-    caption: '上下文在什么时候、因为什么变了',
     kinds: {
       inject: '注入',
       compaction: '压缩',
@@ -220,7 +216,7 @@ export default {
   },
   files: {
     title: '文件活动',
-    caption: '读、写、搜索过的文件；行数是按工具参数估的',
+    titleHint: '行数按工具参数估算',
     search: '过滤路径…',
     read: '读',
     written: '写',
@@ -243,7 +239,6 @@ export default {
   },
   fleet: {
     title: 'Agent 网络',
-    caption: '这个会话的父会话和所有子 agent',
     current: '当前',
     parent: '父会话',
     running: '进行中',

@@ -46,7 +46,7 @@ export default {
     noCwd: '拿不到工作目录的会话',
     only: '只看项目 {label}',
     showAll: '显示全部 {n} 个项目',
-    titleHint: '按会话的工作目录归组；点一行只看这个项目',
+    titleHint: '按会话的工作目录归组',
   },
   reviewCard: {
     blockRate: '拦截率',
@@ -68,7 +68,7 @@ export default {
     peakCtx: '峰值上下文',
     peakCtxHint: '单步最大的 prompt（新输入 + 缓存读写），即上下文最满的时候',
     showAll: '显示全部 {n} 个会话',
-    titleHint: '范围内有活动的会话；子 agent 单独成行。点一行打开会话',
+    titleHint: '范围内有活动的会话；子 agent 单独成行',
   },
   timeShare: {
     empty: '没有时长数据。',

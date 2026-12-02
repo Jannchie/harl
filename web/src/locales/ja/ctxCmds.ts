@@ -2,7 +2,6 @@ import type zh from '../zh-CN/ctxCmds'
 
 export default {
   title: 'コマンド実行',
-  caption: 'シェルとコード実行の呼び出しごとの状態・終了コード・実時間',
   titleHint:
     'Claude Code の Bash / PowerShell、Codex の shell / exec_command / exec、pfh と dsh の bash / pwsh / run_code が対象。dsh に job 記録があればそれで計時し、ほかは呼び出しから結果までの時間（並列呼び出しでは長めに出る）',
   search: 'コマンドを絞り込み…',
@@ -62,7 +61,7 @@ export default {
   },
   notable: {
     title: '注目',
-    tip: 'セッション全体の注目点で、一覧の絞り込みとは無関係。クリックで対応する絞り込みを適用し、もう一度で解除',
+    tip: 'セッション全体の集計で、一覧の絞り込みとは無関係',
     slowest: '最も遅い',
     failing: '失敗が最多',
     repeats: '繰り返しが最多',
@@ -70,7 +69,7 @@ export default {
   },
   programs: {
     title: 'プログラム · {n}',
-    tip: '×N は呼び出し回数（1 つのコマンド内の重複も数える）、N 件はそれを含むコマンド数。どちらも一覧の絞り込みとは無関係。クリックでそれを含むコマンドだけを表示し、もう一度で解除。判別できない主コマンドは shell / pwsh にまとめる',
+    tip: '×N は呼び出し回数（1 つのコマンド内の重複も数える）、N 件はそれを含むコマンド数。どちらも一覧の絞り込みとは無関係。判別できない主コマンドは shell / pwsh にまとめる',
     search: 'プログラムを絞り込み…',
     runs: '{n} 件',
     filter: '{name} だけを表示',

@@ -29,7 +29,6 @@ export default {
     events: 'Events',
   },
   sessionHome: {
-    intro: '{cmd} stores session logs from each agent here, line by line. Pick a session on the left to open it.',
     sessionFiles: 'Session files',
     snapshots: '{n} snapshot | {n} snapshots',
     rawSize: 'Raw size',
