@@ -18,7 +18,7 @@ router.isReady().then(() => (ready.value = true))
 const items = computed(() => {
   const name = me.value?.user.username ?? ''
   return [
-    { to: '/', label: t('nav.overview'), icon: 'i-jannchie-chart-column' },
+    { to: '/overview', label: t('nav.overview'), icon: 'i-jannchie-chart-column' },
     { to: `/u/${name}`, label: t('nav.profile'), icon: 'i-jannchie-id-card' },
     { to: '/embeds', label: t('nav.embeds'), icon: 'i-jannchie-award' },
     { to: '/machines', label: t('nav.machines'), icon: 'i-jannchie-laptop' },
@@ -37,7 +37,7 @@ const current = (to: string) => route.path === to
 
   <div v-else-if="me" class="shell">
     <aside class="sidebar">
-      <RouterLink to="/" class="brand" aria-label="harl">
+      <RouterLink to="/overview" class="brand" aria-label="harl">
         <span class="brand__mark"><span class="i-jannchie-layers" aria-hidden="true" /></span>
         <span class="brand__name">harl</span>
       </RouterLink>

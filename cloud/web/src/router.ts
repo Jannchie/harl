@@ -1,5 +1,5 @@
-// 页面和谁能进。`bare`：不带外壳单独一页（登录、命令行授权）；`auth`：要登录，没登录先去登录再回来。
-// `/u/<用户名>` 谁都能看，看到什么由服务端按可见性定。
+// 页面和谁能进。`bare`：不带外壳单独一页（首页、登录、命令行授权）；`auth`：要登录，没登录先去登录再回来。
+// `/` 是给第一次来的人看的首页，登录后的概览在 `/overview`。`/u/<用户名>` 谁都能看，看到什么由服务端按可见性定。
 import { createRouter, createWebHistory } from 'vue-router'
 import { ensureLoaded, me } from './lib/account'
 
@@ -13,7 +13,8 @@ declare module 'vue-router' {
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', name: 'overview', component: () => import('./pages/OverviewPage.vue'), meta: { auth: true } },
+    { path: '/', name: 'landing', component: () => import('./pages/LandingPage.vue'), meta: { bare: true } },
+    { path: '/overview', name: 'overview', component: () => import('./pages/OverviewPage.vue'), meta: { auth: true } },
     { path: '/u/:username', name: 'profile', component: () => import('./pages/ProfilePage.vue') },
     { path: '/embeds', name: 'embeds', component: () => import('./pages/EmbedsPage.vue'), meta: { auth: true } },
     { path: '/machines', name: 'machines', component: () => import('./pages/MachinesPage.vue'), meta: { auth: true } },
@@ -31,7 +32,7 @@ router.beforeEach(async (to) => {
   if (to.name === 'login' && me.value) return safeNext(to.query.next)
 })
 
-/** 登录后回到哪：只认站内的路径，别人塞进来的外站地址不跳 */
+/** 登录后回到哪：只认站内的路径，别人塞进来的外站地址不跳；没说就进概览 */
 export function safeNext(next: unknown): string {
-  return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') ? next : '/'
+  return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') ? next : '/overview'
 }

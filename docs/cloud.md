@@ -195,7 +195,7 @@ README ──(卡片的 SVG)─────────────────�
 | `GET  /badge/{username}/{metric}.svg?range=&tz=&key=&lang=` | – / key | 302 到 shields.jannchie.com 渲染上面那份 JSON |
 | `GET  /card/{username}/{kind}.svg?range=&tz=&key=&theme=&lang=` | – / key | 自己画的 SVG 卡片 |
 
-页面是同一个 Worker 发的单页应用（`cloud/web`），除了上面这些前缀，其余地址都回它的 `index.html`：`/` 概览、`/u/{username}` 主页、`/embeds` 徽章与卡片、`/machines`、`/settings`、`/login`、`/device`。
+页面是同一个 Worker 发的单页应用（`cloud/web`），除了上面这些前缀，其余地址都回它的 `index.html`：`/` 首页（介绍和安装）、`/overview` 概览、`/u/{username}` 主页、`/embeds` 徽章与卡片、`/machines`、`/settings`、`/login`、`/device`。
 
 错误体统一是 `{ "error": "<代码>" }`，给人看的文案在前端和命令行各自的词典里。
 
