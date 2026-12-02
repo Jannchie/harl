@@ -112,7 +112,7 @@ export default {
     metrics: { tokens: 'トークン', cost: '相当費用', sessions: 'セッション数', hours: 'Agent 時間', model: '最多利用モデル' },
     // 徽章左边的标签，和服务端画出来的是同一套字（cloud/src/read/badge.ts）
     badgeLabels: { tokens: 'Harness トークン', cost: 'Harness 費用', sessions: 'Harness セッション', hours: 'Harness 時間', model: 'トップモデル' },
-    cards: { summary: '利用量の概要', models: 'モデルの割合', trend: '日別の推移', heatmap: 'カレンダーヒートマップ' },
+    cards: { tokens: 'トークン', cost: '相当費用', time: 'Agent 時間', summary: '利用量の概要', models: 'モデルの割合', trend: '日別の推移', heatmap: 'カレンダーヒートマップ' },
     isPrivate: '「{facet}」は非公開です。他の人には private と表示されます。',
     isLink: '「{facet}」はリンクで公開されています。URL に含まれる読み取りキーで、リンク公開のすべての項目を閲覧できます。',
     noKey: '「{facet}」はリンクで公開されていますが、読み取りキーがまだありません。',

@@ -20,7 +20,7 @@ const kind = ref<'badge' | 'card'>('card')
 // 空：整个账号
 const project = ref('')
 const metric = ref<Metric>('tokens')
-const card = ref<CardKind>('summary')
+const card = ref<CardKind>('tokens')
 // 空：用这种内容默认的范围
 const range = ref('')
 const style = ref<BadgeStyle>('flat')

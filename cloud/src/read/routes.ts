@@ -11,7 +11,7 @@ import { fail, json } from '../http.ts'
 import type { Metric } from './badge.ts'
 import { badge, METRIC_FACET, METRICS } from './badge.ts'
 import type { CardKind, Lang, Theme } from './card.ts'
-import { card, CARD_FACET, CARD_RANGE, CARDS, LANGS, THEMES } from './card.ts'
+import { card, CARD_FACETS, CARD_RANGE, CARDS, LANGS, THEMES } from './card.ts'
 import { parseRange, tzSeconds } from './range.ts'
 import type { Summary } from './summary.ts'
 import { summarize } from './summary.ts'
@@ -92,14 +92,14 @@ const BUSY = Symbol('busy')
 const busy = () => fail('slow_down', 429)
 
 /**
- * 按访问者裁剪过的汇总；`only` 是这次要用的面（徽章和卡片各只要一个）。没有这个用户、范围写错了都是 null。
+ * 按访问者裁剪过的汇总；`only` 是这次要用的面（徽章只要一个，卡片要一到两个）。没有这个用户、范围写错了都是 null。
  * `own` 是本人在看自己（包括"以访客身份预览"）：额度和别人来读的分开，别人把这个账号刷满了，本人照样看得到。
  *
  * 地址上带了 `project` 就只算那一个项目，看得到哪些面由这个项目自己的级别定（见 projectVisibility）。
  * 没有这个项目和"有，但对你不公开"是同一个样子——一个面都看不到——不然换着名字试就能知道别人有哪些项目。
  * `projects` 是调用的人已经查好的项目列表，没给就在这里查
  */
-async function publicSummary(c: Ctx, user: User | null, viewer: Viewer, rangeKey: string, opts: { only?: Facet, own?: boolean, projects?: Project[] } = {}): Promise<Summary | null | typeof BUSY> {
+async function publicSummary(c: Ctx, user: User | null, viewer: Viewer, rangeKey: string, opts: { only?: Facet[], own?: boolean, projects?: Project[] } = {}): Promise<Summary | null | typeof BUSY> {
   if (!user) return null
   const asked = projectParam(c.url.searchParams)
   const account = parseVisibility(user.visibility)
@@ -113,7 +113,7 @@ async function publicSummary(c: Ctx, user: User | null, viewer: Viewer, rangeKey
   // 看不到活动面的人只能问粗的范围（见 range.ts）：不然合计挪着范围和时区一减，就是每天、每小时的数
   const range = parseRange(rangeKey, tzSeconds(c.url.searchParams.get('tz')), c.now, visible.includes('activity'))
   if (!range) return null
-  const facets = opts.only ? visible.filter(f => f === opts.only) : visible
+  const facets = opts.only ? visible.filter(f => opts.only!.includes(f)) : visible
   // 什么都看不到就不查库，也不占额度；要查的才记数
   if (facets.length && !(await c.db.take(`${opts.own ? 'own' : 'read'}:${user.id}`, c.now, SCANS_PER_MINUTE))) return BUSY
   return summarize(c.db, user.id, range, facets, c.now, project)
@@ -179,7 +179,7 @@ export async function readRoutes(c: Ctx): Promise<Response | null> {
     return guarded(c, { ...dataParams(q, rangeKey), lang }, `embed:${name}`, async () => {
       const user = await c.db.userByName(name)
       const viewer: Viewer = user && keyMatches(user.read_key, q.get('key')) ? 'key' : 'anon'
-      const s = await publicSummary(c, user, viewer, rangeKey, { only: METRIC_FACET[metric as Metric] })
+      const s = await publicSummary(c, user, viewer, rangeKey, { only: [METRIC_FACET[metric as Metric]] })
       return s === BUSY ? busy() : json(badge(metric as Metric, s, lang), 200, publicCache)
     })
   }
@@ -209,7 +209,7 @@ export async function readRoutes(c: Ctx): Promise<Response | null> {
     return guarded(c, { ...dataParams(q, rangeKey), ...look }, `embed:${name}`, async () => {
       const user = await c.db.userByName(name)
       const viewer: Viewer = user && keyMatches(user.read_key, q.get('key')) ? 'key' : 'anon'
-      const s = await publicSummary(c, user, viewer, rangeKey, { only: CARD_FACET[kind as CardKind] })
+      const s = await publicSummary(c, user, viewer, rangeKey, { only: CARD_FACETS[kind as CardKind] })
       return s === BUSY ? busy() : draw(s)
     })
   }

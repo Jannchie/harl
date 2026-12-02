@@ -5,11 +5,12 @@ export const METRICS = ['tokens', 'cost', 'sessions', 'hours', 'model'] as const
 export type Metric = (typeof METRICS)[number]
 export const METRIC_FACET: Record<Metric, Facet> = { tokens: 'totals', cost: 'totals', sessions: 'totals', hours: 'totals', model: 'models' }
 
-export const CARDS = ['summary', 'models', 'trend', 'heatmap'] as const
+export const CARDS = ['tokens', 'cost', 'time', 'summary', 'models', 'trend', 'heatmap'] as const
 export type CardKind = (typeof CARDS)[number]
-export const CARD_FACET: Record<CardKind, Facet> = { summary: 'totals', models: 'models', trend: 'activity', heatmap: 'activity' }
+/** 卡片靠哪个面画出来，可见性的提示看它。tokens / cost / time 另外用合计面算涨跌，合计不会比活动面更严 */
+export const CARD_FACET: Record<CardKind, Facet> = { tokens: 'activity', cost: 'activity', time: 'activity', summary: 'totals', models: 'models', trend: 'activity', heatmap: 'activity' }
 /** 没指定范围时服务端用的：热力图看一年，其余 30 天 */
-export const CARD_RANGE: Record<CardKind, string> = { summary: '30d', models: '30d', trend: '30d', heatmap: '365d' }
+export const CARD_RANGE: Record<CardKind, string> = { tokens: '30d', cost: '30d', time: '30d', summary: '30d', models: '30d', trend: '30d', heatmap: '365d' }
 
 /** 画徽章的服务认的几种样式 */
 export const BADGE_STYLES = ['flat', 'flat-square', 'plastic', 'for-the-badge', 'social'] as const
