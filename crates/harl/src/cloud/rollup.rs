@@ -270,7 +270,7 @@ mod tests {
         assert!(plain.project_usage.is_empty() && plain.project_activity.is_empty());
         assert_eq!(json!(up.usage), json!(plain.usage));
         assert_eq!(json!(up.activity), json!(plain.activity));
-        let s = summary::build(&snapshots, 0, Range::default(), Filter::default());
+        let s = summary::build(&snapshots, 0, Range::default(), Filter::default(), &|_| None);
 
         let mut total = Activity::default();
         for a in &up.activity {

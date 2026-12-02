@@ -68,9 +68,24 @@ zh-CN = "项目 %{name} 写了两次（名字不分大小写）"
 ja = "プロジェクト %{name} が重複しています（名前は大文字小文字を区別しません）"
 
 ["main.project_no_paths"]
-en = "project %{name} needs at least one path, and none of them empty"
-zh-CN = "项目 %{name} 至少要有一个目录，而且不能是空的"
-ja = "プロジェクト %{name} には空でないパスが 1 つ以上必要です"
+en = "project %{name} needs a repo or at least one path, and no path may be empty"
+zh-CN = "项目 %{name} 要有仓库或至少一个目录，目录不能是空的"
+ja = "プロジェクト %{name} にはリポジトリか 1 つ以上のパスが必要で、空のパスは使えません"
+
+["main.project_repo_invalid"]
+en = "project %{name}: %{repo} is not a remote address (like github.com/owner/name or git@host:owner/name.git)"
+zh-CN = "项目 %{name}：%{repo} 不是远端地址（应当像 github.com/owner/name 或 git@host:owner/name.git）"
+ja = "プロジェクト %{name}：%{repo} はリモートのアドレスではありません（github.com/owner/name や git@host:owner/name.git の形式）"
+
+["main.project_repo_shared"]
+en = "%{repo} is the repo of both %{a} and %{b}; a repo belongs to one project only"
+zh-CN = "%{repo} 同时是 %{a} 和 %{b} 的仓库；一个仓库只能属于一个项目"
+ja = "%{repo} が %{a} と %{b} の両方のリポジトリになっています。1 つのリポジトリが属せるプロジェクトは 1 つだけです"
+
+["main.project_repo_taken"]
+en = "%{name} already follows %{repo}; remove it first to follow %{new}"
+zh-CN = "%{name} 已经认了 %{repo}；要改成 %{new}，先把它去掉"
+ja = "%{name} はすでに %{repo} を対象にしています。%{new} に変えるには先に削除してください"
 
 ["main.project_path_shared"]
 en = "%{path} is listed under both %{a} and %{b}; a directory belongs to one project only"

@@ -7,7 +7,7 @@ import { ensurePricing, modelLabel, priceSummary, type PricedSummary } from '../
 import { fmtDateTime, tn } from '../lib/format'
 import { type DateRange, dayCount, isDateStr, isEmpty, isPreset, isRangeEmpty, localDate, presetLabel, presetRange, sameRange, spanOf } from '../lib/summaryModel'
 import { providerDot, providerName } from '../lib/providers'
-import { projectOf } from '../lib/project'
+import { projectOfOption } from '../lib/project'
 import { describe } from '../lib/errors'
 import { loadSessions } from '../lib/sessions'
 import MultiSelect from '../components/MultiSelect.vue'
@@ -165,15 +165,15 @@ const providerOptions = computed(() =>
   (summary.value?.options.providers ?? filter.value.providers).map((p) => ({ id: p, label: providerName(p), dot: providerDot(p) })),
 )
 const modelOptions = computed(() => (summary.value?.options.models ?? filter.value.models).map((m) => ({ id: m, label: modelLabel(m) })))
-/** 项目选项按侧栏的分组键合并（大小写不同的同一目录算一个）；目录名重名时显示完整路径 */
+/** 项目选项按侧栏的分组键合并（同一个仓库、大小写不同的同一目录都算一个）；重名时显示完整地址或路径 */
 const projectOptions = computed(() => {
-  const byKey = new Map<string, ReturnType<typeof projectOf>>()
-  for (const cwd of summary.value?.options.projects ?? []) {
-    const p = projectOf({ cwd })
+  const byKey = new Map<string, ReturnType<typeof projectOfOption>>()
+  for (const v of summary.value?.options.projects ?? []) {
+    const p = projectOfOption(v)
     if (!byKey.has(p.key)) byKey.set(p.key, p)
   }
-  // 选中的项目键本身就是规范化的路径，还没拿到选项时也能显示
-  for (const k of filter.value.projects) if (!byKey.has(k)) byKey.set(k, projectOf({ cwd: k }))
+  // 选中的项目键本身就是规范化的值，还没拿到选项时也能显示
+  for (const k of filter.value.projects) if (!byKey.has(k)) byKey.set(k, projectOfOption(k))
   const ps = [...byKey.values()].sort((a, b) => a.label.localeCompare(b.label))
   const seen = new Map<string, number>()
   for (const p of ps) seen.set(p.label, (seen.get(p.label) ?? 0) + 1)

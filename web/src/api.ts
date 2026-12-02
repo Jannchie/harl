@@ -39,6 +39,8 @@ export interface SessionInfo {
   title?: string | null
   /** 会话的工作目录（`/` 分隔），侧栏按它分组；日志开头没写就 null */
   cwd?: string | null
+  /** 工作目录所在的 git 仓库（`github.com/owner/name`）；有它时按仓库归项目 */
+  repo?: string | null
   /** 作为 agent 的类别 */
   kind: AgentKind
   /** agent 的短名字（Codex 的 agent 路径 / 昵称、workflow 脚本给的 label），不知道就 null */
@@ -313,8 +315,8 @@ export interface HourCell {
 export interface SummaryFilter {
   providers: string[]
   models: string[]
-  /** 项目键（lib/project.ts 的 key：cwd 小写、`/` 分隔、去掉结尾斜杠）；空串是"拿不到 cwd 的会话"。
-   * options 里给的是原始 cwd，由前端归成项目 */
+  /** 项目键（lib/project.ts 的 key）；空串是"拿不到 cwd 的会话"。
+   * options 里给的是原始的值（仓库是 `git:` 加地址，其余是 cwd），由前端归成项目 */
   projects: string[]
 }
 
@@ -325,6 +327,7 @@ export interface SessionRow {
   provider: Provider
   title: string | null
   cwd: string | null
+  repo?: string | null
   parent_session: string | null
   turns: number
   steps: number

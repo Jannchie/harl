@@ -153,24 +153,29 @@ zh-CN = "选哪些项目带着名字上传（没选的只进总数）"
 ja = "名前付きでアップロードするプロジェクトを選ぶ（選ばなかったものは合計にだけ含まれます）"
 
 ["cli.cloud.project.list.about"]
-en = "List the chosen projects and their directories"
-zh-CN = "列出选了的项目和它们的目录"
-ja = "選んだプロジェクトとそのディレクトリを一覧表示"
+en = "List the chosen projects with their repos and directories"
+zh-CN = "列出选了的项目和它们的仓库、目录"
+ja = "選んだプロジェクトとそのリポジトリ・ディレクトリを一覧表示"
 
 ["cli.cloud.project.add.about"]
-en = "Add a directory to a project, creating the project if it does not exist"
-zh-CN = "把一个目录加进项目，没有这个项目就新建"
-ja = "プロジェクトにディレクトリを追加（プロジェクトがなければ作成）"
+en = "Add the current repo (every clone and worktree of it) to a project, or a directory when a path is given; creates the project if needed"
+zh-CN = "把当前仓库（它的所有 clone 和 worktree）加进项目，给了目录就加这个目录；没有这个项目就新建"
+ja = "現在のリポジトリ（そのすべての clone と worktree）をプロジェクトに追加。パスを指定するとそのディレクトリを追加。プロジェクトがなければ作成"
 
 ["cli.cloud.project.add.name"]
-en = "Name shown on harl cloud (letters, digits, . _ -); the only thing about the project that is uploaded"
-zh-CN = "云端显示的名字（字母、数字、. _ -）；关于这个项目，上传的只有它"
-ja = "harl cloud に表示する名前（英数字と . _ -）。プロジェクトについてアップロードされるのはこれだけです"
+en = "Name shown on harl cloud (letters, digits, . _ -; default: the repo name); the only thing about the project that is uploaded"
+zh-CN = "云端显示的名字（字母、数字、. _ -；默认是仓库名）；关于这个项目，上传的只有它"
+ja = "harl cloud に表示する名前（英数字と . _ -。既定はリポジトリ名）。プロジェクトについてアップロードされるのはこれだけです"
 
 ["cli.cloud.project.add.path"]
-en = "Directory of the project (default: the current directory); stays on this machine"
-zh-CN = "项目的目录（默认是当前目录）；只留在本机"
-ja = "プロジェクトのディレクトリ（既定はカレントディレクトリ）。このマシンの外には出ません"
+en = "Add this directory (and everything under it) instead of a repo; stays on this machine"
+zh-CN = "加这个目录（和它底下的），而不是仓库；只留在本机"
+ja = "リポジトリではなくこのディレクトリ（とその下すべて）を追加。このマシンの外には出ません"
+
+["cli.cloud.project.add.repo"]
+en = "Repo to add, by its remote address (default: the repo of the current directory); stays on this machine"
+zh-CN = "要加的仓库，写远端地址（默认是当前目录所在的仓库）；只留在本机"
+ja = "追加するリポジトリのリモートアドレス（既定はカレントディレクトリのリポジトリ）。このマシンの外には出ません"
 
 ["cli.cloud.project.remove.about"]
 en = "Remove a project, or just one of its directories"
