@@ -171,6 +171,8 @@ const providers = computed(() => props.summary.providers?.map((p) => ({ name: p.
 
 .block {
   display: grid;
+  /* 并排的两块等高时，矮的那块多出来的高度留在底下：不然各行被拉开，标题就比旁边那块低 */
+  align-content: start;
   gap: 0.875rem;
   min-width: 0;
   padding: 0.875rem 1rem 1rem;
