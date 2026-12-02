@@ -137,7 +137,7 @@ fn cloud_loop(store: Store, keep_parsed: bool) {
             None => Ok(None),
             Some(_) => {
                 // 配置这时候读不出来（正改到一半、写错了）就跳过这一轮：宁可晚传，不能把项目行当成没选给清掉
-                let projects = cloud::Projects::new(config::load(store.root())?.cloud.project_dirs());
+                let projects = chosen_projects(store.root(), &config::load(store.root())?.cloud);
                 rt.block_on(cloud::upload(store.root(), &derived::snapshots(&store)?, &projects))
             }
         });
@@ -240,4 +240,15 @@ async fn auto_update(up: Arc<Updater>, state: Shared) {
     let version = update::auto(&up).await;
     println!("update  {}", t!("update.auto_installed", version = version));
     update::restart_holding(&state, up.exe())
+}
+
+/// 配置里选了要带着名字上传的项目，连同认仓库的办法（`crate::repo`，结果记在数据目录里）。
+/// 后台循环、`harl cloud upload`、`harl cloud preview` 都用它，三处认出来的一样
+pub fn chosen_projects(data_dir: &std::path::Path, c: &config::CloudConfig) -> cloud::Projects {
+    let projects = cloud::Projects::new(c.project_dirs());
+    if c.project_repos().next().is_none() {
+        return projects;
+    }
+    let repos = std::sync::Arc::new(crate::repo::Repos::open(data_dir));
+    projects.with_repos(c.project_repos(), std::sync::Arc::new(move |cwd: &str| repos.of(cwd)))
 }

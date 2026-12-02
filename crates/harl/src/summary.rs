@@ -86,8 +86,10 @@ pub struct SessionRow {
     pub id: String,
     pub provider: String,
     pub title: Option<String>,
-    /// 工作目录（`/` 分隔），即项目；拿不到就 None
+    /// 工作目录（`/` 分隔）；拿不到就 None
     pub cwd: Option<String>,
+    /// 工作目录所在的 git 仓库（`crate::repo` 的统一写法）；有它时项目按仓库归，没有就按目录
+    pub repo: Option<String>,
     pub parent_session: Option<String>,
     pub turns: u32,
     pub steps: u32,
@@ -207,6 +209,9 @@ pub struct Filter {
     pub projects: BTreeSet<String>,
 }
 
+/// 工作目录 → 它所在仓库的统一地址；认不出是 None
+pub type RepoOf<'a> = &'a dyn Fn(&str) -> Option<String>;
+
 /// 能选的 provider、模型和项目：全部数据里出现过的，不受过滤和时间范围影响
 #[derive(Serialize, Default)]
 pub struct Options {
@@ -249,8 +254,9 @@ pub struct Summary {
     pub turn_durations: TurnDurations,
 }
 
-/// 纯聚合：`snapshots` 是全部最新快照连同派生数据（`derived::snapshots`），不碰存储
-pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: Filter) -> Summary {
+/// 纯聚合：`snapshots` 是全部最新快照连同派生数据（`derived::snapshots`），不碰存储。
+/// `repo_of` 认工作目录在哪个仓库：同一个仓库的各个 clone、worktree 归成一个项目
+pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: Filter, repo_of: RepoOf) -> Summary {
     let tz = FixedOffset::east_opt(tz_offset_min * 60).unwrap_or(FixedOffset::east_opt(0).unwrap());
     // 本地日期 → UTC 边界；to 是含的那天，所以取次日零点
     let bound = |d: NaiveDate| tz.from_local_datetime(&d.and_hms_opt(0, 0, 0).unwrap()).single().map(|t| t.to_utc());
@@ -279,7 +285,12 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
     let mut slowest: Vec<SlowTurn> = Vec::new();
 
     for Snapshot { rec, stats: s, head } in snapshots {
-        let project = head.cwd.clone().unwrap_or_default();
+        let repo = head.cwd.as_deref().and_then(repo_of);
+        // 项目：在仓库里的按仓库（`git:` 开头），不在的按目录
+        let project = match &repo {
+            Some(r) => format!("git:{r}"),
+            None => head.cwd.clone().unwrap_or_default(),
+        };
         options.projects.insert(project.clone());
         available.0 = min_opt(available.0, s.first_ts);
         available.1 = available.1.max(s.last_ts);
@@ -297,6 +308,7 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
             provider: rec.provider.clone(),
             title: head.title.clone(),
             cwd: head.cwd.clone(),
+            repo,
             parent_session: head.parent.clone(),
             last_user: s.last_user.clone(),
             ctx: s.ctx.tokens,
@@ -516,7 +528,7 @@ impl Filter {
 }
 
 /// 项目键：和 web 侧栏的分组一致（lib/project.ts）——小写、`/` 分隔、去掉结尾斜杠，
-/// 所以 Windows 上大小写不同的同一个目录算一个项目
+/// 所以 Windows 上大小写不同的同一个目录算一个项目；仓库（`git:` 开头）同样只是小写
 fn project_key(cwd: &str) -> String {
     normalize::path_key(cwd)
 }
@@ -598,7 +610,7 @@ mod tests {
     #[test]
     fn range_tables_and_composition() {
         let (dir, store) = two_sessions();
-        let s = build(&derived::snapshots(&store).unwrap(), 0, Range::default(), Filter::default());
+        let s = build(&derived::snapshots(&store).unwrap(), 0, Range::default(), Filter::default(), &|_| None);
         assert_eq!((s.programs["git"].n, s.programs["git"].sessions), (2, 2));
         assert_eq!((s.programs["npm"].n, s.programs["npm"].sessions), (1, 1));
         assert!(!s.programs.contains_key("cd"));
@@ -626,15 +638,35 @@ mod tests {
             0,
             Range { from: d("2026-09-19"), to: d("2026-09-19"), since: None },
             Filter::default(),
+            &|_| None,
         );
         assert!(!s.programs.contains_key("npm"));
         assert_eq!(s.programs["git"].sessions, 1);
         assert_eq!(s.composition.sum(), 300);
         // 只看项目 b：没有 skill
         let f = Filter { projects: BTreeSet::from(["/srv/b".to_string()]), ..Default::default() };
-        let s = build(&derived::snapshots(&store).unwrap(), 0, Range::default(), f);
+        let s = build(&derived::snapshots(&store).unwrap(), 0, Range::default(), f, &|_| None);
         assert!(s.skills.is_empty());
         assert_eq!(s.by_tool["Bash"].sessions, 1);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // 在仓库里的会话按仓库归项目：选项里是 `git:` 加地址，过滤用它的小写键，行上带着仓库
+    #[test]
+    fn projects_by_repository() {
+        let (dir, store) = two_sessions();
+        let snaps = derived::snapshots(&store).unwrap();
+        let repo_of = |cwd: &str| (cwd == "/srv/b").then(|| "github.com/Owner/B".to_string());
+        let s = build(&snaps, 0, Range::default(), Filter::default(), &repo_of);
+        assert!(s.options.projects.contains("git:github.com/Owner/B"));
+        assert!(!s.options.projects.contains("/srv/b"));
+        let row = s.sessions.iter().find(|r| r.cwd.as_deref() == Some("/srv/b")).unwrap();
+        assert_eq!(row.repo.as_deref(), Some("github.com/Owner/B"));
+        let f = Filter { projects: BTreeSet::from(["git:github.com/owner/b".to_string()]), ..Default::default() };
+        let only = build(&snaps, 0, Range::default(), f, &repo_of);
+        assert_eq!(only.sessions.len(), 1);
+        assert_eq!(only.sessions[0].cwd.as_deref(), Some("/srv/b"));
         drop(store);
         let _ = std::fs::remove_dir_all(dir);
     }

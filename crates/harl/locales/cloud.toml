@@ -105,9 +105,19 @@ ja = "%{url} はこのアップロード形式を受け付けません。harl �
 # harl cloud project：选哪些项目带着名字上传
 
 ["cloud.project"]
-en = "%{name}: sessions under %{paths}"
-zh-CN = "%{name}：%{paths} 下的会话"
-ja = "%{name}：%{paths} 以下のセッション"
+en = "%{name}: sessions in %{what}"
+zh-CN = "%{name}：%{what} 里的会话"
+ja = "%{name}：%{what} のセッション"
+
+["cloud.project_not_repo"]
+en = "%{dir} is not in a git repo with a remote; give a name to add the directory itself (harl cloud project add <name> [path])"
+zh-CN = "%{dir} 不在有远端的 git 仓库里；要加这个目录本身，给个名字（harl cloud project add <名字> [目录]）"
+ja = "%{dir} はリモートのある git リポジトリの中にありません。ディレクトリそのものを追加するには名前を指定してください（harl cloud project add <名前> [パス]）"
+
+["cloud.project_bad_repo"]
+en = "%{repo} is not a remote address (like github.com/owner/name or git@host:owner/name.git)"
+zh-CN = "%{repo} 不是远端地址（应当像 github.com/owner/name 或 git@host:owner/name.git）"
+ja = "%{repo} はリモートのアドレスではありません（github.com/owner/name や git@host:owner/name.git の形式）"
 
 ["cloud.project_removed"]
 en = "removed %{name}"
@@ -115,6 +125,6 @@ zh-CN = "已去掉 %{name}"
 ja = "%{name} を削除しました"
 
 ["cloud.no_projects"]
-en = "no projects chosen, only totals are uploaded (harl cloud project add <name> [path])"
-zh-CN = "没有选项目，上传的只有总数（harl cloud project add <名字> [目录]）"
-ja = "プロジェクトは選ばれていません。アップロードされるのは合計だけです（harl cloud project add <名前> [パス]）"
+en = "no projects chosen, only totals are uploaded (run harl cloud project add inside a repo)"
+zh-CN = "没有选项目，上传的只有总数（在仓库里运行 harl cloud project add）"
+ja = "プロジェクトは選ばれていません。アップロードされるのは合計だけです（リポジトリ内で harl cloud project add を実行）"

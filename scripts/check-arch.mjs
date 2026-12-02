@@ -37,7 +37,9 @@ const RUST = [
       // harlw 是另一个二进制的根，只带 common
       harlw: ['common'],
       common: [],
-      config: [],
+      config: ['repo'],
+      // 工作目录 → git 仓库：只读文件，不碰存储
+      repo: [],
       term: [],
       testkit: [],
       i18n: ['common'],
@@ -50,8 +52,8 @@ const RUST = [
       sync: ['config', 'term'],
       service: ['common'],
       update: ['common', 'service', 'term'],
-      serve: ['common', 'derived', 'events', 'head', 'summary', 'update'],
-      daemon: ['capture', 'cloud', 'config', 'derived', 'serve', 'sync', 'term', 'update'],
+      serve: ['common', 'derived', 'events', 'head', 'repo', 'summary', 'update'],
+      daemon: ['capture', 'cloud', 'config', 'derived', 'repo', 'serve', 'sync', 'term', 'update'],
     },
     // 别的 crate 里不许碰的路径：summary 和 cloud 是纯聚合，不碰存储
     forbid: {

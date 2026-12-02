@@ -9,6 +9,7 @@ mod derived;
 mod events;
 mod head;
 mod i18n;
+mod repo;
 mod serve;
 mod service;
 mod summary;
@@ -155,14 +156,17 @@ enum CloudCmd {
 
 #[derive(Subcommand)]
 enum ProjectCmd {
-    // 列出选了的项目和它们的目录
+    // 列出选了的项目和它们的仓库、目录
     List,
-    // 把一个目录加进项目，没有这个项目就新建
+    // 把当前仓库（或给的目录）加进项目，没有这个项目就新建
     Add {
-        // 云端显示的名字
-        name: String,
-        // 项目的目录，默认是当前目录
+        // 云端显示的名字，默认是仓库名
+        name: Option<String>,
+        // 加这个目录，而不是仓库
         path: Option<String>,
+        // 加这个仓库（远端地址），默认是当前目录所在的仓库
+        #[arg(long, conflicts_with = "path")]
+        repo: Option<String>,
     },
     // 去掉一个项目，或者只去掉它的一个目录
     Remove {
@@ -277,7 +281,7 @@ fn cloud_upload(store: &Store, config: &config::CloudConfig) -> Result<()> {
         println!("{}", t!("cloud.not_logged_in"));
         return Ok(());
     }
-    let projects = cloud::Projects::new(config.project_dirs());
+    let projects = daemon::chosen_projects(store.root(), config);
     if let Some(outcome) = rt.block_on(cloud::upload(store.root(), &derived::snapshots(store)?, &projects))? {
         println!("{outcome}");
     }
@@ -300,19 +304,54 @@ fn project_dir(arg: Option<&str>) -> Result<String> {
     Ok(if trimmed.is_empty() { "/".to_string() } else { trimmed.to_string() })
 }
 
+/// 一个项目认的是什么，给人看：仓库地址和目录
+fn project_scope(p: &config::ProjectConfig) -> String {
+    p.repo.iter().chain(&p.paths).cloned().collect::<Vec<_>>().join(", ")
+}
+
 /// `harl cloud project …`：改 config.toml 里选了要带着名字上传的项目。改完打印这个项目现在的样子；
 /// 后台在跑的 serve / agent 下一轮上传时就按新的来，不用重启
 fn cloud_project(data_dir: &std::path::Path, config: &config::CloudConfig, action: &ProjectCmd) -> Result<()> {
-    let show =
-        |p: &config::ProjectConfig| println!("{}", t!("cloud.project", name = p.name, paths = p.paths.join(", ")));
+    let show = |p: &config::ProjectConfig| println!("{}", t!("cloud.project", name = p.name, what = project_scope(p)));
     match action {
         ProjectCmd::List if config.projects.is_empty() => println!("{}", t!("cloud.no_projects")),
         ProjectCmd::List => {
-            let rows: Vec<Vec<String>> =
-                config.projects.iter().map(|p| vec![p.name.clone(), p.paths.join(", ")]).collect();
-            print_table(2, &["project", "paths (stay local)"], &rows);
+            let rows: Vec<Vec<String>> = config
+                .projects
+                .iter()
+                .map(|p| vec![p.name.clone(), p.repo.clone().unwrap_or_default(), p.paths.join(", ")])
+                .collect();
+            print_table(3, &["project", "repo (stays local)", "paths (stay local)"], &rows);
         }
-        ProjectCmd::Add { name, path } => show(&config::add_project(data_dir, name, &project_dir(path.as_deref())?)?),
+        ProjectCmd::Add { name, path, repo } => {
+            // 给了目录就加目录；不然加仓库：给了地址用它，没给就是当前目录所在的仓库
+            let added = match (path, repo) {
+                (Some(path), _) => {
+                    let name = name.as_deref().context(t!("cloud.project_not_repo", dir = path))?;
+                    config::add_project(data_dir, name, config::Target::Dir(&project_dir(Some(path))?))?
+                }
+                (None, given) => {
+                    let found = match given {
+                        Some(url) => {
+                            Some(repo::normalize(url).with_context(|| t!("cloud.project_bad_repo", repo = url))?)
+                        }
+                        None => repo::origin_of(&std::env::current_dir()?),
+                    };
+                    match (found, name) {
+                        (Some(r), name) => {
+                            let name = name.as_deref().unwrap_or(repo::name_of(&r));
+                            config::add_project(data_dir, name, config::Target::Repo(&r))?
+                        }
+                        // 不在仓库里：给了名字就退回到加当前目录
+                        (None, Some(name)) => {
+                            config::add_project(data_dir, name, config::Target::Dir(&project_dir(None)?))?
+                        }
+                        (None, None) => bail!(t!("cloud.project_not_repo", dir = project_dir(None)?)),
+                    }
+                }
+            };
+            show(&added);
+        }
         ProjectCmd::Remove { name, path } => {
             let dir = path.as_deref().map(|p| project_dir(Some(p))).transpose()?;
             match config::remove_project(data_dir, name, dir.as_deref())? {
@@ -466,7 +505,7 @@ fn print_table(text: usize, head: &[&str], rows: &[Vec<String>]) {
 /// `harl cloud preview`：登录后会上传什么（`cloud::rollup`）。--json 是原样的请求体，否则按机器、按模型各列一张摘要，
 /// 配置里选了项目的话再按项目列一张
 fn cloud_preview(store: &Store, config: &config::CloudConfig, json: bool) -> Result<()> {
-    let up = cloud::rollup(&derived::snapshots(store)?, &cloud::Projects::new(config.project_dirs()));
+    let up = cloud::rollup(&derived::snapshots(store)?, &daemon::chosen_projects(store.root(), config));
     if json {
         let mut out = BufWriter::new(std::io::stdout().lock());
         serde_json::to_writer_pretty(&mut out, &up)?;

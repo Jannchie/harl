@@ -26,6 +26,7 @@ use harl_core::store::{self, Record, Store};
 
 use crate::derived;
 use crate::head;
+use crate::repo::Repos;
 use crate::summary;
 use crate::update::{self, Updater, VersionInfo};
 
@@ -113,6 +114,8 @@ struct App {
     pool: Arc<Pool>,
     sessions: Arc<Mutex<Option<SessionsBody>>>,
     events: Arc<Mutex<Bodies>>,
+    /// 工作目录 → git 仓库，会话列表和汇总都按它把同一个仓库的目录归成一个项目
+    repos: Arc<Repos>,
 }
 
 #[derive(Serialize)]
@@ -141,8 +144,10 @@ struct Session {
     parent_session: Option<String>,
     /// 第一条用户提示的第一行，没有就 None
     title: Option<String>,
-    /// 会话的工作目录（`/` 分隔），UI 按它分组；开头几行里没写就 None
+    /// 会话的工作目录（`/` 分隔）；开头几行里没写就 None
     cwd: Option<String>,
+    /// 工作目录所在的 git 仓库（`crate::repo` 的统一写法）；UI 有它时按仓库分组，没有就按目录
+    repo: Option<String>,
     /// 作为 agent 的类别：`main`、`subagent`、`fork`、`workflow`，或 provider 自己的类别（Codex 的 `review`）
     kind: AgentKind,
     /// agent 的短名字（Codex 的 agent 路径 / 昵称、workflow 脚本给的 label）；不知道就 None
@@ -237,12 +242,17 @@ fn projects(v: Option<String>) -> BTreeSet<String> {
 async fn summary(State(app): State<App>, Query(q): Query<SummaryQuery>) -> Result<Response, ApiError> {
     let range = summary::Range { from: q.from, to: q.to, since: q.since };
     let filter = summary::Filter { providers: csv(q.provider), models: csv(q.model), projects: projects(q.project) };
-    let s = with_store(&app, move |store| Ok(summary::build(&derived::snapshots(store)?, q.tz, range, filter))).await?;
+    let repos = app.repos.clone();
+    let s = with_store(&app, move |store| {
+        Ok(summary::build(&derived::snapshots(store)?, q.tz, range, filter, &|cwd| repos.of(cwd)))
+    })
+    .await?;
     Ok(Json(s).into_response())
 }
 
 async fn sessions(State(app): State<App>) -> Result<Response, ApiError> {
     let cache = app.sessions.clone();
+    let repos = app.repos.clone();
     let body = with_store(&app, move |store| {
         let m = store.manifest()?;
         let (packs, pack_bytes) = store.pack_totals()?;
@@ -254,7 +264,8 @@ async fn sessions(State(app): State<App>) -> Result<Response, ApiError> {
         {
             return Ok(body.clone());
         }
-        let body = Bytes::from(serde_json::to_vec(&session_list(store, &m.latest)).map_err(anyhow::Error::from)?);
+        let body =
+            Bytes::from(serde_json::to_vec(&session_list(store, &m.latest, &repos)).map_err(anyhow::Error::from)?);
         *cached = Some((key, body.clone()));
         Ok(body)
     })
@@ -263,7 +274,7 @@ async fn sessions(State(app): State<App>) -> Result<Response, ApiError> {
 }
 
 /// 每个源文件的最新快照，最近 capture 的在前
-fn session_list(store: &Store, latest: &store::Latest) -> Vec<Session> {
+fn session_list(store: &Store, latest: &store::Latest, repos: &Repos) -> Vec<Session> {
     let mut reader = store.reader();
     let live = normalize::live(latest.values().cloned());
     head::retain(&live.iter().map(|r| r.tree.as_str()).collect::<HashSet<_>>());
@@ -296,6 +307,7 @@ fn session_list(store: &Store, latest: &store::Latest) -> Vec<Session> {
             session,
             parent_session: h.parent,
             title: h.title,
+            repo: h.cwd.as_deref().and_then(|c| repos.of(c)),
             cwd: h.cwd,
             kind: h.agent.kind,
             label: h.agent.label,
@@ -534,7 +546,8 @@ pub async fn listen(http: Http, store: Arc<Mutex<Store>>, pool: Arc<Pool>, updat
     if open && std::env::var_os(crate::common::RESTARTED_ENV).is_none() {
         let _ = ::open::that(&url);
     }
-    let app = App { store, pool, sessions: Arc::default(), events: Arc::default() };
+    let repos = Arc::new(Repos::open(store.lock().unwrap_or_else(|p| p.into_inner()).root()));
+    let app = App { store, pool, sessions: Arc::default(), events: Arc::default(), repos };
     axum::serve(listener, router(app, updater)).await?;
     Ok(())
 }

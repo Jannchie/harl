@@ -21,12 +21,14 @@
 //! upload = true                        # 登录之后 serve / agent 在后台上传统计汇总；想登录着但不传就设 false
 //!
 //! [[cloud.projects]]                   # 带着名字上传的项目，一个个选；没选的项目只进总数，云端看不到它的存在
-//! name = "harl"                        # 离开这台机器的只有这个名字，目录不会
-//! paths = ["E:/code/harl", "D:/worktrees/harl"]   # 工作目录是其中之一或在它底下的会话算这个项目
+//! name = "harl"                        # 离开这台机器的只有这个名字，仓库地址和目录都不会
+//! repo = "github.com/Jannchie/harl"    # 这个仓库的所有 clone 和 worktree 里的会话（远端地址，写法随意）
+//! paths = ["D:/scratch/harl"]          # 再加上工作目录是其中之一或在它底下的会话（不在仓库里的目录用这个）
 //! ```
 //!
-//! 项目名是字母数字开头的 1–64 个字符（还可以有 `.` `_` `-`），不分大小写地不能重名；目录比的时候不分大小写、
-//! 不分斜杠方向（和仪表盘的项目分组同一个规则），同一个目录不能写在两个项目下，嵌套的目录最长的赢。
+//! `repo` 和 `paths` 至少写一个。项目名是字母数字开头的 1–64 个字符（还可以有 `.` `_` `-`），不分大小写地不能重名；
+//! 目录比的时候不分大小写、不分斜杠方向（和仪表盘的项目分组同一个规则），同一个目录、同一个仓库不能写在两个项目下，
+//! 嵌套的目录最长的赢；目录先比，比不上再看仓库（`crate::repo`）。
 //! `harl cloud project add / remove` 改的就是这一段，文件里别的内容和注释原样留着。
 
 use std::collections::BTreeMap;
@@ -70,6 +72,11 @@ impl CloudConfig {
     pub fn project_dirs(&self) -> impl Iterator<Item = (&str, &[String])> {
         self.projects.iter().map(|p| (p.name.as_str(), p.paths.as_slice()))
     }
+
+    /// 按仓库认的项目的 (名字, 统一过的仓库地址)：`cloud::Projects::with_repos` 要的形状
+    pub fn project_repos(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.projects.iter().filter_map(|p| Some((p.name.as_str(), p.repo.as_deref()?)))
+    }
 }
 
 /// `[[cloud.projects]]` 的一项
@@ -79,7 +86,17 @@ pub struct ProjectConfig {
     /// 云端显示的名字，照这里写的原样上传
     pub name: String,
     /// 这个项目在本机（以及拉下来的别的机器上）的目录；只在本机比对，不上传
+    #[serde(default)]
     pub paths: Vec<String>,
+    /// 这个项目的 git 仓库（远端地址）。读进来时统一成 `host/路径` 的写法；只在本机比对，不上传
+    #[serde(default, deserialize_with = "repo_address")]
+    pub repo: Option<String>,
+}
+
+/// 配置里的仓库地址统一写法；认不出的原样留着，由 `check_projects` 报错
+fn repo_address<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let raw: Option<String> = Option::deserialize(d)?;
+    Ok(raw.map(|r| crate::repo::normalize(&r).unwrap_or(r)))
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -151,10 +168,13 @@ fn valid_project_name(name: &str) -> bool {
     name.len() <= 64 && name.starts_with(|c: char| c.is_ascii_alphanumeric()) && name.chars().all(rest)
 }
 
-/// 名字合规矩、不分大小写地不重名；每个项目至少一个目录；同一个目录不写在两个项目下（不然它的会话归谁说不清）
+/// 名字合规矩、不分大小写地不重名；每个项目有仓库或至少一个目录；同一个目录、同一个仓库不写在两个项目下
+/// （不然它的会话归谁说不清）
 fn check_projects(projects: &[ProjectConfig]) -> Result<()> {
     // 目录的键 → 写着它的项目
     let mut owner: BTreeMap<String, &str> = BTreeMap::new();
+    // 仓库地址（小写）→ 写着它的项目
+    let mut repo_owner: BTreeMap<String, &str> = BTreeMap::new();
     for (i, p) in projects.iter().enumerate() {
         if !valid_project_name(&p.name) {
             bail!(t!("main.project_name_invalid", name = p.name : {:?}));
@@ -162,8 +182,16 @@ fn check_projects(projects: &[ProjectConfig]) -> Result<()> {
         if projects[..i].iter().any(|q| q.name.eq_ignore_ascii_case(&p.name)) {
             bail!(t!("main.project_duplicate", name = p.name));
         }
-        if p.paths.is_empty() || p.paths.iter().any(|path| path.trim().is_empty()) {
+        if (p.paths.is_empty() && p.repo.is_none()) || p.paths.iter().any(|path| path.trim().is_empty()) {
             bail!(t!("main.project_no_paths", name = p.name));
+        }
+        if let Some(repo) = &p.repo {
+            if crate::repo::normalize(repo).as_deref() != Some(repo.as_str()) {
+                bail!(t!("main.project_repo_invalid", name = p.name, repo = repo : {:?}));
+            }
+            if let Some(other) = repo_owner.insert(repo.to_ascii_lowercase(), &p.name) {
+                bail!(t!("main.project_repo_shared", repo = repo, a = other, b = p.name));
+            }
         }
         for path in &p.paths {
             match owner.insert(path_key(path), &p.name) {
@@ -227,23 +255,47 @@ fn named<'a>(projects: &'a [ProjectConfig], name: &str) -> Option<(usize, &'a Pr
     projects.iter().enumerate().find(|(_, p)| p.name.eq_ignore_ascii_case(name))
 }
 
-/// 第 i 张项目表里的 `paths` 数组
+/// 第 i 张项目表里的 `paths` 数组；只按仓库认的项目还没有，建一个
 fn paths_mut(tables: &mut ArrayOfTables, i: usize) -> Result<&mut Array> {
-    let paths = tables.get_mut(i).and_then(|t| t.get_mut("paths")).and_then(Item::as_array_mut);
-    paths.context("cloud.projects.paths")
+    let table = tables.get_mut(i).context("cloud.projects")?;
+    let paths = table.entry("paths").or_insert_with(|| toml_edit::value(Array::new()));
+    paths.as_array_mut().context("cloud.projects.paths")
 }
 
-/// `harl cloud project add`：把 `dir` 加进叫 `name` 的项目（不分大小写，名字照已有的写法），没有这个项目就新建。
-/// 已经在里面就什么都不改。返回改完之后的这个项目
-pub fn add_project(data_dir: &Path, name: &str, dir: &str) -> Result<ProjectConfig> {
+/// `harl cloud project add` 加的是什么
+pub enum Target<'a> {
+    /// 一个目录（和它底下的）
+    Dir(&'a str),
+    /// 一个仓库，统一过的地址
+    Repo(&'a str),
+}
+
+/// `harl cloud project add`：把目录或仓库加进叫 `name` 的项目（不分大小写，名字照已有的写法），没有这个项目就新建。
+/// 已经在里面就什么都不改；项目已经认了另一个仓库时报错。返回改完之后的这个项目
+pub fn add_project(data_dir: &Path, name: &str, target: Target) -> Result<ProjectConfig> {
     let after = edit_projects(data_dir, |projects, tables| {
-        match named(projects, name) {
-            Some((_, p)) if p.paths.iter().any(|q| path_key(q) == path_key(dir)) => {}
-            Some((i, _)) => paths_mut(tables, i)?.push(dir),
-            None => {
+        match (named(projects, name), target) {
+            (Some((_, p)), Target::Dir(dir)) if p.paths.iter().any(|q| path_key(q) == path_key(dir)) => {}
+            (Some((i, _)), Target::Dir(dir)) => paths_mut(tables, i)?.push(dir),
+            (Some((_, p)), Target::Repo(repo)) if p.repo.as_deref().is_some_and(|r| crate::repo::same(r, repo)) => {}
+            (Some((_, p)), Target::Repo(repo)) if p.repo.is_some() => {
+                bail!(t!(
+                    "main.project_repo_taken",
+                    name = p.name,
+                    repo = p.repo.as_deref().unwrap_or_default(),
+                    new = repo
+                ))
+            }
+            (Some((i, _)), Target::Repo(repo)) => {
+                tables.get_mut(i).context("cloud.projects")?.insert("repo", toml_edit::value(repo));
+            }
+            (None, target) => {
                 let mut table = Table::new();
                 table.insert("name", toml_edit::value(name));
-                table.insert("paths", toml_edit::value(Array::from_iter([dir])));
+                match target {
+                    Target::Dir(dir) => table.insert("paths", toml_edit::value(Array::from_iter([dir]))),
+                    Target::Repo(repo) => table.insert("repo", toml_edit::value(repo)),
+                };
                 tables.push(table);
             }
         }
@@ -252,7 +304,8 @@ pub fn add_project(data_dir: &Path, name: &str, dir: &str) -> Result<ProjectConf
     named(&after, name).map(|(_, p)| p.clone()).with_context(|| t!("main.project_unknown", name = name))
 }
 
-/// `harl cloud project remove`：不给 `dir` 去掉整个项目；给了只去掉这一个目录，项目一个目录都不剩时连项目一起去掉。
+/// `harl cloud project remove`：不给 `dir` 去掉整个项目；给了只去掉这一个目录，项目一个目录都不剩、也没有仓库时
+/// 连项目一起去掉。
 /// 返回改完之后的这个项目，整个去掉了是 None
 pub fn remove_project(data_dir: &Path, name: &str, dir: Option<&str>) -> Result<Option<ProjectConfig>> {
     let after = edit_projects(data_dir, |projects, tables| {
@@ -266,7 +319,11 @@ pub fn remove_project(data_dir: &Path, name: &str, dir: Option<&str>) -> Result<
             bail!(t!("main.project_path_unknown", name = p.name, path = dir));
         }
         if hit.len() == p.paths.len() {
-            tables.remove(i);
+            if p.repo.is_none() {
+                tables.remove(i);
+            } else if let Some(t) = tables.get_mut(i) {
+                t.remove("paths");
+            }
             return Ok(());
         }
         let paths = paths_mut(tables, i)?;
@@ -375,17 +432,17 @@ mod tests {
         let original = "# 我的配置\n[remote]\nurl = \"D:/nas/harl\"   # 网盘\n\n[cloud]\nupload = false # 先不传\n";
         std::fs::write(path(&dir), original).unwrap();
 
-        let p = add_project(&dir, "harl", "E:/code/harl").unwrap();
+        let p = add_project(&dir, "harl", Target::Dir("E:/code/harl")).unwrap();
         assert_eq!((p.name.as_str(), p.paths.as_slice()), ("harl", &["E:/code/harl".to_string()][..]));
         let text = on_disk(&dir);
         assert_eq!(text, format!("{original}\n[[cloud.projects]]\nname = \"harl\"\npaths = [\"E:/code/harl\"]\n"));
 
         // 名字不分大小写，照已有的写法；同一个目录换个写法再加一次不重复
-        let p = add_project(&dir, "HARL", "D:/worktrees/harl").unwrap();
+        let p = add_project(&dir, "HARL", Target::Dir("D:/worktrees/harl")).unwrap();
         assert_eq!((p.name.as_str(), p.paths.len()), ("harl", 2));
-        assert_eq!(add_project(&dir, "harl", r"e:\CODE\harl\").unwrap(), p);
+        assert_eq!(add_project(&dir, "harl", Target::Dir(r"e:\CODE\harl\")).unwrap(), p);
         assert!(on_disk(&dir).ends_with("paths = [\"E:/code/harl\", \"D:/worktrees/harl\"]\n"));
-        add_project(&dir, "web", "/srv/web").unwrap();
+        add_project(&dir, "web", Target::Dir("/srv/web")).unwrap();
         let config = load(&dir).unwrap();
         assert!(!config.cloud.upload);
         assert_eq!(config.remote.unwrap().url, "D:/nas/harl");
@@ -393,9 +450,9 @@ mod tests {
 
         // 不合规矩的不写：名字不对、目录已经在别的项目下
         let before = on_disk(&dir);
-        assert!(add_project(&dir, "my project", "/x").is_err());
-        assert!(add_project(&dir, "other", "/SRV/web/").is_err());
-        assert!(add_project(&dir, "other", " ").is_err());
+        assert!(add_project(&dir, "my project", Target::Dir("/x")).is_err());
+        assert!(add_project(&dir, "other", Target::Dir("/SRV/web/")).is_err());
+        assert!(add_project(&dir, "other", Target::Dir(" ")).is_err());
         assert!(remove_project(&dir, "nope", None).is_err());
         assert!(remove_project(&dir, "harl", Some("/not/there")).is_err());
         assert_eq!(on_disk(&dir), before);
@@ -413,7 +470,7 @@ mod tests {
     #[test]
     fn add_to_a_missing_or_inline_config() {
         let dir = temp("fresh");
-        add_project(&dir, "harl", "/home/me/harl").unwrap();
+        add_project(&dir, "harl", Target::Dir("/home/me/harl")).unwrap();
         assert_eq!(on_disk(&dir), "[[cloud.projects]]\nname = \"harl\"\npaths = [\"/home/me/harl\"]\n");
 
         // 每项是原文，和原文里项目 a 已有几个目录
@@ -424,13 +481,66 @@ mod tests {
             ("[cloud]\nupload = false\nprojects = []\n\n[update]\nauto = false\n", 0),
         ] {
             std::fs::write(path(&dir), text).unwrap();
-            add_project(&dir, "a", "/a2").unwrap();
-            add_project(&dir, "b", "/b").unwrap();
+            add_project(&dir, "a", Target::Dir("/a2")).unwrap();
+            add_project(&dir, "b", Target::Dir("/b")).unwrap();
             let config = load(&dir).unwrap_or_else(|e| panic!("{text}: {e:#}\n{}", on_disk(&dir)));
             assert!(!config.cloud.upload, "{text}");
             let got: Vec<_> = config.cloud.project_dirs().map(|(name, paths)| (name, paths.len())).collect();
             assert_eq!(got, [("a", had + 1), ("b", 1)], "{text}\n{}", on_disk(&dir));
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // 按仓库认的项目：地址读进来统一写法；没有目录也行；同一个仓库不能给两个项目；加目录、去目录都不丢仓库
+    #[test]
+    fn repo_projects() {
+        let config = parse(
+            "[[cloud.projects]]
+name = \"harl\"
+repo = \"git@GitHub.com:Jannchie/harl.git\"
+",
+        )
+        .unwrap();
+        assert_eq!(config.cloud.projects[0].repo.as_deref(), Some("github.com/Jannchie/harl"));
+        assert_eq!(config.cloud.project_repos().collect::<Vec<_>>(), [("harl", "github.com/Jannchie/harl")]);
+        assert_eq!(config.cloud.project_dirs().next().map(|(_, p)| p.len()), Some(0));
+        let one = |name: &str, repo: &str| {
+            format!(
+                "[[cloud.projects]]
+name = \"{name}\"
+repo = \"{repo}\"
+"
+            )
+        };
+        for bad in [one("a", "/srv/git/harl"), one("a", "github.com/x/y") + &one("b", "https://github.com/X/Y.git")] {
+            assert!(parse(&bad).is_err(), "{bad}");
+        }
+
+        let dir = temp("repo");
+        let p = add_project(&dir, "harl", Target::Repo("github.com/Jannchie/harl")).unwrap();
+        assert_eq!((p.repo.as_deref(), p.paths.len()), (Some("github.com/Jannchie/harl"), 0));
+        assert_eq!(
+            on_disk(&dir),
+            "[[cloud.projects]]
+name = \"harl\"
+repo = \"github.com/Jannchie/harl\"
+"
+        );
+        // 同一个仓库再加一次不变；换一个仓库报错，文件不动
+        assert_eq!(add_project(&dir, "HARL", Target::Repo("github.com/jannchie/HARL")).unwrap(), p);
+        assert!(add_project(&dir, "harl", Target::Repo("github.com/a/b")).is_err());
+        // 再加一个目录，去掉它：仓库还在
+        let p = add_project(&dir, "harl", Target::Dir("D:/scratch/harl")).unwrap();
+        assert_eq!(p.paths, ["D:/scratch/harl"]);
+        let left = remove_project(&dir, "harl", Some("d:/scratch/harl")).unwrap().unwrap();
+        assert_eq!((left.repo.as_deref(), left.paths.len()), (Some("github.com/Jannchie/harl"), 0));
+        // 目录的项目后来认上仓库
+        add_project(&dir, "web", Target::Dir("/srv/web")).unwrap();
+        let web = add_project(&dir, "web", Target::Repo("github.com/a/web")).unwrap();
+        assert_eq!(
+            (web.repo.as_deref(), web.paths.as_slice()),
+            (Some("github.com/a/web"), &["/srv/web".to_string()][..])
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

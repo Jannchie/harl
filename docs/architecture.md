@@ -46,6 +46,7 @@ harl        main      只有 clap 定义、分发和各子命令的打印
             head      会话头                            cloud    harl cloud 的客户端：要上传的小时桶（纯计算）、
             sync / update / service / config                     登录 / 登出、上传一轮。不碰存储，见 cloud.md
             term      终端输出约定                      common   harl 与 harlw 共用（数据目录、退出码……）
+            repo      工作目录 → git 仓库（远端地址），结果记在数据目录的 repos.json；只读文件，不碰存储
 
 web/src     locales ← i18n、api ← lib ← components ← views ← 入口（main / router / App）
             api.ts    契约类型和 fetch，不带界面文案；给人看的错误文案在 lib/errors.ts
@@ -61,6 +62,9 @@ ui/src      tokens.css      设计 token（表面、控件的填充、文字、�
             两套界面长得一样靠的是这一个包：token 和组件只在这里改。它不认识用它的页面，不带文案和路由。
             web 的模板大多还是工具类的 shortcut（web/uno.config.ts），颜色全部读这里的 token
 ```
+
+本地按仓库归项目：会话列表（`/api/sessions`）和汇总（`/api/summary`）的每个会话带 `repo`（`crates/harl/src/repo.rs` 认的远端地址），
+仪表盘和侧栏有它时按仓库分组和筛选（同一个仓库的各个 clone、worktree 是一项，项目键是 `git:` 加地址），没有就按工作目录。
 
 ```
 pnpm install && pnpm build     # 构建 web/dist
