@@ -27,13 +27,13 @@ const projects = computed(() => data.value?.projects ?? [])
 <template>
   <div class="page">
     <header class="page-header">
-      <div class="page-header__title">
+      <div class="page-header__title profile__title">
         <h1 class="page-title">{{ '@' + username }}</h1>
         <!-- 绑定的 GitHub 是登录时验证过的身份 -->
-        <a v-if="data?.user.github" :href="`https://github.com/${data.user.github}`" class="chip chip--sm profile__github" target="_blank" rel="noopener me" :title="t('profile.githubVerified')">
+        <a v-if="data?.user.github" :href="`https://github.com/${data.user.github}`" class="chip profile__tag profile__github" target="_blank" rel="noopener me" :title="t('profile.githubVerified')">
           <span class="i-jannchie-github" aria-hidden="true" />{{ data.user.github }}
         </a>
-        <span v-if="own" class="chip chip--sm">{{ t('profile.asVisitor') }}</span>
+        <span v-if="own" class="chip profile__tag">{{ t('profile.asVisitor') }}</span>
       </div>
       <div v-if="data?.facets.length || projects.length || project" class="page-header__actions">
         <ProjectPicker v-if="projects.length || project" v-model="project" :projects="projects" />
@@ -68,10 +68,24 @@ const projects = computed(() => data.value?.projects ?? [])
 </template>
 
 <style scoped>
+/* 标题旁的标签：和标题居中对齐（基线对齐时带图标的那个会往下掉）；两个一样高，触屏上也不放大成按钮的尺寸 */
+.profile__title {
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.profile__tag {
+  height: 1.5rem;
+  padding: 0 0.625rem;
+  font-size: 0.75rem;
+}
+
 .profile__github {
-  gap: 0.375rem;
-  color: var(--text-2);
-  text-decoration: none;
+  gap: 0.3125rem;
+}
+
+.profile__github > [class^='i-'] {
+  font-size: 0.875rem;
 }
 
 .profile__projects {
