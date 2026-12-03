@@ -12,6 +12,15 @@ export const CARD_FACET: Record<CardKind, Facet> = { tokens: 'activity', cost: '
 /** 没指定范围时服务端用的：热力图看一年，其余 30 天 */
 export const CARD_RANGE: Record<CardKind, string> = { tokens: '30d', cost: '30d', time: '30d', sessions: '30d', lines: '30d', chars: '30d', summary: '30d', models: '30d', trend: '30d', heatmap: '365d' }
 
+/** 指标卡的图：折线或柱子；没指定时各自的默认（和服务端 card.ts 的 CHART_DEFAULT 一致） */
+export const CHARTS = ['line', 'bar'] as const
+export type Chart = (typeof CHARTS)[number]
+export const CHART_DEFAULT: Partial<Record<CardKind, Chart>> = { tokens: 'line', cost: 'line', time: 'bar', sessions: 'bar' }
+/** 每段的量还是累计：指标卡和改动卡认 */
+export const MODES = ['daily', 'cumulative'] as const
+export type Mode = (typeof MODES)[number]
+export const HAS_MODE: readonly CardKind[] = ['tokens', 'cost', 'time', 'sessions', 'lines', 'chars']
+
 /** 画徽章的服务认的几种样式 */
 export const BADGE_STYLES = ['flat', 'flat-square', 'plastic', 'for-the-badge', 'social'] as const
 export type BadgeStyle = (typeof BADGE_STYLES)[number]
@@ -27,6 +36,8 @@ export interface EmbedOptions {
   style: BadgeStyle
   /** 卡片 */
   theme: 'dark' | 'light'
+  chart: Chart
+  mode: Mode
   /** 图里文字的语言，徽章和卡片都认 */
   lang: string
   tz: number
@@ -52,6 +63,8 @@ export function cardUrl(kind: CardKind, o: EmbedOptions): string {
     ['range', o.range, CARD_RANGE[kind]],
     ['key', o.key],
     ['theme', o.theme, 'dark'],
+    ['chart', CHART_DEFAULT[kind] ? o.chart : null, CHART_DEFAULT[kind]],
+    ['mode', HAS_MODE.includes(kind) ? o.mode : null, 'daily'],
     ['lang', o.lang, 'en'],
     ['tz', needsTz ? String(o.tz) : null, '0'],
   ])}`

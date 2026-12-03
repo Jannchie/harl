@@ -200,7 +200,7 @@ README ──(卡片的 SVG)─────────────────�
 | `GET  /v1/users/{username}/summary?range=&tz=&key=&project=` | – / key / 会话 | 汇总，只含访问者看得到的面；本人带 `as=public` 是预览别人看到的样子。`project` 只算一个项目（徽章和卡片的地址也认） |
 | `GET  /badge/{username}/{metric}.json?range=&tz=&key=&lang=` | – / key | shields endpoint |
 | `GET  /badge/{username}/{metric}.svg?range=&tz=&key=&lang=` | – / key | 302 到 shields.jannchie.com 渲染上面那份 JSON |
-| `GET  /card/{username}/{kind}.svg?range=&tz=&key=&theme=&lang=` | – / key | 自己画的 SVG 卡片 |
+| `GET  /card/{username}/{kind}.svg?range=&tz=&key=&theme=&lang=&chart=&mode=` | – / key | 自己画的 SVG 卡片 |
 
 页面是同一个 Worker 发的单页应用（`cloud/web`），除了上面这些前缀，其余地址都回它的 `index.html`：`/` 首页（介绍和安装）、`/overview` 概览、`/u/{username}` 主页、`/embeds` 徽章与卡片、`/machines`、`/settings`、`/login`、`/device`。
 
@@ -404,7 +404,7 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 | kind | 内容 | 默认范围 |
 | --- | --- | --- |
 | `tokens` | tokens 总量、和上一期比的涨跌、峰值那天；右边是按天的折线，标出峰值 | `30d` |
-| `cost` | 等价费用（美元）、涨跌、每个活跃日的平均；右边是累计费用的折线 | `30d` |
+| `cost` | 等价费用（美元）、涨跌、每个活跃日的平均；右边是按天的折线，标出峰值 | `30d` |
 | `time` | Agent 时长、涨跌、会话数和活跃天数；右边是按天的柱子和均值线 | `30d` |
 | `sessions` | 会话数、涨跌、每个会话平均几轮和多少 tokens；右边是按天的柱子和均值线 | `30d` |
 | `lines` | 新增和删除的行数、增删合计的涨跌、净增和有改动的天数；右边新增朝上、删除朝下的柱子 | `30d` |
@@ -417,6 +417,9 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 - 版式统一：左上角图标和标题，右上角是 `@用户名 · 项目 · 范围`。图里的点超过三个月按周并，超过两年按月并。
 - `tokens`、`cost`、`time` 的数和图来自活动面，涨跌来自合计面；`all` 没有上一期，就不显示涨跌。
 - `theme=dark|light`、`lang=en|zh-CN|ja`；范围和时区的写法同上。看不到的面是一张写着 `private`（按 `lang` 翻译）的卡片。
+- `chart=line|bar`（只对 `tokens`、`cost`、`time`、`sessions`）：右边的图换成折线或柱子，不写是上表里各自的样子。
+- `mode=daily|cumulative`（指标卡和改动卡）：每个点是这一段的量（默认），还是到这一段为止的累计。累计的图不标峰值、不画均值线，最后一个点就是左边的大数。
+- 不认识的 `chart`、`mode` 当没写。
 - 卡片里出现的别人给的字符串（模型名）都转义过再进 SVG；直接打开这张图时它带着 `default-src 'none'` 的 CSP，不加载也不执行任何东西。
 - 配色是一套验证过的分类色板和单色的顺序色板，文字不用系列色；深浅两套各自对着自己的底色选的。
 
