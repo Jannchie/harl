@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // 登录、注册，或者凭恢复码绑一把新的通行密钥。在外壳之外：窗口中间偏上的一张卡。
 // 注册或恢复之后先停在恢复码上，用户确认存好了再进去。
-import { ref } from 'vue'
+// 用 GitHub 登录的新用户从 GitHub 回来时带着 ?github=signup，在这里挑用户名；GitHub 那边出的错带在 ?error 上。
+import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import RecoveryCode from '../components/RecoveryCode.vue'
 import { LOCALES, locale, setLocale } from '../i18n'
-import { passkeysSupported, recover, register, signIn } from '../lib/account'
-import { errorText } from '../lib/api'
+import { githubEnabled, githubPending, githubSignIn, githubSignUp, passkeysSupported, recover, register, signIn } from '../lib/account'
+import { ApiError, errorText } from '../lib/api'
 import { safeNext } from '../router'
 
 const { t } = useI18n()
@@ -23,6 +24,27 @@ const error = ref('')
 const recovery = ref<string | null>(null)
 
 const enter = () => router.replace(safeNext(route.query.next))
+const next = () => safeNext(route.query.next)
+
+const github = ref(false)
+/** 从 GitHub 回来、等着挑用户名：GitHub 的登录名 */
+const signup = ref<string | null>(null)
+
+onMounted(async () => {
+  if (typeof route.query.error === 'string') error.value = errorText(new ApiError(route.query.error))
+  if (route.query.github === 'signup') {
+    try {
+      const p = await githubPending()
+      signup.value = p.login
+      username.value = p.suggested
+    } catch (e) {
+      error.value = errorText(e)
+    }
+  }
+  // 地址栏里的一次性参数用完就去掉，刷新不再显示
+  if (route.query.error || route.query.github) void router.replace({ query: { next: route.query.next } })
+  github.value = await githubEnabled()
+})
 
 /** 跑一步；带回恢复码就先显示它，否则直接进去 */
 async function run(step: () => Promise<string | void>) {
@@ -54,6 +76,16 @@ function switchTo(next: () => void) {
       </span>
 
       <RecoveryCode v-if="recovery" :code="recovery" @done="enter" />
+
+      <form v-else-if="signup" class="bare__form" @submit.prevent="run(() => githubSignUp(username))">
+        <p class="bare__github"><span class="i-jannchie-github" aria-hidden="true" />{{ signup }}</p>
+        <label class="field">
+          <span class="field__label">{{ t('auth.username') }}</span>
+          <input v-model.trim="username" class="input input--lg" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[a-z0-9_]{3,20}" minlength="3" maxlength="20" aria-describedby="username-rule" required />
+          <span id="username-rule" class="field__hint">{{ t('auth.usernameRule') }}</span>
+        </label>
+        <button type="submit" class="btn btn--primary btn--wide bare__submit" :disabled="busy">{{ t('auth.createAccount') }}</button>
+      </form>
 
       <p v-else-if="!passkeysSupported" class="field__hint field__hint--danger" role="alert">{{ t('auth.unsupported') }}</p>
 
@@ -103,6 +135,10 @@ function switchTo(next: () => void) {
         </form>
       </div>
 
+      <button v-if="github && !recovery && !recovering && !signup" type="button" class="btn btn--wide" :disabled="busy" @click="githubSignIn(next())">
+        <span class="i-jannchie-github" aria-hidden="true" />{{ t('auth.github') }}
+      </button>
+
       <p v-if="error" class="field__hint field__hint--danger" role="alert">{{ error }}</p>
     </main>
 
@@ -113,3 +149,12 @@ function switchTo(next: () => void) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.bare__github {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+</style>

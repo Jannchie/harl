@@ -23,7 +23,7 @@ interface CallOptions {
 }
 
 /** 把请求送进服务：默认直接调 app.ts 的 handle；workerd 的冒烟测试换成 miniflare 的 dispatchFetch */
-export type Dispatch = (url: string, init: { method: string, headers: Headers, body?: string }) => Promise<{ status: number, headers: { get: (k: string) => string | null }, json: () => Promise<unknown>, text: () => Promise<string> }>
+export type Dispatch = (url: string, init: { method: string, headers: Headers, body?: string }) => Promise<{ status: number, headers: { get: (k: string) => string | null, getSetCookie?: () => string[] }, json: () => Promise<unknown>, text: () => Promise<string> }>
 
 export class Service {
   env: Env = { DB: memoryD1() }
@@ -35,7 +35,7 @@ export class Service {
     this.now += ms
   }
 
-  async call(method: string, path: string, cookie: string | null, o: CallOptions = {}): Promise<Reply & { cookie: string | null }> {
+  async call(method: string, path: string, cookie: string | null, o: CallOptions = {}): Promise<Reply & { cookie: string | null, cookies: string[] }> {
     const headers = new Headers()
     if (o.body !== undefined) headers.set('content-type', 'application/json')
     if (cookie) headers.set('cookie', cookie)
@@ -43,8 +43,8 @@ export class Service {
     if (o.origin) headers.set('origin', o.origin)
     if (o.ip) headers.set('cf-connecting-ip', o.ip)
     const res = await this.dispatch(ORIGIN + path, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) })
-    const set = res.headers.get('set-cookie')
-    return { status: res.status, body: await res.json(), cookie: set ? set.split(';')[0]! : null }
+    const cookies = setCookies(res.headers)
+    return { status: res.status, body: await res.json(), cookie: cookies[0] ?? null, cookies }
   }
 
   /** 一个 GET 的原样应答（徽章的跳转、卡片的 SVG 不是 JSON） */
@@ -52,7 +52,7 @@ export class Service {
     const headers = new Headers()
     if (cookie) headers.set('cookie', cookie)
     const res = await this.dispatch(ORIGIN + path, { method: 'GET', headers })
-    return { status: res.status, headers: res.headers, text: await res.text() }
+    return { status: res.status, headers: res.headers, text: await res.text(), cookies: setCookies(res.headers) }
   }
 
   /** 不带 Cookie、不带 Origin：命令行 */
@@ -72,21 +72,48 @@ export class Service {
   }
 }
 
+/** 应答种下的 Cookie，每个一条 `name=value`（清掉的是 `name=`） */
+function setCookies(headers: { get: (k: string) => string | null, getSetCookie?: () => string[] }): string[] {
+  const all = headers.getSetCookie?.() ?? (headers.get('set-cookie') ? [headers.get('set-cookie')!] : [])
+  return all.map(v => v.split(';')[0]!)
+}
+
 /** 一个浏览器：记着 Cookie，带着本站的 Origin，有自己的认证器 */
 export class Browser {
   svc: Service
-  cookie: string | null = null
+  jar = new Map<string, string>()
   passkeys = new Authenticator(ORIGIN)
 
   constructor(svc: Service) {
     this.svc = svc
   }
 
+  /** 要带上的 Cookie 头；一个都没有是 null */
+  get cookie(): string | null {
+    return this.jar.size ? [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ') : null
+  }
+
+  /** 记下应答种的 Cookie；Max-Age=0 的是清掉 */
+  keep(cookies: string[]) {
+    for (const c of cookies) {
+      const i = c.indexOf('=')
+      const [k, v] = [c.slice(0, i), c.slice(i + 1)]
+      if (v) this.jar.set(k, v)
+      else this.jar.delete(k)
+    }
+  }
+
   async call(method: string, path: string, body?: unknown): Promise<Reply> {
     const r = await this.svc.call(method, path, this.cookie, { body, origin: ORIGIN })
-    // Max-Age=0 的是清 Cookie
-    if (r.cookie) this.cookie = r.cookie.endsWith('=') ? null : r.cookie
+    this.keep(r.cookies)
     return r
+  }
+
+  /** 顶层导航（地址栏、跳转）：GET，不带 Origin，不跟随跳转。返回状态和 location */
+  async visit(url: string) {
+    const r = await this.svc.raw(url.startsWith(ORIGIN) ? url.slice(ORIGIN.length) : url, this.cookie)
+    this.keep(r.cookies)
+    return { status: r.status, location: r.headers.get('location') }
   }
 
   get = (path: string) => this.call('GET', path)

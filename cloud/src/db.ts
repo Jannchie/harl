@@ -25,6 +25,23 @@ export interface User {
   visibility: string
   /** "凭链接"的只读 key；没生成过是 null */
   read_key: string | null
+  /** 绑定的 GitHub 账号：数字 id 和登录名；没绑是 null */
+  github_id: number | null
+  github_login: string | null
+  /** 主页上是否显示绑定的 GitHub（0 / 1） */
+  github_shown: number
+  /** 有没有恢复码：只用 GitHub 注册、还没加过通行密钥的账号没有（0 / 1） */
+  has_recovery: number
+}
+
+/** 一次 GitHub 授权（oauth_states 表） */
+export interface OAuthState {
+  id: string
+  purpose: 'login' | 'link' | 'reauth'
+  verifier: string
+  user_id: number | null
+  next: string
+  expires_at: number
 }
 
 /** 一段时间里的用量，按 (本地日, provider, 模型) 分组。day 是本地日的序号（自 1970-01-01 起的天数） */
@@ -178,7 +195,7 @@ export interface TokenIdentity {
   machine_name: string
 }
 
-const USER_COLS = 'id, username, webauthn_id, created_at, visibility, read_key'
+const USER_COLS = "id, username, webauthn_id, created_at, visibility, read_key, github_id, github_login, github_shown, recovery_hash <> '' AS has_recovery"
 
 export class Db {
   private d1: D1
@@ -233,8 +250,67 @@ export class Db {
     return row?.id ?? null
   }
 
+  userByGithub(githubId: number) {
+    return this.q(`SELECT ${USER_COLS} FROM users WHERE github_id = ?`, githubId).first<User>()
+  }
+
+  /** 只用 GitHub 注册：没有通行密钥、没有恢复码。用户名被占了、或者这个 GitHub 账号已经绑在别的账号上，返回 null */
+  async registerGithub(u: { username: string, webauthn_id: string, github_id: number, github_login: string }, now: number): Promise<number | null> {
+    try {
+      const r = await this.q(
+        "INSERT INTO users (username, webauthn_id, recovery_hash, created_at, github_id, github_login) VALUES (?, ?, '', ?, ?, ?) RETURNING id",
+        u.username,
+        u.webauthn_id,
+        now,
+        u.github_id,
+        u.github_login,
+      ).first<{ id: number }>()
+      return r?.id ?? null
+    }
+    catch {
+      return null
+    }
+  }
+
+  /** 绑上 GitHub。账号已经绑了别的、或者这个 GitHub 账号绑在别的账号上，返回 false */
+  async linkGithub(userId: number, githubId: number, login: string) {
+    try {
+      const r = await this.q('UPDATE users SET github_id = ?, github_login = ? WHERE id = ? AND (github_id IS NULL OR github_id = ?)', githubId, login, userId, githubId).run()
+      return r.meta.changes > 0
+    }
+    catch {
+      return false
+    }
+  }
+
+  /** GitHub 上改了名：登录、重新确认时顺手更新 */
+  async touchGithubLogin(userId: number, login: string) {
+    await this.q('UPDATE users SET github_login = ? WHERE id = ?', login, userId).run()
+  }
+
+  /** 解绑；账号没有通行密钥时不解（解了就登不上了），返回 false */
+  async unlinkGithub(userId: number) {
+    const r = await this.q(
+      'UPDATE users SET github_id = NULL, github_login = NULL WHERE id = ? AND github_id IS NOT NULL AND EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?)',
+      userId,
+      userId,
+    ).run()
+    return r.meta.changes > 0
+  }
+
+  async setGithubShown(userId: number, shown: boolean) {
+    await this.q('UPDATE users SET github_shown = ? WHERE id = ?', shown ? 1 : 0, userId).run()
+  }
+
+  /** 给没有恢复码的账号（只用 GitHub 注册的）补一张；已经有了就不动，返回 false */
+  async setRecoveryIfMissing(userId: number, recoveryHash: string) {
+    const r = await this.q("UPDATE users SET recovery_hash = ? WHERE id = ? AND recovery_hash = ''", recoveryHash, userId).run()
+    return r.meta.changes > 0
+  }
+
   recoveryHash(username: string) {
-    return this.q('SELECT id, recovery_hash FROM users WHERE username = ?', username).first<{ id: number, recovery_hash: string }>()
+    // 没有恢复码的账号（空串）当作查无此人：空的恢复码永远对不上
+    return this.q("SELECT id, recovery_hash FROM users WHERE username = ? AND recovery_hash <> ''", username).first<{ id: number, recovery_hash: string }>()
   }
 
   /** 恢复成功之后：换一张恢复码，这个账号别的恢复流程和别的会话全部作废（凭旧码开的流程不能再用，别处的登录都退出） */
@@ -248,7 +324,7 @@ export class Db {
 
   /** 删号：账号名下的东西一起删，一个事务 */
   async purgeUser(userId: number) {
-    const tables = ['passkeys', 'sessions', 'flows', 'device_grants', 'machines', 'tokens', 'usage', 'activity', 'project_usage', 'project_activity', 'projects']
+    const tables = ['passkeys', 'sessions', 'flows', 'oauth_states', 'device_grants', 'machines', 'tokens', 'usage', 'activity', 'project_usage', 'project_activity', 'projects']
     await this.d1.batch([
       ...tables.map(t => this.q(`DELETE FROM ${t} WHERE user_id = ?`, userId)),
       this.q('DELETE FROM users WHERE id = ?', userId),
@@ -288,11 +364,13 @@ export class Db {
     await this.q('UPDATE passkeys SET counter = ?, last_used = ? WHERE id = ?', counter, now, id).run()
   }
 
-  /** 删一把通行密钥；最后一把不删（没有密码，删了就只剩恢复码了） */
+  /** 删一把通行密钥；没绑 GitHub 时最后一把不删（没有密码，删了就只剩恢复码了） */
   async deletePasskey(userId: number, id: string): Promise<'ok' | 'last' | 'missing'> {
     const r = await this.q(
-      'DELETE FROM passkeys WHERE id = ? AND user_id = ? AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?) > 1',
+      `DELETE FROM passkeys WHERE id = ? AND user_id = ?
+       AND ((SELECT COUNT(*) FROM passkeys WHERE user_id = ?) > 1 OR (SELECT github_id FROM users WHERE id = ?) IS NOT NULL)`,
       id,
+      userId,
       userId,
       userId,
     ).run()
@@ -321,6 +399,38 @@ export class Db {
     return f && f.kind === kind && f.expires_at > now ? f : null
   }
 
+  // ---------- GitHub 授权 ----------
+
+  async putOAuthState(s: OAuthState) {
+    await this.q(
+      'INSERT INTO oauth_states (id, purpose, verifier, user_id, next, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+      s.id,
+      s.purpose,
+      s.verifier,
+      s.user_id,
+      s.next,
+      s.expires_at,
+    ).run()
+  }
+
+  /** 取出并作废：同一个 state 只能用一次 */
+  async takeOAuthState(id: string, now: number) {
+    const s = await this.q('DELETE FROM oauth_states WHERE id = ? RETURNING *', id).first<OAuthState>()
+    return s && s.expires_at > now ? s : null
+  }
+
+  async putGithubSignup(id: string, githubId: number, login: string, expiresAt: number) {
+    await this.q('INSERT INTO github_signups (id, github_id, github_login, expires_at) VALUES (?, ?, ?, ?)', id, githubId, login, expiresAt).run()
+  }
+
+  async githubSignup(id: string, now: number) {
+    return this.q('SELECT github_id, github_login FROM github_signups WHERE id = ? AND expires_at > ?', id, now).first<{ github_id: number, github_login: string }>()
+  }
+
+  async deleteGithubSignup(id: string) {
+    await this.q('DELETE FROM github_signups WHERE id = ?', id).run()
+  }
+
   // ---------- 会话 ----------
 
   /** 账号已经不在了（登录和删号撞上）就不建，返回 false */
@@ -340,6 +450,17 @@ export class Db {
   }
 
   /** 退出这个账号别处的登录，只留当前这一个会话 */
+  /** 这个会话刚用 GitHub 重新确认过身份：到 until 之前敏感操作不用再做通行密钥断言 */
+  async markFresh(tokenHash: string, until: number) {
+    await this.q('UPDATE sessions SET fresh_until = ? WHERE token_hash = ?', until, tokenHash).run()
+  }
+
+  /** 用掉一次"刚确认过"：还在时效内就作废它并返回 true。一次确认只换一次敏感操作 */
+  async takeFresh(tokenHash: string, now: number) {
+    const r = await this.q('UPDATE sessions SET fresh_until = 0 WHERE token_hash = ? AND fresh_until > ?', tokenHash, now).run()
+    return r.meta.changes > 0
+  }
+
   async deleteOtherSessions(userId: number, keepHash: string) {
     await this.q('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', userId, keepHash).run()
   }
@@ -691,6 +812,8 @@ export class Db {
   async sweep(now: number) {
     await this.d1.batch([
       this.q('DELETE FROM flows WHERE expires_at <= ?', now),
+      this.q('DELETE FROM oauth_states WHERE expires_at <= ?', now),
+      this.q('DELETE FROM github_signups WHERE expires_at <= ?', now),
       this.q('DELETE FROM sessions WHERE expires_at <= ?', now),
       this.q('DELETE FROM device_grants WHERE expires_at <= ?', now),
       this.q('DELETE FROM attempts WHERE minute < ?', Math.floor(now / 60_000) - 60),

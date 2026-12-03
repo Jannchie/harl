@@ -1,4 +1,4 @@
-// 当前登录的账号，和所有改账号的操作。页面只调这里的函数，不直接碰 WebAuthn。
+// 当前登录的账号，和所有改账号的操作。页面只调这里的函数，不直接碰 WebAuthn 和 GitHub 的跳转。
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
 import { ref } from 'vue'
@@ -78,6 +78,14 @@ async function assertion() {
   return { flowId: o.flowId, response: await startAuthentication({ optionsJSON: o.options }) }
 }
 
+/**
+ * 敏感操作前的确认：有通行密钥就当场断言一次；只用 GitHub 的账号什么都不带，靠刚做过的 GitHub 确认
+ * （没做过服务端回 reauth_required，页面再调 reauthWithGithub）
+ */
+async function proof() {
+  return me.value?.passkeys.length ? assertion() : {}
+}
+
 export async function signIn() {
   signedIn(await api<SignedIn>('POST', '/v1/auth/passkey/login/verify', await assertion()))
 }
@@ -98,10 +106,55 @@ export async function recover(username: string, code: string) {
   return (await finishRegistration(o, '/v1/auth/recover/verify'))!
 }
 
-/** 先用现有的通行密钥确认是本人，再创建新的：系统会弹两次 */
+/** 先确认是本人，再创建新的；只用 GitHub 的账号加第一把时返回恢复码 */
 export async function addPasskey() {
-  const o = await api<RegOptions>('POST', '/v1/me/passkeys/options', await assertion())
-  await finishRegistration(o, '/v1/me/passkeys/verify')
+  const o = await api<RegOptions>('POST', '/v1/me/passkeys/options', await proof())
+  return finishRegistration(o, '/v1/me/passkeys/verify')
+}
+
+// ---------- GitHub ----------
+
+/** 服务端配没配 GitHub 登录 */
+export async function githubEnabled() {
+  try {
+    return (await api<{ github: boolean }>('GET', '/v1/auth/config')).github
+  } catch {
+    return false
+  }
+}
+
+const go = (path: string, next: string) => location.assign(`${path}&next=${encodeURIComponent(next)}`)
+
+/** 去 GitHub 登录（没有账号的回来挑用户名） */
+export function githubSignIn(next: string) {
+  go('/v1/auth/github/start?purpose=login', next)
+}
+
+/** 去 GitHub 重新确认身份，回到当前页面；5 分钟内可以做一次敏感操作 */
+export function reauthWithGithub() {
+  go('/v1/auth/github/start?purpose=reauth', location.pathname)
+}
+
+/** 认过 GitHub、等着挑用户名的那一步 */
+export function githubPending() {
+  return api<{ login: string; suggested: string }>('GET', '/v1/auth/github/signup')
+}
+
+export async function githubSignUp(username: string) {
+  me.value = await api<Me>('POST', '/v1/auth/github/signup', { username })
+}
+
+export async function linkGithub() {
+  const r = await api<{ url: string }>('POST', '/v1/me/github/link', { ...(await proof()), next: location.pathname })
+  location.assign(r.url)
+}
+
+export async function unlinkGithub() {
+  me.value = await api<Me>('DELETE', '/v1/me/github', await proof())
+}
+
+export async function setGithubShown(shown: boolean) {
+  me.value = await api<Me>('PATCH', '/v1/me', { github_shown: shown })
 }
 
 export async function signOut() {
@@ -110,7 +163,7 @@ export async function signOut() {
 }
 
 export async function deletePasskey(id: string) {
-  me.value = await api<Me>('DELETE', `/v1/me/passkeys/${id}`, await assertion())
+  me.value = await api<Me>('DELETE', `/v1/me/passkeys/${id}`, await proof())
 }
 
 export async function renameMachine(id: string, name: string) {
@@ -135,6 +188,6 @@ export async function resetReadKey() {
 }
 
 export async function deleteAccount() {
-  await api('DELETE', '/v1/me', await assertion())
+  await api('DELETE', '/v1/me', await proof())
   me.value = null
 }

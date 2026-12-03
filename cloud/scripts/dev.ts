@@ -6,6 +6,9 @@
 //   /__dev/login   建一个 demo 账号（带两台机器和四个月的数据）并登录，跳到概览页
 //   /__dev/grant   再造一个待确认的命令行授权，跳到确认页
 // 这两个地址只在这个脚本里有，Worker 里没有。
+//
+// GitHub 登录接的是一个假的 GitHub：授权页换成 /__dev/github/authorize，直接同意，身份是 Dev-Octocat；
+// 带 ?as=<login> 换一个身份（id 跟着登录名变）。
 
 import { Buffer } from 'node:buffer'
 import { createServer } from 'node:http'
@@ -17,7 +20,28 @@ import { memoryD1 } from '../test/d1.ts'
 
 const PORT = 7465
 // 页面的来源是 vite 的地址；和生产一样写死，不跟着代理转过来的 Host 走
-const env: Env = { DB: memoryD1(), ORIGIN: 'http://localhost:7464' }
+const GITHUB_AUTHORIZE = 'https://github.com/login/oauth/authorize'
+const fakeGithub = new Map<string, { id: number, login: string }>()
+
+/** 假 GitHub 的接口：授权码换令牌、令牌查用户、吊销令牌 */
+async function githubApi(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const url = String(input)
+  if (url === 'https://github.com/login/oauth/access_token') {
+    const code = new URLSearchParams(String(init.body)).get('code') ?? ''
+    const who = fakeGithub.get(code)
+    fakeGithub.delete(code)
+    if (!who) return Response.json({ error: 'bad_verification_code' })
+    fakeGithub.set(`token-${code}`, who)
+    return Response.json({ access_token: `token-${code}` })
+  }
+  if (url === 'https://api.github.com/user') {
+    const who = fakeGithub.get(new Headers(init.headers).get('authorization')?.slice(7) ?? '')
+    return who ? Response.json(who) : Response.json({ message: 'Bad credentials' }, { status: 401 })
+  }
+  return new Response(null, { status: 204 })
+}
+
+const env: Env = { DB: memoryD1(), ORIGIN: 'http://localhost:7464', GITHUB_CLIENT_ID: 'dev', GITHUB_CLIENT_SECRET: 'dev', OUTBOUND: githubApi as typeof fetch }
 const db = new Db(env.DB)
 
 /** 走一遍设备授权，给账号挂一台机器 */
@@ -131,12 +155,30 @@ createServer(async (req, res) => {
       res.writeHead(302, { location: `/__dev/login?to=${encodeURIComponent(`/device?code=${user_code}`)}` }).end()
       return
     }
+    if (url.pathname === '/__dev/github/authorize') {
+      const login = url.searchParams.get('as') ?? 'Dev-Octocat'
+      const id = [...login.toLowerCase()].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 1e9, 7)
+      const code = randomToken(8)
+      fakeGithub.set(code, { id, login })
+      const back = new URL(url.searchParams.get('redirect_uri')!)
+      back.searchParams.set('code', code)
+      back.searchParams.set('state', url.searchParams.get('state') ?? '')
+      res.writeHead(302, { location: back.pathname + back.search }).end()
+      return
+    }
     const headers = new Headers()
     for (const [k, v] of Object.entries(req.headers)) if (v != null) headers.set(k, Array.isArray(v) ? v.join(', ') : v)
     const chunks: Buffer[] = []
     for await (const c of req) chunks.push(c as Buffer)
     const r = await handle(new Request(url, { method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), env)
-    res.writeHead(r.status, Object.fromEntries(r.headers)).end(Buffer.from(await r.arrayBuffer()))
+    // 去 GitHub 授权页的地址换成假的那个（跳转和绑定接口的应答里都有）
+    const fake = (v: string) => v.replaceAll(GITHUB_AUTHORIZE, `${env.ORIGIN}/__dev/github/authorize`)
+    const out: Record<string, string | string[]> = Object.fromEntries([...r.headers].filter(([k]) => k !== 'set-cookie').map(([k, v]) => [k, k === 'location' ? fake(v) : v]))
+    const cookies = r.headers.getSetCookie()
+    if (cookies.length) out['set-cookie'] = cookies
+    const text = (r.headers.get('content-type') ?? '').includes('json') ? fake(await r.text()) : null
+    if (text != null) delete out['content-length']
+    res.writeHead(r.status, out).end(text ?? Buffer.from(await r.arrayBuffer()))
   }
   catch (e) {
     console.error(e)
