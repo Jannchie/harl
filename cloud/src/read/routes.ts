@@ -10,8 +10,8 @@ import { PROJECT_NAME } from '../db.ts'
 import { fail, json } from '../http.ts'
 import type { Metric } from './badge.ts'
 import { badge, METRIC_FACET, METRICS } from './badge.ts'
-import type { CardKind, Lang, Theme } from './card.ts'
-import { card, CARD_FACETS, CARD_RANGE, CARDS, LANGS, THEMES } from './card.ts'
+import type { CardKind, Chart, Lang, Mode, Theme } from './card.ts'
+import { card, CARD_FACETS, CARD_RANGE, CARDS, CHARTS, LANGS, MODES, THEMES } from './card.ts'
 import { parseRange, tzSeconds } from './range.ts'
 import type { Summary } from './summary.ts'
 import { summarize } from './summary.ts'
@@ -190,7 +190,10 @@ export async function readRoutes(c: Ctx): Promise<Response | null> {
     const [name, kind] = [k[1]!.toLowerCase(), k[2]!]
     if (!(CARDS as readonly string[]).includes(kind)) return fail('not_found', 404)
     const known = USERNAME.test(name)
-    const look = { theme: pick<Theme>(q.get('theme'), THEMES, 'dark'), lang: pick<Lang>(q.get('lang'), LANGS, 'en') }
+    // chart、mode 不认识的值当没写；没写的不进缓存键，和写了默认值的是两份缓存，无妨
+    const chart = (CHARTS as readonly string[]).includes(q.get('chart') ?? '') ? q.get('chart') as Chart : undefined
+    const mode = (MODES as readonly string[]).includes(q.get('mode') ?? '') ? q.get('mode') as Mode : undefined
+    const look = { theme: pick<Theme>(q.get('theme'), THEMES, 'dark'), lang: pick<Lang>(q.get('lang'), LANGS, 'en'), ...(chart ? { chart } : {}), ...(mode ? { mode } : {}) }
     const rangeKey = q.get('range') ?? CARD_RANGE[kind as CardKind]
     const draw = (s: Summary | null) => new Response(
       // 画进图里的用户名：只有合法的用户名才原样用（它本身只含字母数字下划线）。项目名只在看得到这个项目时才有

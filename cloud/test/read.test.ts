@@ -305,6 +305,15 @@ test('卡片：每种都画得出来；看不到的是一张写着 private 的�
   for (const piece of ['>3.6<tspan', '>M</tspan>', '↓</tspan> 10%', 'Peak 2.5M on 11-30']) assert.ok(tokens.includes(piece), piece)
   assert.ok((await get('/card/alice/cost.svg?lang=ja')).includes('>相当費用<'))
   assert.equal((await get('/card/alice/time.svg')).match(/<path class="bar"/g)?.length, 2)
+  // 图的样子可以换：chart 换折线或柱子，mode 换累计（第一天有数据之后每根柱子都在，不画均值）；不认识的值当没写
+  const bars = (svg: string) => svg.match(/<path class="bar"/g)?.length ?? 0
+  assert.equal(bars(await get('/card/alice/time.svg?chart=line')), 0)
+  assert.equal(bars(await get('/card/alice/tokens.svg?chart=bar')), 2)
+  const cumulative = await get('/card/alice/time.svg?mode=cumulative')
+  assert.ok(bars(cumulative) > 2)
+  assert.ok(!cumulative.includes('>avg<'))
+  assert.equal(await get('/card/alice/tokens.svg?chart=pie&mode=weekly'), tokens)
+  assert.ok(bars(await get('/card/alice/lines.svg?mode=cumulative')) > 4)
   // 会话数：4 个会话、10 轮、360 万 tokens；上一期 1 个会话
   const sessions = await get('/card/alice/sessions.svg')
   for (const piece of ['>4</text>', '↑</tspan> 300%', '3 turns · 900K tokens per session']) assert.ok(sessions.includes(piece), piece)

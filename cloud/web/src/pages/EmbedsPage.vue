@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 徽章与卡片的制作页：挑内容、范围和样式，看预览，抄走嵌入用的代码。
 // 预览用的就是那个公开地址，不带登录状态——这里看到什么，别人就看到什么。
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Segmented from 'harl-ui/Segmented.vue'
 import SelectMenu from 'harl-ui/SelectMenu.vue'
@@ -10,8 +10,8 @@ import { locale } from '../i18n'
 import { me, resetReadKey } from '../lib/account'
 import type { Level } from '../lib/api'
 import { errorText, LEVELS } from '../lib/api'
-import type { BadgeStyle, CardKind, Metric } from '../lib/embed'
-import { BADGE_STYLES, badgeUrl, CARD_FACET, CARD_RANGE, CARDS, cardUrl, html, markdown, METRIC_FACET, METRICS } from '../lib/embed'
+import type { BadgeStyle, CardKind, Chart, Metric, Mode } from '../lib/embed'
+import { BADGE_STYLES, badgeUrl, CARD_FACET, CARD_RANGE, CARDS, CHART_DEFAULT, cardUrl, HAS_MODE, html, markdown, METRIC_FACET, METRICS } from '../lib/embed'
 import { PRESETS, TZ } from '../lib/summary'
 
 const { t } = useI18n()
@@ -25,6 +25,10 @@ const card = ref<CardKind>('tokens')
 const range = ref('')
 const style = ref<BadgeStyle>('flat')
 const theme = ref<'dark' | 'light'>('dark')
+// 换一种卡片时回到它默认的图
+const chart = ref<Chart>('line')
+watch(card, (c) => (chart.value = CHART_DEFAULT[c] ?? 'line'), { immediate: true })
+const mode = ref<Mode>('daily')
 const lang = ref<string>(locale.value)
 const error = ref('')
 // 没画出来的那个地址：徽章是别的服务画的，它够不着这里（本地开发）或者挂了的时候，给一句话而不是一个破图标
@@ -39,6 +43,14 @@ const kindOptions = computed(() => [
 const themeOptions = computed(() => [
   { value: 'dark' as const, label: t('embeds.dark') },
   { value: 'light' as const, label: t('embeds.light') },
+])
+const chartOptions = computed(() => [
+  { value: 'line' as const, label: t('embeds.line') },
+  { value: 'bar' as const, label: t('embeds.bar') },
+])
+const modeOptions = computed(() => [
+  { value: 'daily' as const, label: t('embeds.daily') },
+  { value: 'cumulative' as const, label: t('embeds.cumulative') },
 ])
 const projectOptions = computed(() => [{ value: '', label: t('projects.all') }, ...projects.value.map((p) => ({ value: p.name, label: p.name }))])
 const metricOptions = computed(() => METRICS.map((m) => ({ value: m, label: t(`embeds.metrics.${m}`) })))
@@ -66,7 +78,7 @@ const effectiveRange = computed(() => range.value || defaultRange.value)
 const key = computed(() => (level.value === 'link' ? me.value!.read_key : null))
 
 const url = computed(() => {
-  const o = { username: me.value!.user.username, project: project.value || null, range: effectiveRange.value, key: key.value, style: style.value, theme: theme.value, lang: lang.value, tz: TZ }
+  const o = { username: me.value!.user.username, project: project.value || null, range: effectiveRange.value, key: key.value, style: style.value, theme: theme.value, chart: chart.value, mode: mode.value, lang: lang.value, tz: TZ }
   return kind.value === 'badge' ? badgeUrl(metric.value, o) : cardUrl(card.value, o)
 })
 // 替代文字跟着图里的语言走，不跟着页面的语言
@@ -121,6 +133,14 @@ async function makeKey() {
         <div v-else class="field">
           <span class="field__label">{{ t('embeds.theme') }}</span>
           <Segmented v-model="theme" wide :options="themeOptions" :label="t('embeds.theme')" />
+        </div>
+        <div v-if="kind === 'card' && CHART_DEFAULT[card]" class="field">
+          <span class="field__label">{{ t('embeds.chart') }}</span>
+          <Segmented v-model="chart" wide :options="chartOptions" :label="t('embeds.chart')" />
+        </div>
+        <div v-if="kind === 'card' && HAS_MODE.includes(card)" class="field">
+          <span class="field__label">{{ t('embeds.values') }}</span>
+          <Segmented v-model="mode" wide :options="modeOptions" :label="t('embeds.values')" />
         </div>
         <div class="field">
           <span class="field__label">{{ t('nav.language') }}</span>

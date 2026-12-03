@@ -42,6 +42,15 @@ export type Theme = (typeof THEMES)[number]
 export const LANGS = ['en', 'zh-CN', 'ja'] as const
 export type Lang = (typeof LANGS)[number]
 
+/** 指标卡右边那张小图画成什么：折线或柱子（`chart=`）。改动卡固定是上下两组柱子 */
+export const CHARTS = ['line', 'bar'] as const
+export type Chart = (typeof CHARTS)[number]
+/** 没写 `chart=` 时各张指标卡的样子：tokens、费用是折线，时长、会话数是柱子 */
+export const CHART_DEFAULT = { tokens: 'line', cost: 'line', time: 'bar', sessions: 'bar' } as const satisfies Record<string, Chart>
+/** 图上每个点是这一段的量，还是到这一段为止的累计（`mode=`）。指标卡和改动卡都认，默认每段的量 */
+export const MODES = ['daily', 'cumulative'] as const
+export type Mode = (typeof MODES)[number]
+
 interface Palette {
   bg: string
   line: string
@@ -127,6 +136,15 @@ export interface CardOptions {
   project?: string | null
   theme: Theme
   lang: Lang
+  /** 不写是这张卡默认的样子（CHART_DEFAULT） */
+  chart?: Chart
+  mode?: Mode
+}
+
+/** 累计：每个点加上它前面的全部 */
+function running(values: number[]): number[] {
+  let run = 0
+  return values.map(v => (run += v))
 }
 
 const FONT = `-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans', sans-serif`
@@ -348,8 +366,8 @@ function lineChart(values: number[], ticks: string[], plot: Plot, p: Palette, ac
     + marks
 }
 
-/** 柱状：最高的那根用实色并标出数值，其余半透明；虚线是均值 */
-function barChart(values: number[], ticks: string[], plot: Plot, p: Palette, accent: string, fmt: (v: number) => string, w: Record<string, string>): string {
+/** 柱状：最高的那根用实色并标出数值，其余半透明；虚线是均值（累计的图没有均值，avg 传 false） */
+function barChart(values: number[], ticks: string[], plot: Plot, p: Palette, accent: string, fmt: (v: number) => string, w: Record<string, string>, showAvg = true): string {
   const max = niceMax(Math.max(...values, 0))
   const n = values.length
   const band = (plot.x1 - plot.x0) / n
@@ -367,7 +385,7 @@ function barChart(values: number[], ticks: string[], plot: Plot, p: Palette, acc
   }).join('')
   const avg = values.reduce((a, b) => a + b, 0) / Math.max(1, n)
   const ay = y(avg)
-  const avgLine = avg > 0
+  const avgLine = showAvg && avg > 0
     ? `<line x1="${plot.x0}" y1="${f1(ay) + 0.5}" x2="${plot.x1}" y2="${f1(ay) + 0.5}" stroke="${p.text3}" stroke-dasharray="4 3"/>`
       // 离上下两个刻度太近就不写字，只留线
       + (ay - plot.top > 11 && plot.base - ay > 11 ? text(plot.axis, ay + 3.5, w.avg!, `font-size="10" fill="${p.text3}" text-anchor="end"`) : '')
@@ -440,22 +458,17 @@ function metricCard(kind: MetricKind, s: Summary, p: Palette, o: CardOptions, w:
           : w.sessionsDays!.replace('{s}', compact(days.reduce((n, d) => n + d.sessions, 0))).replace('{d}', String(active))
   left += text(x, 108, note, `font-size="12" fill="${p.text3}" ${NUM}`)
 
-  // 右边：tokens 是每天的折线、标出峰值；费用是累计的折线，最后一个点就是左边的大数；时长和会话数是柱子
+  // 右边：默认每段的量，标出峰值；累计时最后一个点就是左边的大数，不标峰值、不画均值
   // 右侧刻度最宽是 $8.0K、400M 这种五个字，图的右端留出它和末端那个光圈的位置
   const plot: Plot = { x0: 302, x1: 442, top: 50, base: 92, axis: width - PAD }
   const { unit: by, rows } = bucketed(days)
   const ticks = rows.map(r => tick(r.date, by))
-  let values = rows.map(r => r[field] * scale)
-  let chart: string
-  if (kind === 'time' || kind === 'sessions') {
-    chart = barChart(values, ticks, plot, p, accent, fmt, w)
-  } else {
-    if (kind === 'cost') {
-      let run = 0
-      values = values.map(v => (run += v))
-    }
-    chart = lineChart(values, ticks, plot, p, accent, fmt, kind === 'tokens')
-  }
+  const daily = o.mode !== 'cumulative'
+  const perBucket = rows.map(r => r[field] * scale)
+  const values = daily ? perBucket : running(perBucket)
+  const chart = (o.chart ?? CHART_DEFAULT[kind]) === 'bar'
+    ? barChart(values, ticks, plot, p, accent, fmt, w, daily)
+    : lineChart(values, ticks, plot, p, accent, fmt, daily)
   return frame(width, height, p, o, head, rangeText(s.range.key, w), left + chart)
 }
 
@@ -525,7 +538,8 @@ function churnCard(kind: 'lines' | 'chars', s: Summary, p: Palette, o: CardOptio
 
   const plot: Plot = { x0: 302, x1: 442, top: 48, base: 92, axis: width - PAD }
   const { unit: by, rows } = bucketed(days)
-  const chart = churnChart(rows.map(r => r[addKey]), rows.map(r => r[delKey]), rows.map(r => tick(r.date, by)), plot, p, compact)
+  const pick = (k: typeof addKey | typeof delKey) => (o.mode === 'cumulative' ? running(rows.map(r => r[k])) : rows.map(r => r[k]))
+  const chart = churnChart(pick(addKey), pick(delKey), rows.map(r => tick(r.date, by)), plot, p, compact)
   return frame(width, height, p, o, head, rangeText(s.range.key, w), left + chart)
 }
 
