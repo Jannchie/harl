@@ -4,7 +4,7 @@
 
 ## 目标
 
-- 在云服务上用通行密钥注册账号，不依赖第三方账号；命令行在浏览器里确认一次就登录。
+- 在云服务上用通行密钥或 GitHub 注册账号；命令行在浏览器里确认一次就登录。
 - 登录后把**统计汇总**定时上传到 harl 云服务。
 - 云服务提供个人主页 `/u/<用户名>`、按时间范围的简易报表，以及可以放进 README 和自我介绍页面的徽章和 SVG 卡片。
 - 哪些数字给谁看由用户分面设置：私有、凭链接、公开三级。
@@ -21,7 +21,7 @@
 | --- | --- | --- |
 | 存储位置 | 自建服务 | gist 要高频改写，还做不了个人主页 |
 | 上传内容 | 只传按小时汇总的数字 | 服务端不碰代码、路径、提示词，数据泄露的代价很小 |
-| 身份 | 自己的账号：用户名 + 通行密钥，没有密码 | 不用建 OAuth App、不保管 client secret、不依赖 GitHub；做法取自 tether。代价是用户名先到先得，以后可以加"关联 GitHub"当验证标记 |
+| 身份 | 自己的账号：用户名 + 登录方式（通行密钥、GitHub，至少一种），没有密码 | 通行密钥的做法取自 tether，不依赖任何第三方。GitHub（OAuth App，不要任何 scope）是可选的第二种登录方式，也是主页上验证过的身份；没配 client id 和 secret 时整个关掉 |
 | 命令行登录 | 对自己服务端的设备授权（RFC 8628 的形状） | 通行密钥只在浏览器里；不需要本地回调端口，SSH 远程机器上的 `harl agent` 也能登录，浏览器可以在另一台设备上 |
 | 域名 | `harl.jannchie.com` | 通行密钥绑定域名（rpID 就是这个主机名，不放宽到 `jannchie.com`）；有用户注册之后不宜再换 |
 | 服务端 | 一个 Cloudflare Worker + 一个 D1（TypeScript），代码在本仓库 `cloud/` | 免运维、近乎零成本，徽章走边缘缓存；前端已在用 `llm-pricing`，服务端可以直接复用来算费用。页面、接口、徽章同一个 Worker：通行密钥和 Cookie 都按域名算，同源就不用跨域 |
@@ -46,7 +46,7 @@ README ──(卡片的 SVG)─────────────────�
 
 | 模块 | 负责 |
 | --- | --- |
-| `auth` | 通行密钥注册和登录、恢复码、设备授权、会话、机器令牌 |
+| `auth` | 通行密钥注册和登录、GitHub 登录和绑定、恢复码、设备授权、会话、机器令牌 |
 | `ingest` | 校验上传、整桶覆盖；"自己上报的机器为准"只在这里判断 |
 | `read` | 按范围汇总、折算费用、按可见性过滤；主页、报表、徽章、卡片都只从 `summarize` 这一个出口取数，它拿到的就是访问者看得到的那几个面 |
 | `db` | 全部 SQL |
@@ -57,7 +57,7 @@ README ──(卡片的 SVG)─────────────────�
 
 | 凭据 | 谁拿着 | 能做什么 |
 | --- | --- | --- |
-| 会话 Cookie（`__Host-harl`，HttpOnly） | 浏览器 | 账号的一切：管理通行密钥和机器、可见性、删号 |
+| 会话 Cookie（`__Host-harl`，HttpOnly） | 浏览器 | 账号的一切：管理通行密钥、GitHub 和机器、可见性、删号 |
 | 机器令牌（`Authorization: Bearer harl_…`） | 一台机器上的 harl | 上传、看自己的状态、吊销自己 |
 
 带 Cookie 的写请求要求 `Origin` 就是本站：`*.jannchie.com` 的别的站点在浏览器看来是同站，SameSite 挡不住它们。
@@ -68,12 +68,29 @@ README ──(卡片的 SVG)─────────────────�
 
 ### 账号
 
-- 注册：用户名（3–20 位小写字母、数字、下划线，就是 `/u/<用户名>`）加一把通行密钥。没有密码。
-- 注册成功时给一次**恢复码**（4 段 × 5 位），服务端只存 sha256。所有通行密钥都丢了的时候，凭用户名和恢复码绑一把新的，同时换发新的恢复码。
-- 登录后可以再加通行密钥；最后一把不让删。
-- 会话 Cookie 不等于全部权限：加、删通行密钥和删号都要当场再做一次通行密钥断言。只拿到 Cookie 的人给自己加不了通行密钥，变不成长期的接管。
+- 注册：用户名（3–20 位小写字母、数字、下划线，就是 `/u/<用户名>`）加一把通行密钥，或者用 GitHub 授权后挑一个用户名（预填 GitHub 登录名的小写，连字符换成下划线）。没有密码。
+- 用通行密钥注册时给一次**恢复码**（4 段 × 5 位），服务端只存 sha256。所有通行密钥都丢了的时候，凭用户名和恢复码绑一把新的，同时换发新的恢复码。
+  只用 GitHub 注册的账号没有恢复码（GitHub 账号就是它的恢复手段），第一次加通行密钥时才给。
+- 登录方式至少留一种：没绑 GitHub 时最后一把通行密钥不让删；没有通行密钥时 GitHub 不让解绑。
+- 会话 Cookie 不等于全部权限：加、删通行密钥，绑定、解绑 GitHub 和删号都要当场确认身份。有通行密钥的账号做一次通行密钥断言；
+  只用 GitHub 的账号去 GitHub 重新授权一次，回来后这个会话 5 分钟内可以做**一次**敏感操作。只拿到 Cookie 的人加不了新的登录方式，变不成长期的接管。
 - 删掉一把通行密钥、或者用恢复码恢复之后，这个账号别处的登录全部退出。
 - 会话令牌 32 字节随机数，服务端只存 sha256，30 天过期。
+
+### GitHub
+
+OAuth App 的授权码流程，带 PKCE（S256），不要任何 scope：只用公开资料里的数字 id 和登录名。换到的令牌查完用户就吊销，不存。
+账号按数字 id 认 GitHub，GitHub 上改了名，下次登录或确认时更新显示的登录名。
+
+- `state` 32 字节随机数，服务端存 sha256、PKCE 的 verifier、目的、发起的账号和回到哪个页面，10 分钟过期，用一次就删。
+  同一个 `state` 还种在 HttpOnly Cookie（`__Host-harl-gh`）里，回调时两边对得上才认：别人拿自己的授权码骗你的浏览器打开回调，Cookie 对不上，登不进他的账号。
+- 目的有三种：`login`（已绑定的直接登录；没有账号的记下 GitHub 身份 30 分钟，回登录页挑用户名，凭 `__Host-harl-gh-signup` Cookie 认人）、
+  `link`（给当前账号绑定，发起前要确认身份，所以是 POST）、`reauth`（只用 GitHub 的账号做敏感操作前的确认，GitHub id 必须是这个账号绑的那个）。
+- 绑定和确认的回调要求浏览器还登着发起的那个账号。一个 GitHub 账号只能绑一个 harl 账号。
+- 主页上显示绑定的 GitHub 登录名，本人可以在设置里关掉。
+
+部署要配的：GitHub 上建一个 OAuth App，回调地址 `https://<域名>/v1/auth/github/callback`；`wrangler.jsonc` 的 `vars` 里写 `GITHUB_CLIENT_ID`，
+`wrangler secret put GITHUB_CLIENT_SECRET` 放密钥。两样都有才开启，`GET /v1/auth/config` 告诉页面开没开。
 
 ### 命令行：`harl cloud login`
 
@@ -185,17 +202,22 @@ README ──(卡片的 SVG)─────────────────�
 | `POST /v1/auth/passkey/register/options`、`…/verify` | – | 注册：用户名 + 通行密钥，返回恢复码 |
 | `POST /v1/auth/passkey/login/options`、`…/verify` | – | 通行密钥登录 |
 | `POST /v1/auth/recover/options`、`…/verify` | – | 用户名 + 恢复码，绑一把新的通行密钥 |
+| `GET  /v1/auth/config` | – | `{ github }`：GitHub 登录开没开 |
+| `GET  /v1/auth/github/start?purpose=login\|reauth&next=` | – / 会话 | 302 到 GitHub 授权页；`reauth` 要会话 |
+| `GET  /v1/auth/github/callback` | – | GitHub 跳回来：登录、挑用户名、绑定或确认，再 302 到 `next`；出错带 `?error=` |
+| `GET` / `POST /v1/auth/github/signup` | 待注册的 Cookie | 看 GitHub 登录名和建议的用户名；`{ username }` 建账号并登录 |
 | `POST /v1/auth/logout` | – / 会话 | 有会话就结束它，没有也回成功 |
 | `POST /v1/auth/revoke` | 令牌 | 吊销当前令牌 |
 | `POST /v1/device`、`POST /v1/device/token` | – | 设备授权：要码、换令牌 |
 | `GET  /v1/device/grant?code=`、`POST /v1/device/approve` | 会话 | 确认页：看是哪台机器、确认或拒绝 |
 | `GET  /v1/me` | 会话 / 令牌 | 会话：资料、通行密钥、机器列表（每台有多少小时的数据）、已上传数据的概况；令牌：用户名和这台机器 |
-| `DELETE /v1/me` | 会话 + 通行密钥断言 | 删除账号和全部数据 |
-| `POST /v1/me/passkeys/options`、`DELETE /v1/me/passkeys/{id}` | 会话 + 通行密钥断言 | 开始加一把、删一把 |
-| `POST /v1/me/passkeys/verify` | 会话 | 加通行密钥的第二步（流程是上一步开的） |
+| `DELETE /v1/me` | 会话 + 确认 | 删除账号和全部数据 |
+| `POST /v1/me/passkeys/options`、`DELETE /v1/me/passkeys/{id}` | 会话 + 确认 | 开始加一把、删一把 |
+| `POST /v1/me/passkeys/verify` | 会话 | 加通行密钥的第二步（流程是上一步开的）；没有恢复码的账号这时拿到恢复码 |
+| `POST /v1/me/github/link`、`DELETE /v1/me/github` | 会话 + 确认 | 开始绑定（回 `{ url }`，页面跳过去）、解绑 |
 | `PATCH /v1/me/machines/{id}`、`DELETE /v1/me/machines/{id}` | 会话 | 改机器名；删除一台机器的数据并吊销它的令牌 |
 | `POST /v1/ingest` | 令牌 | 上传，见「协议」 |
-| `PATCH /v1/me` | 会话 | 修改可见性：`{ visibility: { 面: 级别 } }`，整份替换；`{ projects: { 项目名: 级别 } }` 改项目的，只改提到的那几个 |
+| `PATCH /v1/me` | 会话 | 修改可见性：`{ visibility: { 面: 级别 } }`，整份替换；`{ projects: { 项目名: 级别 } }` 改项目的，只改提到的那几个；`{ github_shown }` 主页上显示不显示 GitHub |
 | `POST /v1/me/read-key` | 会话 | 生成或重置只读 key |
 | `GET  /v1/users/{username}/summary?range=&tz=&key=&project=` | – / key / 会话 | 汇总，只含访问者看得到的面；本人带 `as=public` 是预览别人看到的样子。`project` 只算一个项目（徽章和卡片的地址也认） |
 | `GET  /badge/{username}/{metric}.json?range=&tz=&key=&lang=` | – / key | shields endpoint |
@@ -203,6 +225,8 @@ README ──(卡片的 SVG)─────────────────�
 | `GET  /card/{username}/{kind}.svg?range=&tz=&key=&theme=&lang=&chart=&mode=` | – / key | 自己画的 SVG 卡片 |
 
 页面是同一个 Worker 发的单页应用（`cloud/web`），除了上面这些前缀，其余地址都回它的 `index.html`：`/` 首页（介绍和安装）、`/overview` 概览、`/u/{username}` 主页、`/embeds` 徽章与卡片、`/machines`、`/settings`、`/login`、`/device`。
+
+"确认"是请求体里带一次通行密钥断言（`flowId` + `response`），或者这个会话刚用 GitHub 确认过（什么都不带）；都没有回 `reauth_required`。
 
 错误体统一是 `{ "error": "<代码>" }`，给人看的文案在前端和命令行各自的词典里。
 
@@ -246,6 +270,9 @@ CREATE TABLE activity (
 按项目的统计（`0004_projects.sql`）：`project_usage`、`project_activity` 和 `usage`、`activity` 同形，键里多一个 `project`（不分大小写）；
 `projects (user_id, name, level, created_at)` 每个项目一行，存它的可见性。另起表而不是给原来两张表加列：合计照旧从原表读，
 不用在每次汇总时把各个项目再加一遍，也不用重建表来改主键。
+
+GitHub（`0006_github.sql`）：`users` 加 `github_id`（唯一）、`github_login`、`github_shown`；只用 GitHub 注册的账号 `recovery_hash` 是空串。
+`sessions` 加 `fresh_until`（GitHub 确认的时效，用一次清零）。另有 `oauth_states`（一次授权）和 `github_signups`（认过 GitHub、还没挑用户名），都短期，定时清理。
 
 几条靠测试守着的不变式（独立审查指出的问题修成了这样，改这部分代码前先看）：
 
@@ -519,5 +546,5 @@ pnpm run deploy                      # 构建页面、检查产物（scripts/che
 - 在页面上删一个项目的数据：现在只能在本地把它从配置里拿掉，等下一轮上传。
 - 只公开占比、不公开绝对数：现在想让别人看模型分布就得连合计一起公开。可以在合计不可见时让模型和 harness 只给占比（要取整，精确的比值能反推出绝对数），等有人要再做。
 - 按面派生只读 key：现在一个 key 通吃所有凭链接的面。
-- 用户名冒名：先到先得，没有任何验证。打算加"关联 GitHub"作为主页上的验证标记（不是登录方式）。
+- 用户名冒名：先到先得。绑定的 GitHub 在主页上显示为验证过的身份，但用户名本身不和 GitHub 登录名挂钩。
 - 排行榜：数据可以伪造，需要先想清楚怎么防作弊，或者干脆只做“好友对比”。

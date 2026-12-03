@@ -139,7 +139,9 @@ export async function readRoutes(c: Ctx): Promise<Response | null> {
       if (!s) return fail('bad_range')
       // 这个访问者能单独打开的项目，页面拿它做筛选
       const open = projects.filter(p => levelVisible(parseLevel(p.level), viewer)).map(p => p.name)
-      return json({ user: { username: user.username }, own: viewer === 'owner', projects: open, ...s }, 200, cache)
+      // 绑定的 GitHub 是验证过的身份，本人没关掉就显示
+      const github = user.github_id != null && user.github_shown ? user.github_login : null
+      return json({ user: { username: user.username, github }, own: viewer === 'owner', projects: open, ...s }, 200, cache)
     }
 
     // 登录着的人：按账号限流（没带 Cookie 的请求走不到查库这一步）。看的是自己就不进公共缓存——

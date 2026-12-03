@@ -14,18 +14,21 @@ export interface Ctx {
   ip: string
   /** 公开读接口的限流（Cloudflare 的 rate limiting 绑定）；本地开发和测试里没有 */
   readLimit?: { limit: (o: { key: string }) => Promise<{ success: boolean }> }
+  /** GitHub OAuth App 的凭据和往外发请求用的 fetch（测试里换成假的）；没配就没有 GitHub 登录 */
+  github?: { clientId: string, clientSecret: string, fetch: typeof fetch }
 }
 
 const SESSION_MS = 30 * 86_400_000
 
 /** https 下用 `__Host-` 前缀：别的子域名种不了、也盖不掉这个 Cookie。本地开发是 http，带不了这个前缀 */
-function cookieName(c: Ctx) {
-  return c.origin.startsWith('https:') ? '__Host-harl' : 'harl'
+export function cookieName(c: Ctx, base = 'harl') {
+  return c.origin.startsWith('https:') ? `__Host-${base}` : base
 }
 
-function setCookie(c: Ctx, value: string, maxAgeSec: number) {
+/** 种（或清掉，maxAgeSec = 0）一个 HttpOnly、SameSite=Lax 的 Cookie */
+export function setCookie(c: Ctx, value: string, maxAgeSec: number, base = 'harl') {
   const secure = c.origin.startsWith('https:') ? '; Secure' : ''
-  return `${cookieName(c)}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure}`
+  return `${cookieName(c, base)}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure}`
 }
 
 /** 开一个会话，返回要带上的 set-cookie；账号已经不在了（登录和删号撞上）返回 null */

@@ -39,10 +39,13 @@ export interface Uploaded {
 }
 
 export interface Me {
-  user: { username: string; created_at: number }
+  /** has_recovery：只用 GitHub 注册、还没加过通行密钥的账号没有恢复码 */
+  user: { username: string; created_at: number; has_recovery: boolean }
   visibility: Visibility
   /** "凭链接"用的只读 key；没生成过是 null */
   read_key: string | null
+  /** 绑定的 GitHub；shown：公开主页上显示 */
+  github: { login: string; shown: boolean } | null
   /** 上传过的项目，每个一个级别 */
   projects: { name: string; level: Level }[]
   passkeys: PasskeyInfo[]
@@ -105,7 +108,8 @@ export interface HeatCell {
 
 /** 一个账号在一段时间里的汇总，已经按访问者看得到的面裁剪过：没有的面就是 undefined */
 export interface Summary {
-  user: { username: string }
+  /** github：绑定且公开显示的 GitHub 登录名 */
+  user: { username: string; github: string | null }
   /** 看的人就是本人 */
   own: boolean
   /** from / to 是 unix 秒；tz 是本地时间比 UTC 快多少分钟 */

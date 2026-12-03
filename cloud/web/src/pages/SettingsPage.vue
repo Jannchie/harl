@@ -1,34 +1,64 @@
 <script setup lang="ts">
-// 设置：每个面给谁看、只读 key、通行密钥、界面语言、退出和删号
-import { computed, ref } from 'vue'
+// 设置：每个面给谁看、只读 key、通行密钥、GitHub、界面语言、退出和删号
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import CopyField from '../components/CopyField.vue'
+import RecoveryCode from '../components/RecoveryCode.vue'
 import { LOCALES, locale, setLocale } from '../i18n'
-import { addPasskey, deleteAccount, deletePasskey, me, resetReadKey, setProjectLevel, setVisibility, signOut } from '../lib/account'
+import { addPasskey, deleteAccount, deletePasskey, githubEnabled, linkGithub, me, reauthWithGithub, resetReadKey, setGithubShown, setProjectLevel, setVisibility, signOut, unlinkGithub } from '../lib/account'
 import type { Facet, Level, PasskeyInfo } from '../lib/api'
-import { errorText, FACETS, LEVELS } from '../lib/api'
+import { ApiError, errorText, FACETS, LEVELS } from '../lib/api'
 import { dateOf } from '../lib/format'
 
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 
 const busy = ref(false)
 const error = ref('')
+/** 出错的操作在哪一节：错误显示在那一节里，不在看不见的页面顶上 */
+type Where = 'top' | 'passkeys' | 'github'
+const errorAt = ref<Where>('top')
+/** 只用 GitHub 的账号做敏感操作被要求先确认：错误旁边给一个去 GitHub 确认的按钮 */
+const reauth = ref(false)
+const github = ref(false)
+/** 只用 GitHub 的账号加了第一把通行密钥：这时候给的恢复码 */
+const recovery = ref<string | null>(null)
 
-/** 页面上直接做的操作；出错显示在页面顶上 */
-async function run(step: () => Promise<unknown>) {
+function failed(e: unknown, show: (text: string) => void) {
+  reauth.value = e instanceof ApiError && e.code === 'reauth_required'
+  show(errorText(e))
+}
+
+/** 页面上直接做的操作；出错显示在 `at` 那一节 */
+async function run(step: () => Promise<unknown>, at: Where = 'top') {
   busy.value = true
   error.value = ''
+  errorAt.value = at
+  reauth.value = false
   try {
     await step()
   } catch (e) {
-    error.value = errorText(e)
+    failed(e, (text) => (error.value = text))
   } finally {
     busy.value = false
   }
 }
+
+const add = () => run(async () => {
+  recovery.value = (await addPasskey()) ?? null
+}, 'passkeys')
+
+// 绑定、重新确认从 GitHub 回来：出错带在 ?error 上
+onMounted(async () => {
+  if (typeof route.query.error === 'string') {
+    error.value = errorText(new ApiError(route.query.error))
+    void router.replace({ query: {} })
+  }
+  github.value = await githubEnabled()
+})
 
 /**
  * 合计是其余各面的前提（它们加起来就是合计，服务端不收比合计更开放的面）：
@@ -48,7 +78,7 @@ const leave = () => run(async () => {
 })
 
 // ---------- 要确认的操作 ----------
-type Pending = { kind: 'passkey'; item: PasskeyInfo } | { kind: 'account' } | { kind: 'key' }
+type Pending = { kind: 'passkey'; item: PasskeyInfo } | { kind: 'account' } | { kind: 'key' } | { kind: 'github' }
 const pending = ref<Pending | null>(null)
 const confirmOpen = ref(false)
 const confirmError = ref('')
@@ -59,14 +89,19 @@ const confirmText = computed(() => {
   const p = pending.value
   if (p?.kind === 'passkey') return { title: t('settings.removePasskeyTitle', { name: passkeyName(p.item) }), body: t('settings.removePasskeyBody'), action: t('common.remove') }
   if (p?.kind === 'key') return { title: t('settings.resetKeyTitle'), body: t('settings.resetKeyBody'), action: t('settings.resetKey') }
+  if (p?.kind === 'github') return { title: t('settings.unlinkGithubTitle', { login: me.value?.github?.login ?? '' }), body: t('settings.unlinkGithubBody'), action: t('settings.unlinkGithub') }
   return { title: t('settings.deleteAccount'), body: t('settings.deleteAccountBody'), action: t('settings.deleteAccount') }
 })
 
 function ask(p: Pending) {
   pending.value = p
   confirmError.value = ''
+  reauth.value = false
   confirmOpen.value = true
 }
+
+/** 通行密钥和 GitHub 至少留一种：只剩一把通行密钥又没绑 GitHub 时不能删 */
+const lastPasskey = computed(() => me.value?.passkeys.length === 1 && !me.value.github)
 
 async function confirmed() {
   const p = pending.value
@@ -76,13 +111,14 @@ async function confirmed() {
   try {
     if (p.kind === 'passkey') await deletePasskey(p.item.id)
     else if (p.kind === 'key') await resetReadKey()
+    else if (p.kind === 'github') await unlinkGithub()
     else {
       await deleteAccount()
       await router.replace('/login')
     }
     confirmOpen.value = false
   } catch (e) {
-    confirmError.value = errorText(e)
+    failed(e, (text) => (confirmError.value = text))
   } finally {
     busy.value = false
   }
@@ -98,7 +134,12 @@ async function confirmed() {
     </header>
 
     <div class="page-body">
-      <p v-if="error" class="field__hint field__hint--danger mb-2" role="alert">{{ error }}</p>
+      <div v-if="error && errorAt === 'top'" class="settings__error mb-2" role="alert">
+        <p class="field__hint field__hint--danger">{{ error }}</p>
+        <button v-if="reauth" type="button" class="btn btn--sm" @click="reauthWithGithub">
+          <span class="i-jannchie-github" aria-hidden="true" />{{ t('settings.reauthGithub') }}
+        </button>
+      </div>
 
       <section class="section">
         <div class="section-head">
@@ -181,10 +222,18 @@ async function confirmed() {
       <section class="section">
         <div class="section-head">
           <h2 class="section-title">{{ t('settings.passkeys') }}</h2>
-          <button type="button" class="btn btn--sm" :disabled="busy" @click="run(addPasskey)">
+          <button type="button" class="btn btn--sm" :disabled="busy" @click="add">
             <span class="i-jannchie-plus" aria-hidden="true" />{{ t('settings.addPasskey') }}
           </button>
         </div>
+        <div v-if="error && errorAt === 'passkeys'" class="settings__error mb-3" role="alert">
+          <p class="field__hint field__hint--danger">{{ error }}</p>
+          <button v-if="reauth" type="button" class="btn btn--sm" @click="reauthWithGithub">
+            <span class="i-jannchie-github" aria-hidden="true" />{{ t('settings.reauthGithub') }}
+          </button>
+        </div>
+        <RecoveryCode v-if="recovery" :code="recovery" class="mb-4" @done="recovery = null" />
+        <p v-if="!me.passkeys.length" class="field__hint">{{ t('settings.noPasskeys') }}</p>
         <ul class="list">
           <li v-for="p in me.passkeys" :key="p.id" class="list-row">
             <span class="row-icon"><span class="i-jannchie-fingerprint" aria-hidden="true" /></span>
@@ -196,8 +245,8 @@ async function confirmed() {
               <button
                 type="button"
                 class="icon-btn"
-                :disabled="me.passkeys.length === 1"
-                :title="me.passkeys.length === 1 ? t('settings.lastPasskey') : t('common.remove')"
+                :disabled="lastPasskey"
+                :title="lastPasskey ? t('settings.lastPasskey') : t('common.remove')"
                 :aria-label="`${t('common.remove')} ${passkeyName(p)}`"
                 @click="ask({ kind: 'passkey', item: p })"
               >
@@ -206,6 +255,60 @@ async function confirmed() {
             </div>
           </li>
         </ul>
+      </section>
+
+      <section v-if="github || me.github" class="section">
+        <div class="section-head">
+          <h2 class="section-title">GitHub</h2>
+        </div>
+        <div v-if="error && errorAt === 'github'" class="settings__error mb-3" role="alert">
+          <p class="field__hint field__hint--danger">{{ error }}</p>
+          <button v-if="reauth" type="button" class="btn btn--sm" @click="reauthWithGithub">
+            <span class="i-jannchie-github" aria-hidden="true" />{{ t('settings.reauthGithub') }}
+          </button>
+        </div>
+        <div class="form-row">
+          <div class="form-row__text">
+            <p class="form-row__label settings__github">
+              <span class="i-jannchie-github" aria-hidden="true" />{{ me.github?.login ?? t('settings.githubNone') }}
+            </p>
+          </div>
+          <div class="form-row__control">
+            <button v-if="!me.github" type="button" class="btn" :disabled="busy" @click="run(linkGithub, 'github')">{{ t('settings.linkGithub') }}</button>
+            <button
+              v-else
+              type="button"
+              class="btn"
+              :disabled="busy || !me.passkeys.length"
+              :title="me.passkeys.length ? undefined : t('settings.githubOnly')"
+              @click="ask({ kind: 'github' })"
+            >
+              {{ t('settings.unlinkGithub') }}
+            </button>
+          </div>
+        </div>
+        <div v-if="me.github" class="form-row">
+          <div class="form-row__text">
+            <p class="form-row__label">{{ t('settings.githubShown') }}</p>
+          </div>
+          <div class="form-row__control">
+            <div class="segmented segmented--sm" role="radiogroup" :aria-label="t('settings.githubShown')">
+              <button
+                v-for="v in [true, false]"
+                :key="String(v)"
+                type="button"
+                role="radio"
+                class="segmented__option"
+                :class="{ 'is-active': me.github.shown === v }"
+                :aria-checked="me.github.shown === v"
+                :disabled="busy"
+                @click="run(() => setGithubShown(v), 'github')"
+              >
+                {{ v ? t('settings.show') : t('settings.hide') }}
+              </button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section class="section">
@@ -238,11 +341,28 @@ async function confirmed() {
       </section>
     </div>
 
-    <ConfirmDialog v-model="confirmOpen" v-bind="confirmText" :busy="busy" :error="confirmError" @confirm="confirmed" />
+    <ConfirmDialog v-model="confirmOpen" v-bind="confirmText" :busy="busy" :error="confirmError" @confirm="confirmed">
+      <button v-if="reauth && confirmError" type="button" class="btn btn--sm justify-self-start" @click="reauthWithGithub">
+        <span class="i-jannchie-github" aria-hidden="true" />{{ t('settings.reauthGithub') }}
+      </button>
+    </ConfirmDialog>
   </div>
 </template>
 
 <style scoped>
+.settings__error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.settings__github {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 /* 一节里的小标题：比节标题低一级 */
 .settings__sub {
   margin: 1.5rem 0 0.25rem;

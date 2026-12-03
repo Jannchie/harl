@@ -30,6 +30,8 @@ watch(open, (v) => {
     <div class="dialog__body">
       <p class="dialog__text">{{ props.body }}</p>
       <p v-if="props.error" class="field__hint field__hint--danger mt-3" role="alert">{{ props.error }}</p>
+      <!-- 出错时的补救操作（比如先去 GitHub 确认身份） -->
+      <div v-if="$slots.default" class="mt-3"><slot /></div>
     </div>
     <div class="dialog__footer">
       <button type="button" class="btn btn--ghost" @click="open = false">{{ $t('common.cancel') }}</button>

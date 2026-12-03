@@ -2,6 +2,7 @@
 
 import { accountRoutes } from './auth/account.ts'
 import { deviceRoutes } from './auth/device.ts'
+import { githubRoutes } from './auth/github.ts'
 import type { Ctx } from './auth/session.ts'
 import type { D1 } from './db.ts'
 import { Db } from './db.ts'
@@ -17,6 +18,11 @@ export interface Env {
   ORIGIN?: string
   /** 公开读接口（汇总、徽章、卡片）的限流；没绑就不限 */
   READS?: Ctx['readLimit']
+  /** GitHub OAuth App：client id 写在配置里，secret 用 `wrangler secret put`。两样都有才开 GitHub 登录 */
+  GITHUB_CLIENT_ID?: string
+  GITHUB_CLIENT_SECRET?: string
+  /** 往 GitHub 发请求用的 fetch；测试里换成假的，生产环境不设 */
+  OUTBOUND?: typeof fetch
 }
 
 /** 页面的响应头：不许被别的站嵌进 iframe（授权确认页防点击劫持）；授权码在网址里，不随 Referer 带出去 */
@@ -47,9 +53,12 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   const from = req.headers.get('origin')
   if (req.method !== 'GET' && req.method !== 'HEAD' && from && from !== origin) return fail('bad_origin', 403)
 
-  const c: Ctx = { req, url, db: new Db(env.DB), now, origin, ip: sourceOf(req.headers.get('cf-connecting-ip')), readLimit: env.READS }
+  const github = env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+    ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET, fetch: env.OUTBOUND ?? ((i: RequestInfo | URL, o?: RequestInit) => fetch(i, o)) }
+    : undefined
+  const c: Ctx = { req, url, db: new Db(env.DB), now, origin, ip: sourceOf(req.headers.get('cf-connecting-ip')), readLimit: env.READS, github }
   try {
-    return (await readRoutes(c)) ?? (await accountRoutes(c)) ?? (await deviceRoutes(c)) ?? (await ingestRoutes(c)) ?? fail('not_found', 404)
+    return (await readRoutes(c)) ?? (await githubRoutes(c)) ?? (await accountRoutes(c)) ?? (await deviceRoutes(c)) ?? (await ingestRoutes(c)) ?? fail('not_found', 404)
   }
   catch (e) {
     console.error(e)

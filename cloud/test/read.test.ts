@@ -48,7 +48,7 @@ const publish = (b: Browser, visibility: Record<string, string>) => b.call('PATC
 test('本人看到全部：合计、上一期、模型、harness、每天、星期 × 小时', async () => {
   const { b } = await seeded()
   const s = (await summary(b, '?range=30d')).body
-  assert.deepEqual([s.user, s.own, s.facets], [{ username: 'alice' }, true, ['totals', 'models', 'providers', 'activity']])
+  assert.deepEqual([s.user, s.own, s.facets], [{ username: 'alice', github: null }, true, ['totals', 'models', 'providers', 'activity']])
   assert.deepEqual([s.totals.total_tokens, s.totals.sessions, s.totals.turns, s.totals.active_days], [3_600_000, 4, 10, 2])
   assert.equal(s.totals.tokens.output, 100_000)
   // 上一期：10 月 15 日那 400 万
@@ -84,7 +84,7 @@ test('范围：全部、某个月、某一周；写错的不收', async () => {
 test('别人默认什么都看不到；按面公开、凭链接', async () => {
   const { svc, b } = await seeded()
   const anon = (await summary(svc)).body
-  assert.deepEqual([anon.user, anon.own, anon.facets, anon.totals, anon.models], [{ username: 'alice' }, false, [], undefined, undefined])
+  assert.deepEqual([anon.user, anon.own, anon.facets, anon.totals, anon.models], [{ username: 'alice', github: null }, false, [], undefined, undefined])
   assert.equal((await svc.cli('GET', '/v1/users/nobody/summary')).status, 404)
 
   const set = await publish(b, { totals: 'public', models: 'link' })

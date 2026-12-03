@@ -1,18 +1,19 @@
-// 账号的接口：注册、登录、恢复、登出、自己的资料、通行密钥和机器的管理。
-// 账号 = 用户名 + 通行密钥，没有密码。恢复码在注册时给一次，丢了全部通行密钥时凭它再绑一把。
+// 账号的接口：注册、登录、恢复、登出、自己的资料、通行密钥、GitHub 和机器的管理。
+// 账号 = 用户名 + 登录方式（通行密钥、GitHub，至少一种），没有密码。恢复码在注册通行密钥时给一次，
+// 丢了全部通行密钥时凭它再绑一把；只用 GitHub 注册的账号第一次加通行密钥时才拿到恢复码。
 //
-// 会话 Cookie 不等于全部权限：加、删通行密钥和删号都要当场再做一次通行密钥断言（`reverify`）。
-// 只拿到 Cookie 的人给自己加不了通行密钥，也就变不成长期的接管。
+// 加、删通行密钥，解绑 GitHub 和删号都要当场确认身份（`reverify`，见 proof.ts）。
 
 import { body, fail, json, randomFrom, randomHex, randomToken, sha256 } from '../http.ts'
 import { LEVELS, parseLevel, parseVisibility, validVisibility } from '../read/visibility.ts'
 import { loginOptions, registrationOptions, verifyLogin, verifyRegistration } from './passkey.ts'
 import type { Ctx } from './session.ts'
+import { reverify } from './proof.ts'
 import { at, endSession, limited, session, startSession, tokenIdentity } from './session.ts'
 
-const USERNAME = /^[a-z0-9_]{3,20}$/
+export const USERNAME = /^[a-z0-9_]{3,20}$/
 /** 留给服务自己的名字：看起来像官方账号的不让注册 */
-const RESERVED = new Set(['admin', 'administrator', 'api', 'harl', 'official', 'root', 'support', 'system'])
+export const RESERVED = new Set(['admin', 'administrator', 'api', 'harl', 'official', 'root', 'support', 'system'])
 
 /** 恢复码：去掉易混字符，4 段 × 5 位（约 99 位熵，所以存 sha256 就够，不需要慢哈希） */
 function recoveryCode() {
@@ -33,11 +34,6 @@ export function machineName(v: unknown) {
   return String(v ?? '').trim().slice(0, 40)
 }
 
-/** 请求体里带着的通行密钥断言是不是这个账号的 */
-async function reverify(c: Ctx, userId: number, b: Record<string, unknown>) {
-  return (await verifyLogin(c, b.flowId, b.response))?.userId === userId
-}
-
 /** 登录成功的应答：建会话，带上页面要的全部。账号在这一刻被删了就当通行密钥不认 */
 async function signedIn(c: Ctx, userId: number, extra: Record<string, unknown>) {
   const cookie = await startSession(c, userId)
@@ -46,7 +42,7 @@ async function signedIn(c: Ctx, userId: number, extra: Record<string, unknown>) 
 }
 
 /** 登录后页面要的全部：资料、通行密钥、机器 */
-async function me(c: Ctx, userId: number) {
+export async function me(c: Ctx, userId: number) {
   const [user, passkeys, machines, uploaded, projects] = await Promise.all([
     c.db.userById(userId),
     c.db.passkeysOf(userId),
@@ -56,10 +52,12 @@ async function me(c: Ctx, userId: number) {
   ])
   if (!user) return null
   return {
-    user: { username: user.username, created_at: user.created_at },
+    user: { username: user.username, created_at: user.created_at, has_recovery: !!user.has_recovery },
+    // 绑定的 GitHub；shown = 公开主页上显示
     // 每个面给谁看，和"凭链接"用的只读 key（没生成过是 null）
     visibility: parseVisibility(user.visibility),
     read_key: user.read_key,
+    github: user.github_id == null ? null : { login: user.github_login, shown: !!user.github_shown },
     // 上传过的项目，每个一个级别
     projects: projects.map(p => ({ name: p.name, level: parseLevel(p.level) })),
     passkeys: passkeys.map(p => ({ id: p.id, label: p.label, created_at: p.created_at, last_used: p.last_used })),
@@ -157,6 +155,13 @@ export async function accountRoutes(c: Ctx): Promise<Response | null> {
   if (at(c, 'PATCH', '/v1/me')) {
     const b = await body(c.req)
     const levels = b.projects
+    if (b.github_shown !== undefined) {
+      if (typeof b.github_shown !== 'boolean') return fail('bad_visibility')
+      if (b.visibility === undefined && levels === undefined) {
+        await c.db.setGithubShown(uid, b.github_shown)
+        return json(await me(c, uid))
+      }
+    }
     if (b.visibility === undefined && levels === undefined) return fail('bad_visibility')
     if (levels !== undefined) {
       if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return fail('bad_visibility')
@@ -174,6 +179,7 @@ export async function accountRoutes(c: Ctx): Promise<Response | null> {
       await c.db.setVisibility(uid, JSON.stringify(visibility))
     }
     for (const [name, level] of Object.entries((levels ?? {}) as Record<string, string>)) await c.db.setProjectLevel(uid, name, level)
+    if (typeof b.github_shown === 'boolean') await c.db.setGithubShown(uid, b.github_shown)
     return json(await me(c, uid))
   }
   // 生成或重置只读 key：旧的链接全部失效
@@ -182,14 +188,27 @@ export async function accountRoutes(c: Ctx): Promise<Response | null> {
     return json(await me(c, uid))
   }
   if (at(c, 'DELETE', '/v1/me')) {
-    if (!(await reverify(c, uid, await body(c.req)))) return fail('passkey_failed', 401)
+    const denied = await reverify(c, s, await body(c.req))
+    if (denied) return denied
     await c.db.purgeUser(uid)
     return json({ ok: true }, 200, await endSession(c))
   }
 
-  // ---------- 通行密钥管理：每一步都要现有通行密钥的断言 ----------
+  // ---------- GitHub：解绑。绑定的发起在 github.ts ----------
+  if (at(c, 'DELETE', '/v1/me/github')) {
+    const denied = await reverify(c, s, await body(c.req))
+    if (denied) return denied
+    const user = await c.db.userById(uid)
+    if (user?.github_id == null) return fail('not_found', 404)
+    // 没有通行密钥的账号解绑了就登不上了
+    if (!(await c.db.unlinkGithub(uid))) return fail('last_method')
+    return json(await me(c, uid))
+  }
+
+  // ---------- 通行密钥管理：每一步都要当场确认身份 ----------
   if (at(c, 'POST', '/v1/me/passkeys/options')) {
-    if (!(await reverify(c, uid, await body(c.req)))) return fail('passkey_failed', 401)
+    const denied = await reverify(c, s, await body(c.req))
+    if (denied) return denied
     const user = (await c.db.userById(uid))!
     return registrationOptions(c, { kind: 'add', user_id: uid }, { name: user.username, webauthnId: user.webauthn_id }, await c.db.passkeysOf(uid))
   }
@@ -204,11 +223,16 @@ export async function accountRoutes(c: Ctx): Promise<Response | null> {
       { id: cred.id, public_key: cred.publicKey, counter: cred.counter, transports: cred.transports ?? [], label: label(b.label) },
       c.now,
     )
-    return added ? json({ ...(await me(c, uid)), credId: cred.id }) : fail('passkey_failed')
+    if (!added) return fail('passkey_failed')
+    // 只用 GitHub 注册的账号第一次有了通行密钥：这时候才有恢复码可给
+    const recovery = recoveryCode()
+    const fresh = await c.db.setRecoveryIfMissing(uid, await sha256(normRecovery(recovery)))
+    return json({ ...(await me(c, uid)), credId: cred.id, ...(fresh ? { recovery } : {}) })
   }
   const passkey = /^\/v1\/me\/passkeys\/([\w-]{8,})$/.exec(p)
   if (passkey && c.req.method === 'DELETE') {
-    if (!(await reverify(c, uid, await body(c.req)))) return fail('passkey_failed', 401)
+    const denied = await reverify(c, s, await body(c.req))
+    if (denied) return denied
     const r = await c.db.deletePasskey(uid, passkey[1]!)
     if (r === 'last') return fail('last_passkey')
     if (r === 'missing') return fail('not_found', 404)
