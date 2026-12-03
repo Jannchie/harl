@@ -6,7 +6,8 @@
   // 只在自己的域名上服务：通行密钥绑定这个主机名，workers.dev 上注册的密钥到这里用不了
   "workers_dev": false,
   "routes": [{ "pattern": "harl.jannchie.com", "custom_domain": true }],
-  "vars": { "ORIGIN": "https://harl.jannchie.com" },
+  // GitHub 登录：client id 是公开的，写在这里；密钥用 `wrangler secret put GITHUB_CLIENT_SECRET` 放，两样都有才开启
+  "vars": { "ORIGIN": "https://harl.jannchie.com", "GITHUB_CLIENT_ID": "Ov23liJHkRM7gjGwScI5" },
   "d1_databases": [
     {
       "binding": "DB",
