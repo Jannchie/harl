@@ -51,7 +51,7 @@ The web UI and the CLI are available in English, Simplified Chinese and Japanese
 
 ## Badges and cards
 
-harl cloud receives hourly totals per model and harness: tokens, cost, sessions and time. Prompts, code, file paths and repository addresses never leave the machine. Every figure starts private; each one, and each project, can be made public or visible by link.
+harl cloud receives hourly totals per model and harness: tokens, cost, sessions, time, and lines and characters changed by edit tools. Prompts, code, file paths and repository addresses never leave the machine. Every figure starts private; each one, and each project, can be made public or visible by link.
 
 ```sh
 harl cloud login           # confirm once in the browser with a passkey
@@ -67,17 +67,24 @@ Badges and cards are configured and copied at [harl.jannchie.com/embeds](https:/
 </p>
 <p>
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/time.svg?project=harl&amp;range=all" alt="harl time" width="49%"></a>
-  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/summary.svg?project=harl&amp;range=all" alt="harl summary" width="49%"></a>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/sessions.svg?project=harl&amp;range=all" alt="harl sessions" width="49%"></a>
+</p>
+<p>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/lines.svg?project=harl&amp;range=all" alt="harl lines" width="49%"></a>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/chars.svg?project=harl&amp;range=all" alt="harl chars" width="49%"></a>
 </p>
 <p>
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/trend.svg?project=harl" alt="harl trend" width="49%"></a>
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/models.svg?project=harl&amp;range=all" alt="harl models" width="49%"></a>
 </p>
 <p>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/summary.svg?project=harl&amp;range=all" alt="harl summary"></a>
+</p>
+<p>
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/heatmap.svg?project=harl" alt="harl heatmap"></a>
 </p>
 
-Card kinds are `tokens`, `cost`, `time`, `summary`, `models`, `trend` and `heatmap`; badges are `tokens`, `cost`, `sessions`, `hours` and `model`. Each URL accepts `project`, `range` (`7d`, `30d`, `90d`, `365d`, `all`, a month or an ISO week), `lang`, and `theme` for cards or `style` for badges. See [docs/cloud.md](docs/cloud.md).
+Card kinds are `tokens`, `cost`, `time`, `sessions`, `lines`, `chars`, `summary`, `models`, `trend` and `heatmap`; badges are `tokens`, `cost`, `sessions`, `hours` and `model`. Each URL accepts `project`, `range` (`7d`, `30d`, `90d`, `365d`, `all`, a month or an ISO week), `lang`, and `theme` for cards or `style` for badges. See [docs/cloud.md](docs/cloud.md).
 
 ## Multiple machines
 

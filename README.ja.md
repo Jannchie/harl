@@ -51,7 +51,7 @@ Web UI と CLI は英語・簡体字中国語・日本語に対応する。Web U
 
 ## バッジとカード
 
-harl cloud が受け取るのは、モデルとハーネスごとの 1 時間単位の合計（トークン、費用、セッション数、時間）のみである。プロンプト、コード、ファイルパス、リポジトリのアドレスはマシンの外に出ない。すべての数値は初期状態で非公開であり、項目ごと・プロジェクトごとに公開またはリンク限定公開に変更できる。
+harl cloud が受け取るのは、モデルとハーネスごとの 1 時間単位の合計（トークン、費用、セッション数、時間、編集ツールが追加・削除した行数と文字数）のみである。プロンプト、コード、ファイルパス、リポジトリのアドレスはマシンの外に出ない。すべての数値は初期状態で非公開であり、項目ごと・プロジェクトごとに公開またはリンク限定公開に変更できる。
 
 ```sh
 harl cloud login           # ブラウザでパスキーにより一度確認する
@@ -67,17 +67,24 @@ harl cloud preview         # アップロードされる内容を表示する（
 </p>
 <p>
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/time.svg?project=harl&amp;range=all&amp;lang=ja" alt="harl time" width="49%"></a>
-  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/summary.svg?project=harl&amp;range=all&amp;lang=ja" alt="harl summary" width="49%"></a>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/sessions.svg?project=harl&amp;range=all&amp;lang=ja" alt="harl sessions" width="49%"></a>
+</p>
+<p>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/lines.svg?project=harl&amp;range=all&amp;lang=ja" alt="harl lines" width="49%"></a>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/chars.svg?project=harl&amp;range=all&amp;lang=ja" alt="harl chars" width="49%"></a>
 </p>
 <p>
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/trend.svg?project=harl&amp;lang=ja" alt="harl trend" width="49%"></a>
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/models.svg?project=harl&amp;range=all&amp;lang=ja" alt="harl models" width="49%"></a>
 </p>
 <p>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/summary.svg?project=harl&amp;range=all&amp;lang=ja" alt="harl summary"></a>
+</p>
+<p>
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/heatmap.svg?project=harl&amp;lang=ja" alt="harl heatmap"></a>
 </p>
 
-カードの種類は `tokens`、`cost`、`time`、`summary`、`models`、`trend`、`heatmap`、バッジの種類は `tokens`、`cost`、`sessions`、`hours`、`model` である。URL には `project`、`range`（`7d`、`30d`、`90d`、`365d`、`all`、月、ISO 週）、`lang` を指定でき、カードは `theme`、バッジは `style` も指定できる。詳細は [docs/cloud.md](docs/cloud.md) を参照。
+カードの種類は `tokens`、`cost`、`time`、`sessions`、`lines`、`chars`、`summary`、`models`、`trend`、`heatmap`、バッジの種類は `tokens`、`cost`、`sessions`、`hours`、`model` である。URL には `project`、`range`（`7d`、`30d`、`90d`、`365d`、`all`、月、ISO 週）、`lang` を指定でき、カードは `theme`、バッジは `style` も指定できる。詳細は [docs/cloud.md](docs/cloud.md) を参照。
 
 ## 複数マシン
 

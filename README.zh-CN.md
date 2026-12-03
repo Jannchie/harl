@@ -51,7 +51,7 @@ Web 界面与命令行均支持英文、简体中文和日文。Web 界面跟随
 
 ## 徽章与卡片
 
-harl cloud 只接收按模型和 harness 统计的每小时合计：tokens、费用、会话数和时长。提示词、代码、文件路径和仓库地址都不会离开本机。所有数字默认私有，每一项、每个项目都可以单独设为公开或凭链接可见。
+harl cloud 只接收按模型和 harness 统计的每小时合计：tokens、费用、会话数、时长，以及编辑工具增删的行数和字符数。提示词、代码、文件路径和仓库地址都不会离开本机。所有数字默认私有，每一项、每个项目都可以单独设为公开或凭链接可见。
 
 ```sh
 harl cloud login           # 在浏览器中用通行密钥确认一次
@@ -67,17 +67,24 @@ harl cloud preview         # 显示将要上传的内容，不发送任何数据
 </p>
 <p>
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/time.svg?project=harl&amp;range=all&amp;lang=zh-CN" alt="harl time" width="49%"></a>
-  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/summary.svg?project=harl&amp;range=all&amp;lang=zh-CN" alt="harl summary" width="49%"></a>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/sessions.svg?project=harl&amp;range=all&amp;lang=zh-CN" alt="harl sessions" width="49%"></a>
+</p>
+<p>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/lines.svg?project=harl&amp;range=all&amp;lang=zh-CN" alt="harl lines" width="49%"></a>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/chars.svg?project=harl&amp;range=all&amp;lang=zh-CN" alt="harl chars" width="49%"></a>
 </p>
 <p>
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/trend.svg?project=harl&amp;lang=zh-CN" alt="harl trend" width="49%"></a>
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/models.svg?project=harl&amp;range=all&amp;lang=zh-CN" alt="harl models" width="49%"></a>
 </p>
 <p>
+  <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/summary.svg?project=harl&amp;range=all&amp;lang=zh-CN" alt="harl summary"></a>
+</p>
+<p>
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/card/jannchie/heatmap.svg?project=harl&amp;lang=zh-CN" alt="harl heatmap"></a>
 </p>
 
-卡片种类为 `tokens`、`cost`、`time`、`summary`、`models`、`trend` 和 `heatmap`；徽章种类为 `tokens`、`cost`、`sessions`、`hours` 和 `model`。地址参数包括 `project`、`range`（`7d`、`30d`、`90d`、`365d`、`all`、某个月或某个 ISO 周）、`lang`，卡片另有 `theme`，徽章另有 `style`。详见 [docs/cloud.md](docs/cloud.md)。
+卡片种类为 `tokens`、`cost`、`time`、`sessions`、`lines`、`chars`、`summary`、`models`、`trend` 和 `heatmap`；徽章种类为 `tokens`、`cost`、`sessions`、`hours` 和 `model`。地址参数包括 `project`、`range`（`7d`、`30d`、`90d`、`365d`、`all`、某个月或某个 ISO 周）、`lang`，卡片另有 `theme`，徽章另有 `style`。详见 [docs/cloud.md](docs/cloud.md)。
 
 ## 多台机器
 
