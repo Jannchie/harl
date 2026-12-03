@@ -102,7 +102,6 @@ const steps = computed(() => [
 
         <figure class="hero__cards">
           <img v-for="c in cards" :key="c.src" :src="c.src" :alt="`harl ${c.kind}`" width="500" height="124" />
-          <figcaption>{{ t('landing.sample', { user: `@${SAMPLE_USER}` }) }}</figcaption>
         </figure>
       </section>
 
@@ -225,8 +224,10 @@ const steps = computed(() => [
   line-height: 1.1;
   letter-spacing: -0.02em;
   text-wrap: balance;
-  /* 中日文按词组折行，不在一个词中间断开 */
+  /* 中日文的标题在词典里用换行分好了两行；日文再按词组折行。词组比一行还宽（窄屏上的长片假名）时才在词中间断开 */
+  white-space: pre-line;
   word-break: auto-phrase;
+  overflow-wrap: anywhere;
 }
 
 .hero__lead {
@@ -290,11 +291,6 @@ const steps = computed(() => [
   display: block;
   width: 100%;
   height: auto;
-}
-
-.hero__cards figcaption {
-  font-size: 0.75rem;
-  color: var(--text-3);
 }
 
 /* ---- 三件事 ---- */
