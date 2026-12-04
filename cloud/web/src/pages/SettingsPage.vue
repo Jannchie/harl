@@ -126,14 +126,14 @@ async function confirmed() {
 </script>
 
 <template>
-  <div v-if="me" class="page page--narrow">
+  <div v-if="me" class="page">
     <header class="page-header">
       <div class="page-header__title">
         <h1 class="page-title">{{ t('nav.settings') }}</h1>
       </div>
     </header>
 
-    <div class="page-body">
+    <div class="page-body settings">
       <div v-if="error && errorAt === 'top'" class="settings__error mb-2" role="alert">
         <p class="field__hint field__hint--danger">{{ error }}</p>
         <button v-if="reauth" type="button" class="btn btn--sm" @click="reauthWithGithub">
@@ -350,6 +350,53 @@ async function confirmed() {
 </template>
 
 <style scoped>
+/* 放得下时一节分成两栏：节标题在左、内容在右（1 : 2），整页占满内容列；放不下时是一条阅读宽度的单栏 */
+.settings {
+  container-type: inline-size;
+}
+
+.section {
+  max-width: var(--page-narrow);
+}
+
+@container (min-width: 56rem) {
+  .section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    column-gap: 2rem;
+    max-width: none;
+  }
+
+  .section > * {
+    grid-column: 2;
+  }
+
+  /* 标题占左栏，跨过这一节所有的行：它比右边第一行高的时候（带着按钮）不把那一行撑开 */
+  .section > .section-head {
+    grid-row: 1 / span 24;
+    grid-column: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    min-height: 0;
+    margin-bottom: 0;
+    /* 右边第一行（设置项、列表的一行）的字上面都有 0.5rem 左右的内边距 */
+    padding-top: 0.5rem;
+  }
+
+  /* 第一行是设置项或一组选项时按基线对：它们有高有矮，字的位置不一样 */
+  .section > .section-head,
+  .section > .section-head + :is(.form-row, .segmented) {
+    align-self: baseline;
+  }
+
+  /* 一组选项不跟着栏宽拉长 */
+  .section > .segmented {
+    justify-self: start;
+  }
+}
+
 .settings__error {
   display: flex;
   flex-wrap: wrap;
@@ -357,10 +404,15 @@ async function confirmed() {
   gap: 0.75rem;
 }
 
+/* 字按基线、图标居中：这一行的基线取字的，左栏的标题才对得上它 */
 .settings__github {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.5rem;
+}
+
+.settings__github > [class^='i-'] {
+  align-self: center;
 }
 
 /* 一节里的小标题：比节标题低一级 */

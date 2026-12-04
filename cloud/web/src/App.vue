@@ -111,6 +111,8 @@ const current = (to: string) => route.path === to
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  /* 滚动条的位置一直留着：内容列是居中的，不留的话要滚的页和不用滚的页标题会差出半条滚动条 */
+  scrollbar-gutter: stable;
   background: var(--surface);
 }
 
@@ -158,6 +160,32 @@ const current = (to: string) => route.path === to
 
   .shell--guest .shell-main {
     margin: 0 0.5rem 0.5rem;
+  }
+
+  /* 顶栏和面板里的内容列同一条左右边（见 styles/page.css）：品牌对着页面标题，登录对着右上角的操作。
+     盒子先做得和面板一样宽（同样的外边距、边线、滚动条的位置），再分成「留白 · 半列 · 半列 · 留白」四栏 */
+  .guest-bar {
+    display: grid;
+    grid-template-columns:
+      minmax(var(--page-pad), 1fr) minmax(0, calc(var(--page-max) / 2)) minmax(0, calc(var(--page-max) / 2))
+      minmax(var(--page-pad), 1fr);
+    gap: 0;
+    margin: 0 0.5rem;
+    padding-inline: 0;
+    border-inline: 1px solid transparent;
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
+
+  .guest-bar > .brand {
+    grid-column: 2;
+    justify-self: start;
+    padding: 0;
+  }
+
+  .guest-bar > .btn {
+    grid-column: 3;
+    justify-self: end;
   }
 }
 

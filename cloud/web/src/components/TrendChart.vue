@@ -108,7 +108,9 @@ const tip = computed(() => {
 
 .trend__plot {
   position: relative;
-  height: 12rem;
+  /* 窗口够高时图跟着长高一些，免得大屏上是又宽又扁的一条；59rem 大致是页面上其余内容的高度，
+     所以 1080 高的窗口里还是 12rem，整页仍然一屏放得下 */
+  height: clamp(12rem, 100dvh - 59rem, 18rem);
   margin-left: var(--gutter);
 }
 
@@ -160,7 +162,8 @@ const tip = computed(() => {
 .trend__bar {
   width: 68%;
   min-width: 2px;
-  max-width: 22px;
+  /* 一般不超过 22px；只有几根（7 天）而图又很宽时跟着所在的那一条放粗些，不然是几根细线隔得老远 */
+  max-width: clamp(22px, 30%, 48px);
   border-radius: 4px 4px 0 0;
   background: var(--chart-1);
   transition: background-color var(--duration-fast) var(--ease);
