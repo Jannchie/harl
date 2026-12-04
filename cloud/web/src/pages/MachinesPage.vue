@@ -73,7 +73,7 @@ function status(m: MachineInfo): string {
 </script>
 
 <template>
-  <div v-if="me" class="page page--narrow">
+  <div v-if="me" class="page">
     <header class="page-header">
       <div class="page-header__title">
         <h1 class="page-title">{{ t('nav.machines') }}</h1>
@@ -81,7 +81,7 @@ function status(m: MachineInfo): string {
       </div>
     </header>
 
-    <div class="page-body">
+    <div class="page-body machines">
       <p v-if="error" class="field__hint field__hint--danger mb-2" role="alert">{{ error }}</p>
 
       <div v-if="!me.machines.length" class="empty-state">
@@ -153,5 +153,35 @@ function status(m: MachineInfo): string {
 /* 只有两三行的列表，操作一直露着：藏起来反而要人去找 */
 .list-row__actions {
   opacity: 1;
+}
+
+/* 放得下两列时一台机器一张卡，排成一排：一行拉满内容列的话，名字在最左、操作在最右，中间全是空的 */
+.machines {
+  container-type: inline-size;
+}
+
+@container (min-width: 44rem) {
+  .list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr));
+    gap: 0.75rem;
+    margin: 0;
+  }
+
+  /* 卡片里状态那一句放不下就折行，不截断 */
+  .list-row__sub {
+    white-space: normal;
+  }
+
+  /* 和 .panel 一样是抬起来的面：上面的填充色跟着高一档 */
+  .list-row,
+  .list-row:hover {
+    padding: 0.75rem 0.5rem 0.75rem 0.875rem;
+    border-radius: var(--radius-lg);
+    background: var(--surface-2);
+    --fill: var(--raised-fill);
+    --fill-hover: var(--raised-fill-hover);
+    --fill-active: var(--raised-fill-active);
+  }
 }
 </style>

@@ -1,0 +1,14 @@
+/* 外壳里的页面共用一条内容列：面板跟着窗口变宽，内容不跟着拉满，页头和正文留在面板中间的同一列里，
+   所以每一页的标题、右上角的操作和正文两边都对在同一条线上。
+   留白算进左右内边距，不用 max-width + margin：吸顶的页头的底色、滚动后那条细线仍然通到面板两边。 */
+:root {
+  /* 列宽：1920 及以下是 72rem，再宽的屏慢慢放到 84rem */
+  --page-max: clamp(72rem, 56vw, 84rem);
+  /* 百分比在用到它的地方才算，算的是那个元素所在容器的宽 */
+  --page-gutter: max(var(--page-pad), calc((100% - var(--page-max)) / 2));
+}
+
+.page > .page-header,
+.page > .page-body {
+  padding-inline: var(--page-gutter);
+}

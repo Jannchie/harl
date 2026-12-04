@@ -142,10 +142,15 @@ const steps = computed(() => [
 </template>
 
 <style scoped>
+/* 顶栏、正文、页脚叠成一列；窗口比内容高时页脚贴着窗口底，不悬在半空 */
 .landing {
+  display: flex;
+  flex-direction: column;
   min-height: 100dvh;
   background: var(--surface);
   color: var(--text);
+  /* 和登录后的页面同一条内容列（见 styles/page.css） */
+  --landing-max: calc(var(--page-max) + var(--page-pad) * 2);
 }
 
 .landing__bar {
@@ -153,7 +158,8 @@ const steps = computed(() => [
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  max-width: 72rem;
+  width: 100%;
+  max-width: var(--landing-max);
   margin: 0 auto;
   padding: calc(1rem + env(safe-area-inset-top, 0px)) var(--page-pad) 1rem;
 }
@@ -187,9 +193,12 @@ const steps = computed(() => [
 
 .landing__main {
   display: grid;
+  flex: 1 0 auto;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 4.5rem;
-  max-width: 72rem;
+  width: 100%;
+  max-width: var(--landing-max);
   margin: 0 auto;
   padding: 2.5rem var(--page-pad) 4rem;
 }
@@ -388,10 +397,29 @@ const steps = computed(() => [
   color: var(--text-3);
 }
 
+/* 宽屏：标题在左、三步在右，和上面三张卡同一组栏线（标题对第一张，三步占后两张）；
+   不然三步是一条窄栏贴在左边，右边半页是空的 */
+@media (min-width: 1024px) {
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .steps__list {
+    grid-column: 2 / -1;
+  }
+
+  .step {
+    max-width: none;
+  }
+}
+
 .landing__foot {
   display: flex;
   gap: 1.25rem;
-  max-width: 72rem;
+  width: 100%;
+  max-width: var(--landing-max);
   margin: 0 auto;
   padding: 1.5rem var(--page-pad) calc(2rem + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line);
