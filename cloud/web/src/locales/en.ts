@@ -136,6 +136,7 @@ export default {
     activity: 'Usage per day, and how active each hour of the week is',
   },
   levels: { private: 'Private', link: 'By link', public: 'Public' },
+  scheme: { label: 'Theme', system: 'System', light: 'Light', dark: 'Dark' },
   machines: {
     none: 'No machines',
     lastSeen: 'Last active {date}',

@@ -1,6 +1,6 @@
 /*
  * 本地界面自己的那一层。设计 token、字体、元素默认样式都在 harl-ui（../../ui/src/tokens.css），和云端是同一份；
- * 深浅色由 <html data-scheme> 决定（见 lib/scheme.ts）。这里只有三样：
+ * 深浅色由 <html data-scheme> 决定（见 harl-ui 的 scheme.ts）。这里只有三样：
  *   1. 旧 token 名的别名：模板和图表（lib/chartTheme.ts）里还在用 --fg、--ok 这些名字，指到共用的 token 上；
  *   2. 只有本地用到的 token：叠一层的半透明填充（--tint*）、provider 的标识色；
  *   3. 运行时渲染出来的 markdown 正文。

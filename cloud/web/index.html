@@ -10,6 +10,20 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet" />
+    <script>
+      // 首帧前定好配色，避免闪一下；和 harl-ui 的 scheme.ts 用同一个 key。
+      // 两个 meta 跟着改：样式表到之前的底色、手机浏览器地址栏的颜色（之后的切换见 src/main.ts）
+      ;(function () {
+        var mode = 'system'
+        try {
+          mode = localStorage.getItem('harl:scheme') || 'system'
+        } catch (e) {}
+        var dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.scheme = dark ? 'dark' : 'light'
+        document.querySelector('meta[name="color-scheme"]').content = dark ? 'dark' : 'light'
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#161618' : '#f0f0f3'
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>

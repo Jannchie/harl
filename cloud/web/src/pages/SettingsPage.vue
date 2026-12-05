@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// 设置：每个面给谁看、只读 key、通行密钥、GitHub、界面语言、退出和删号
+// 设置：每个面给谁看、只读 key、通行密钥、GitHub、界面语言和配色、退出和删号
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { schemeMode } from 'harl-ui/scheme'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import CopyField from '../components/CopyField.vue'
 import RecoveryCode from '../components/RecoveryCode.vue'
@@ -15,6 +16,8 @@ import { dateOf } from '../lib/format'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+
+const SCHEMES = ['system', 'light', 'dark'] as const
 
 const busy = ref(false)
 const error = ref('')
@@ -318,6 +321,17 @@ async function confirmed() {
         <div class="segmented" role="radiogroup" :aria-label="t('nav.language')">
           <button v-for="l in LOCALES" :key="l.id" type="button" role="radio" class="segmented__option" :lang="l.id" :class="{ 'is-active': l.id === locale }" :aria-checked="l.id === locale" @click="setLocale(l.id)">
             {{ l.label }}
+          </button>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2 class="section-title">{{ t('scheme.label') }}</h2>
+        </div>
+        <div class="segmented" role="radiogroup" :aria-label="t('scheme.label')">
+          <button v-for="m in SCHEMES" :key="m" type="button" role="radio" class="segmented__option" :class="{ 'is-active': m === schemeMode }" :aria-checked="m === schemeMode" @click="schemeMode = m">
+            {{ t(`scheme.${m}`) }}
           </button>
         </div>
       </section>

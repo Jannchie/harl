@@ -1,5 +1,5 @@
-// 配色：跟随系统 / 浅 / 深，写在 <html data-scheme>（UnoCSS 的 dark: 变体和 style.css 的 token 都认它）。
-// 首帧由 index.html 里的内联脚本设好，这里接管之后的切换和系统配色变化。
+// 配色：跟随系统 / 浅 / 深，写在 <html data-scheme>（tokens.css 的 token 和 UnoCSS 的 dark: 变体都认它）。
+// 两套界面共用：首帧由各自 index.html 里的内联脚本设好（同一个 key），这里接管之后的切换和系统配色变化。
 import { ref, watch } from 'vue'
 
 export type SchemeMode = 'system' | 'light' | 'dark'

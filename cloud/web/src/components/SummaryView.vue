@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 一份汇总画出来：合计的四个数、用量趋势、模型和 harness 的排行、一周的活跃时段。
 // 概览页（本人看全部）和个人主页（按可见性裁剪过）用的是同一个：没有的面那一块就不画。
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Segmented from 'harl-ui/Segmented.vue'
+import { locale } from '../i18n'
 import type { Summary } from '../lib/api'
 import { compact, delta, duration, plain, usd } from '../lib/format'
 import { series } from '../lib/summary'
@@ -55,10 +56,63 @@ const models = computed(() =>
   props.summary.models?.map((m) => ({ name: m.label, value: m.total_tokens, text: compact(m.total_tokens), note: m.unpriced ? undefined : usd(m.cost_usd) })),
 )
 const providers = computed(() => props.summary.providers?.map((p) => ({ name: p.provider, value: p.total_tokens, text: compact(p.total_tokens), note: t('stats.sessionCount', { n: plain(p.sessions) }) })))
+
+// ---- 趋势图的高度：这一页别的内容占完之后剩多少就给多少 ----
+// 其余各块的高度跟着语言、数据变（一行说明折成两行就多十几像素），写死一个数总有哪种情况多出几像素要滚。
+// 所以量出来：先把图放到最高，看整页比窗口多出多少，再从图上减掉。减到比最矮还矮就是这一屏本来放不下，
+// 那就不压了，用图自己默认的高，让页面滚。
+const root = ref<HTMLElement | null>(null)
+const trendBlock = ref<HTMLElement | null>(null)
+/** 图最高、最矮多少（rem） */
+const TREND_MAX = 18
+const TREND_MIN = 10
+/** 页面在里面滚的那个元素（App.vue 的 .shell-main） */
+let scroller: HTMLElement | null = null
+
+function fit() {
+  const el = root.value
+  if (!el || !scroller || !trendBlock.value) return
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+  const over = () => scroller!.scrollHeight - scroller!.clientHeight
+  el.style.setProperty('--trend-h', `${TREND_MAX * rem}px`)
+  let height = TREND_MAX * rem - over()
+  if (height >= TREND_MIN * rem) {
+    el.style.setProperty('--trend-h', `${height}px`)
+    // 各块的高度有小数，凑整之后可能还差一像素
+    if (over() > 0) el.style.setProperty('--trend-h', `${--height}px`)
+  }
+  if (height < TREND_MIN * rem) el.style.removeProperty('--trend-h')
+}
+
+// 只看窗口和别的几块：图所在的那块是这里自己改高的，看它就成了自己触发自己
+const resized = new ResizeObserver(fit)
+function observe() {
+  resized.disconnect()
+  if (!root.value || !scroller) return
+  resized.observe(scroller)
+  for (const child of root.value.children) if (child !== trendBlock.value) resized.observe(child)
+}
+
+onMounted(() => {
+  scroller = root.value?.closest<HTMLElement>('.shell-main') ?? null
+  observe()
+  fit()
+  void document.fonts.ready.then(fit)
+})
+// 换了数据，有哪几块可能跟着变；换了语言，页头也可能变高
+watch(
+  [() => props.summary, locale],
+  () => {
+    observe()
+    fit()
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => resized.disconnect())
 </script>
 
 <template>
-  <div class="summary">
+  <div ref="root" class="summary">
     <dl v-if="figures.length" class="figures">
       <div v-for="f in figures" :key="f.key" class="panel figure">
         <dt class="figure__label">{{ f.label }}</dt>
@@ -70,7 +124,7 @@ const providers = computed(() => props.summary.providers?.map((p) => ({ name: p.
       </div>
     </dl>
 
-    <section v-if="trend" class="panel block">
+    <section v-if="trend" ref="trendBlock" class="panel block">
       <div class="block__head">
         <h2 class="section-title">{{ trend.weekly ? t('stats.weekly') : t('stats.daily') }}</h2>
         <Segmented v-model="metric" small :options="metrics" :label="t('stats.metric')" />

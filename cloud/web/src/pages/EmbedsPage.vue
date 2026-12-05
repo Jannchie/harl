@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Segmented from 'harl-ui/Segmented.vue'
 import SelectMenu from 'harl-ui/SelectMenu.vue'
+import { scheme } from 'harl-ui/scheme'
 import CopyField from '../components/CopyField.vue'
 import { locale } from '../i18n'
 import { me, resetReadKey } from '../lib/account'
@@ -24,7 +25,8 @@ const card = ref<CardKind>('tokens')
 // 空：用这种内容默认的范围
 const range = ref('')
 const style = ref<BadgeStyle>('flat')
-const theme = ref<'dark' | 'light'>('dark')
+// 一开始跟着界面现在的配色，之后以这里选的为准
+const theme = ref<'dark' | 'light'>(scheme.value)
 // 换一种卡片时回到它默认的图
 const chart = ref<Chart>('line')
 watch(card, (c) => (chart.value = CHART_DEFAULT[c] ?? 'line'), { immediate: true })
@@ -160,7 +162,7 @@ async function makeKey() {
         </p>
         <p v-if="error" class="field__hint field__hint--danger" role="alert">{{ error }}</p>
 
-        <section class="panel embeds__preview" :class="{ 'is-light': kind === 'card' && theme === 'light' }" :aria-label="t('embeds.preview')">
+        <section class="panel embeds__preview" :class="kind === 'card' && failed !== url && `is-${theme}`" :aria-label="t('embeds.preview')">
           <p v-if="failed === url" class="embeds__failed">{{ t('common.loadFailed') }}</p>
           <img v-else :key="url" :src="url" :alt="alt" @error="failed = url" />
         </section>
@@ -226,9 +228,13 @@ async function makeKey() {
   padding: 1.5rem 1rem;
 }
 
-/* 浅色的卡片放在浅底上看，和它将来待的地方接近 */
+/* 卡片放在和它同一种深浅的底上看，和它将来待的地方接近：这块底色跟着卡片的主题，不跟着界面的配色 */
 .embeds__preview.is-light {
   background: #f4f4f5;
+}
+
+.embeds__preview.is-dark {
+  background: #26262a;
 }
 
 .embeds__preview > img {
