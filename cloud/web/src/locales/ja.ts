@@ -136,6 +136,7 @@ export default {
     activity: '日別の利用量、曜日 × 時間帯の活動量',
   },
   levels: { private: '非公開', link: 'リンクで公開', public: '公開' },
+  scheme: { label: 'テーマ', system: 'システムに従う', light: 'ライト', dark: 'ダーク' },
   machines: {
     none: 'マシンはありません',
     lastSeen: '最終アクティブ {date}',

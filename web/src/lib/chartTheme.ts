@@ -1,7 +1,7 @@
 // 从 style.css 的 token 里读图表颜色，跟随 <html data-scheme> 变化。
 // 所有图表 option 都从 useChartTheme() 取色，不写死 hex。
 import { readonly, ref, watch, type Ref } from 'vue'
-import { scheme } from './scheme'
+import { scheme } from 'harl-ui/scheme'
 import type { TooltipComponentOption } from 'echarts/components'
 
 export interface ChartTheme {

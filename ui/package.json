@@ -7,6 +7,7 @@
     "./tokens.css": "./src/tokens.css",
     "./components.css": "./src/components.css",
     "./uno": "./src/uno.ts",
+    "./scheme": "./src/scheme.ts",
     "./*.vue": "./src/*.vue"
   },
   "dependencies": {

@@ -135,6 +135,7 @@ export default {
     activity: '每天的用量、一周里各个小时的活跃程度',
   },
   levels: { private: '私有', link: '凭链接', public: '公开' },
+  scheme: { label: '主题', system: '跟随系统', light: '浅色', dark: '深色' },
   machines: {
     none: '没有机器',
     lastSeen: '最近活动 {date}',

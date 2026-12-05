@@ -124,7 +124,7 @@ function enter(e: PointerEvent, weekday: number, h: number) {
 
 /* 格子铺满这一列的宽度：整张图是一条连着的色带，不是一排散开的小方块 */
 .heat__cell {
-  /* 和趋势图一样，窗口够高时格子高一点 */
+  /* 窗口够高时格子高一点；59rem 大致是这一页其余内容的高度（趋势图的高度由 SummaryView 按剩下的定） */
   height: clamp(1.125rem, (100dvh - 59rem) / 10, 1.5rem);
   border-radius: 3px;
   background: var(--groove);

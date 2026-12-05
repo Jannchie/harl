@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SelectMenu from 'harl-ui/SelectMenu.vue'
+import { cycleScheme, scheme, schemeMode } from 'harl-ui/scheme'
 import { LOCALES, locale, setLocale } from '../i18n'
 import type { Locale } from '../i18n'
 import { me } from '../lib/account'
@@ -38,9 +39,14 @@ async function copy(text: string) {
 const langOptions = LOCALES.map((l) => ({ value: l.id, label: l.label }))
 const lang = computed<Locale>({ get: () => locale.value, set: setLocale })
 
-// 卡片里的字跟着页面的语言走
+// 没登录的人到不了设置页，配色在这里换：系统 → 浅 → 深
+const schemeIcon = computed(() => (schemeMode.value === 'light' ? 'i-jannchie-sun' : schemeMode.value === 'dark' ? 'i-jannchie-moon' : 'i-jannchie-monitor'))
+const schemeLabel = computed(() => `${t('scheme.label')} · ${t(`scheme.${schemeMode.value}`)}`)
+
+// 卡片里的字跟着页面的语言走，深浅跟着页面的配色走
 const cardLang = computed(() => (locale.value === 'en' ? '' : `&lang=${locale.value}`))
-const cards = computed(() => (['tokens', 'cost', 'time'] as const).map((k) => ({ kind: k, src: `/card/${SAMPLE_USER}/${k}.svg?range=30d${cardLang.value}` })))
+const cardTheme = computed(() => (scheme.value === 'light' ? '&theme=light' : ''))
+const cards = computed(() => (['tokens', 'cost', 'time'] as const).map((k) => ({ kind: k, src: `/card/${SAMPLE_USER}/${k}.svg?range=30d${cardTheme.value}${cardLang.value}` })))
 
 const features = computed(() => [
   { icon: 'i-jannchie-archive', title: t('landing.archiveTitle'), body: t('landing.archiveBody') },
@@ -64,6 +70,9 @@ const steps = computed(() => [
       </RouterLink>
       <div class="landing__actions">
         <SelectMenu v-model="lang" small :options="langOptions" :label="t('nav.language')" />
+        <button type="button" class="icon-btn" :aria-label="schemeLabel" :title="schemeLabel" @click="cycleScheme">
+          <span :class="schemeIcon" aria-hidden="true" />
+        </button>
         <a :href="REPO" class="icon-btn" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub">
           <span class="i-jannchie-github" aria-hidden="true" />
         </a>
