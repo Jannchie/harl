@@ -60,8 +60,8 @@ importers:
   ui:
     dependencies:
       '@jannchie/iconify-json':
-        specifier: ^0.20.0
-        version: 0.20.0
+        specifier: ^0.21.3
+        version: 0.21.3
       unocss:
         specifier: ^66.10.5
         version: 66.10.5(cac@7.0.0)(rollup@4.63.3)(srvx@1.0.5)(vite@7.3.6(@types/node@24.19.4)(jiti@2.7.0))
@@ -519,8 +519,8 @@ packages:
     resolution: {integrity: sha512-f8zSlPs4+Yd9za3CPQfW9OHxAJBOeRQzB/hhOhkbGA7hlqWk0W0bUtSV/LmyrGNwdl8JriBnFtJqZyF140bjGg==}
     engines: {node: '>= 22'}
 
-  '@jannchie/iconify-json@0.20.0':
-    resolution: {integrity: sha512-Oq2oeIkc94kiNjgl3p/vXGlcW41Bq1fMLCziJRldL4rAQSdfOoH4SlgQKJ8yHUkgQvA1RN2TRcteSuFwrveQdg==}
+  '@jannchie/iconify-json@0.21.3':
+    resolution: {integrity: sha512-JFbTSD6k62b3kGS/JnvrKQozY9AepWhT95is9YegyVjGaSrKx3DRnjzYbTQPvYm9uuWWdpS8/XgC9L5h0prGRA==}
     engines: {node: '>=18.20'}
 
   '@jridgewell/gen-mapping@0.3.13':
@@ -1929,7 +1929,7 @@ snapshots:
 
   '@intlify/shared@11.4.14': {}
 
-  '@jannchie/iconify-json@0.20.0': {}
+  '@jannchie/iconify-json@0.21.3': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

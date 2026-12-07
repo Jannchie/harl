@@ -11,7 +11,7 @@
     "./*.vue": "./src/*.vue"
   },
   "dependencies": {
-    "@jannchie/iconify-json": "^0.20.0"
+    "@jannchie/iconify-json": "^0.21.3"
   },
   "peerDependencies": {
     "unocss": "^66.10.5",
