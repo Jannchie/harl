@@ -49,6 +49,11 @@ impl Tokens {
         self.input + self.cache_read + self.cache_write
     }
 
+    /// 合计：prompt 加输出（reasoning 已经算在 output 里）
+    pub fn total(&self) -> u64 {
+        self.prompt() + self.output
+    }
+
     pub fn add(&mut self, o: &Tokens) {
         self.input += o.input;
         self.output += o.output;

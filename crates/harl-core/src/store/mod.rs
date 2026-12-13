@@ -992,6 +992,11 @@ fn new_machine_id() -> String {
     hex(&hash(seed.as_bytes()))[..32].to_string()
 }
 
+/// 像不像一个 tree hash（64 位十六进制）：命令行和 MCP 拿到的 id 先按它直接查
+pub fn is_tree_hash(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 #[cfg(test)]
 mod tests {
     use super::derived::{GC_BATCH, derived_key_columns, table_exists};

@@ -1,5 +1,5 @@
-//! 本地 JSON API 里不属于统计聚合的两个形状：存储总览（`/api/status`）和会话列表（`/api/sessions`）。
-//! `serve` 的 HTTP 和 `mcp` 的工具都从这里取，两边给出的是同一份数据。
+//! 本地 JSON API 里不属于统计聚合的两个形状：存储总览（`/api/status`，`harl status` 和 MCP 的 `storage_status`
+//! 也从这里取）和会话列表（`/api/sessions`）。
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -26,6 +26,8 @@ pub struct Status {
     pub pack_bytes: u64,
     pub chunks: u64,
     pub index_bytes: u64,
+    /// pack 占逻辑大小的比例；还没有快照时没有
+    pub pack_ratio: Option<f64>,
 }
 
 /// 存储总览，和 `harl status` 打印的是同一组数
@@ -42,6 +44,7 @@ pub fn status(store: &Store) -> Result<Status> {
         pack_bytes: stats.pack_bytes,
         chunks: stats.chunks,
         index_bytes: stats.index_bytes,
+        pack_ratio: (stats.logical_bytes > 0).then(|| stats.pack_bytes as f64 / stats.logical_bytes as f64),
     })
 }
 

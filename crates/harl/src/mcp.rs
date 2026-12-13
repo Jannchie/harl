@@ -3,11 +3,13 @@
 //! 只有协议和工具，不管传输：`serve` 把它挂在 `POST /mcp`（Streamable HTTP 的无状态用法，一条 JSON-RPC 对一个 JSON 应答，
 //! 不开 SSE、没有会话 id），`harl mcp` 走 stdio（`stdio`）。两种传输进来的消息都交给 `handle`。
 //!
-//! 工具全部只读，数据都出自仪表盘用的那几处：会话列表和存储总览是 `api`，用量是 `summary::build`，
+//! 工具全部只读，数据都出自仪表盘用的那几处：会话列表和用量是 `summary::build`，存储总览是 `api`，
 //! 会话内容是 `events`。费用不在这里：价格目录只在 web 端（models.dev），这里给按模型拆开的 tokens。
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{BufRead, Write};
+use std::ops::ControlFlow;
 
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
@@ -18,13 +20,13 @@ use serde_json::{Map, Value, json};
 
 use harl_core::event::{Event, Kind};
 use harl_core::normalize;
-use harl_core::stats::Tokens;
-use harl_core::store::{Record, Store};
+use harl_core::stats::{ModelAgg, Tokens};
+use harl_core::store::{self, Record, Store};
 
 use crate::api;
 use crate::derived;
 use crate::events;
-use crate::repo::Repos;
+use crate::repo::{self, Repos};
 use crate::summary::{self, SessionRow, Summary};
 
 /// 支持的协议版本，新的在前；客户端要的不在其中就回第一个
@@ -122,8 +124,8 @@ fn annotations(title: &str) -> Value {
 }
 
 /// 时间范围和 provider 过滤，几个工具共用
-fn filter_props() -> Map<String, Value> {
-    let props = json!({
+fn filter_props() -> Value {
+    json!({
         "from": { "type": "string", "format": "date", "description": "First local date to include, YYYY-MM-DD" },
         "to": { "type": "string", "format": "date", "description": "Last local date to include, YYYY-MM-DD" },
         "since": { "type": "string", "format": "date-time", "description": "Only activity at or after this RFC 3339 instant" },
@@ -141,90 +143,88 @@ fn filter_props() -> Map<String, Value> {
             "type": "string",
             "description": "Project from list_projects (exact), or any part of a repo / directory path",
         },
-    });
-    match props {
-        Value::Object(m) => m,
-        _ => unreachable!(),
-    }
+    })
 }
 
-fn schema(extra: Value, required: &[&str], filters: bool) -> Value {
-    let mut props = if filters { filter_props() } else { Map::new() };
-    if let Value::Object(m) = extra {
-        props.extend(m);
+/// 输入的 JSON Schema：几组属性合在一起，filters 时再带上时间范围和过滤
+fn schema(parts: &[Value], required: &[&str], filters: bool) -> Value {
+    let common = filters.then(filter_props);
+    let mut props = Map::new();
+    for part in common.iter().chain(parts) {
+        props.extend(part.as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.clone())));
     }
     json!({ "type": "object", "properties": props, "required": required, "additionalProperties": false })
 }
 
+/// 一页多少条：(默认, 上限)。schema 里告诉模型的和实际夹的是同一组数
+type PageSize = (usize, usize);
+const SESSIONS_PAGE: PageSize = (20, 200);
+const SEARCH_PAGE: PageSize = (20, 100);
+const READ_PAGE: PageSize = (50, 500);
+
+fn page_props((default, max): PageSize) -> Value {
+    json!({
+        "limit": { "type": "integer", "minimum": 1, "maximum": max, "description": format!("Page size (default {default}, max {max})") },
+        "offset": { "type": "integer", "minimum": 0, "description": "Items to skip (default 0)" },
+    })
+}
+
 fn tools() -> Vec<Value> {
-    let page = |default: u32, max: u32| {
-        json!({
-            "limit": { "type": "integer", "minimum": 1, "maximum": max, "description": format!("Page size (default {default}, max {max})") },
-            "offset": { "type": "integer", "minimum": 0, "description": "Items to skip (default 0)" },
-        })
-    };
-    let merge = |a: Value, b: Value| match (a, b) {
-        (Value::Object(mut a), Value::Object(b)) => {
-            a.extend(b);
-            Value::Object(a)
-        }
-        _ => unreachable!(),
-    };
     vec![
         json!({
             "name": "list_projects",
             "title": "List projects",
             "description": "Projects (git repositories, or working directories outside a repo) with session, turn, token and time totals in the range, most recently active first.",
-            "inputSchema": schema(json!({}), &[], true),
+            "inputSchema": schema(&[], &[], true),
             "annotations": annotations("List projects"),
         }),
         json!({
             "name": "list_sessions",
             "title": "List sessions",
             "description": "Sessions with activity in the range, most recent first: id, harness, title, project, first/last activity, turns, tool calls, tokens, wall time and the last user message. Subagent sessions are left out unless include_subagents is true.",
-            "inputSchema": schema(merge(page(20, 200), json!({
+            "inputSchema": schema(&[page_props(SESSIONS_PAGE), json!({
                 "include_subagents": { "type": "boolean", "description": "Also list subagent / forked sessions (default false)" },
-            })), &[], true),
+            })], &[], true),
             "annotations": annotations("List sessions"),
         }),
         json!({
             "name": "search_sessions",
             "title": "Search sessions",
             "description": "Find sessions by keyword (case-insensitive) in the title, last user message, working directory or repository; with in_content, also in messages, reasoning and tool calls (slower). Accepts the same filters as list_sessions.",
-            "inputSchema": schema(merge(page(20, 100), json!({
+            "inputSchema": schema(&[page_props(SEARCH_PAGE), json!({
                 "query": { "type": "string", "minLength": 1, "description": "Text to look for" },
                 "in_content": { "type": "boolean", "description": "Also search the conversation itself (default false)" },
                 "include_subagents": { "type": "boolean", "description": "Also search subagent sessions (default false)" },
-            })), &["query"], true),
+            })], &["query"], true),
             "annotations": annotations("Search sessions"),
         }),
         json!({
             "name": "read_session",
             "title": "Read session",
             "description": "Read one session, a page at a time. mode=conversation (default) gives user / assistant messages and tool calls with results; mode=events gives the canonical event stream. Long strings are cut to max_chars.",
-            "inputSchema": schema(merge(page(50, 500), json!({
+            "inputSchema": schema(&[page_props(READ_PAGE), json!({
                 "id": { "type": "string", "minLength": 1, "description": "Session id from the other tools (a snapshot tree hash or a unique prefix of one), or the harness session id" },
                 "mode": { "type": "string", "enum": ["conversation", "events"], "description": "What to return (default conversation)" },
                 "max_chars": { "type": "integer", "minimum": 100, "description": "Cut each text field to this many characters (default 2000)" },
                 "include_reasoning": { "type": "boolean", "description": "Include model reasoning in conversation mode (default false)" },
-            })), &["id"], false),
+            })], &["id"], false),
             "annotations": annotations("Read session"),
         }),
         json!({
             "name": "usage_summary",
             "title": "Usage summary",
             "description": "Token, turn and time totals for the range and filters, broken down by harness, model, project and tool; per-day rows with daily=true. Tokens are split into input / output / cache read / cache write; costs are not computed.",
-            "inputSchema": schema(json!({
+            "inputSchema": schema(&[json!({
                 "daily": { "type": "boolean", "description": "Include one row per local day (default false)" },
                 "top": { "type": "integer", "minimum": 1, "maximum": 100, "description": "How many projects and tools to list (default 15)" },
-            }), &[], true),
+            })], &[], true),
             "annotations": annotations("Usage summary"),
         }),
         json!({
             "name": "storage_status",
             "title": "Storage status",
             "description": "The archive itself, like `harl status`: data directory, machines, number of sources and snapshots, logical size, pack and index sizes.",
-            "inputSchema": schema(json!({}), &[], false),
+            "inputSchema": schema(&[], &[], false),
             "annotations": annotations("Storage status"),
         }),
     ]
@@ -272,12 +272,25 @@ enum Names {
 
 impl Names {
     fn set(&self) -> BTreeSet<String> {
-        let items: Vec<&str> = match self {
-            Names::None => vec![],
-            Names::One(s) => s.split(',').collect(),
-            Names::Many(v) => v.iter().map(String::as_str).collect(),
-        };
-        items.into_iter().map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect()
+        match self {
+            Names::None => BTreeSet::new(),
+            Names::One(s) => summary::csv([s.as_str()]),
+            Names::Many(v) => summary::csv(v.iter().map(String::as_str)),
+        }
+    }
+}
+
+/// 分页参数
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Page {
+    limit: Option<usize>,
+    offset: usize,
+}
+
+impl Page {
+    fn limit(&self, (default, max): PageSize) -> usize {
+        self.limit.unwrap_or(default).clamp(1, max)
     }
 }
 
@@ -326,14 +339,13 @@ fn build(ctx: &Ctx, f: &Filters) -> Result<Summary> {
 
 /// 项目参数 → 项目键的集合；一个都对不上是错误（空集合会被当成"不限"）
 fn resolve_project(all: &BTreeSet<String>, want: &str) -> Result<BTreeSet<String>> {
+    let keys: BTreeSet<String> = all.iter().map(|p| summary::project_key(p)).collect();
     let key = summary::project_key(want);
-    let exact: BTreeSet<String> = all.iter().map(|p| summary::project_key(p)).filter(|k| *k == key).collect();
-    if !exact.is_empty() {
-        return Ok(exact);
+    if keys.contains(&key) {
+        return Ok(BTreeSet::from([key]));
     }
     let needle = want.trim().to_lowercase().replace('\\', "/");
-    let hits: BTreeSet<String> =
-        all.iter().map(|p| summary::project_key(p)).filter(|k| !needle.is_empty() && k.contains(&needle)).collect();
+    let hits: BTreeSet<String> = keys.into_iter().filter(|k| !needle.is_empty() && k.contains(&needle)).collect();
     if hits.is_empty() {
         bail!(t!("mcp.no_project", project = want));
     }
@@ -348,25 +360,21 @@ fn tokens(t: &Tokens) -> Value {
         "cache_read": t.cache_read,
         "cache_write": t.cache_write,
         "reasoning": t.reasoning,
-        "total": t.prompt() + t.output,
+        "total": t.total(),
     })
 }
 
-/// 项目的显示名：仓库取最后一段，目录取最后一级
+/// 项目的显示名：仓库取最后一段（同 `repo::name_of`），目录取最后一级
 fn project_name(project: &str) -> String {
-    let p = project.strip_prefix("git:").unwrap_or(project).trim_end_matches(['/', '\\']);
+    if let Some(r) = project.strip_prefix("git:") {
+        return repo::name_of(r).to_string();
+    }
+    let p = project.trim_end_matches(['/', '\\']);
     p.rsplit(['/', '\\']).next().unwrap_or(p).to_string()
 }
 
 fn row_project(r: &SessionRow) -> String {
     summary::project_of(r.repo.as_deref(), r.cwd.as_deref())
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct ListProjects {
-    #[serde(flatten)]
-    filters: Filters,
 }
 
 #[derive(Default)]
@@ -414,8 +422,8 @@ fn project_json(project: &str, a: &ProjectAgg) -> Value {
     })
 }
 
-fn list_projects(ctx: &Ctx, a: ListProjects) -> Result<Value> {
-    let s = build(ctx, &a.filters)?;
+fn list_projects(ctx: &Ctx, f: Filters) -> Result<Value> {
+    let s = build(ctx, &f)?;
     let projects: Vec<Value> = by_project(&s.sessions).iter().map(|(p, a)| project_json(p, a)).collect();
     Ok(json!({ "projects": projects, "count": projects.len() }))
 }
@@ -425,8 +433,8 @@ fn list_projects(ctx: &Ctx, a: ListProjects) -> Result<Value> {
 struct ListSessions {
     #[serde(flatten)]
     filters: Filters,
-    limit: Option<usize>,
-    offset: usize,
+    #[serde(flatten)]
+    page: Page,
     include_subagents: bool,
 }
 
@@ -459,21 +467,16 @@ fn session_json(r: &SessionRow) -> Value {
 /// 一页：总数、这一页、下一页从哪开始（没有了就 null）
 fn paged(key: &str, items: Vec<Value>, total: usize, offset: usize) -> Value {
     let next = offset + items.len();
-    let mut out = Map::new();
-    out.insert("total".into(), total.into());
-    out.insert("offset".into(), offset.into());
-    out.insert("next_offset".into(), if next < total { next.into() } else { Value::Null });
-    out.insert(key.into(), Value::Array(items));
-    Value::Object(out)
+    json!({ "total": total, "offset": offset, "next_offset": (next < total).then_some(next), key: items })
 }
 
 fn list_sessions(ctx: &Ctx, a: ListSessions) -> Result<Value> {
     let s = build(ctx, &a.filters)?;
     let rows: Vec<&SessionRow> =
         s.sessions.iter().filter(|r| a.include_subagents || r.parent_session.is_none()).collect();
-    let limit = a.limit.unwrap_or(20).clamp(1, 200);
-    let items = rows.iter().skip(a.offset).take(limit).map(|r| session_json(r)).collect();
-    Ok(paged("sessions", items, rows.len(), a.offset))
+    let limit = a.page.limit(SESSIONS_PAGE);
+    let items = rows.iter().skip(a.page.offset).take(limit).map(|r| session_json(r)).collect();
+    Ok(paged("sessions", items, rows.len(), a.page.offset))
 }
 
 #[derive(Deserialize, Default)]
@@ -484,8 +487,8 @@ struct SearchSessions {
     query: String,
     in_content: bool,
     include_subagents: bool,
-    limit: Option<usize>,
-    offset: usize,
+    #[serde(flatten)]
+    page: Page,
 }
 
 /// 命中处前后各留这么多字符
@@ -505,49 +508,30 @@ fn snippet(text: &str, needle: &str) -> Option<String> {
     Some(format!("{}{s}{}", if from > 0 { "…" } else { "" }, if to < chars.len() { "…" } else { "" }))
 }
 
-/// 事件里能搜的文字：正文、推理、工具名 / 输入 / 输出
-fn event_texts(ev: &Event) -> Vec<String> {
-    let mut out: Vec<String> = ev.text.iter().chain(&ev.reasoning).cloned().collect();
+/// 事件里能搜的文字：正文、推理、工具名 / 输入 / 输出。字符串借用，只有非字符串的 JSON 才序列化
+fn event_texts(ev: &Event) -> Vec<Cow<'_, str>> {
+    let mut out: Vec<Cow<str>> = ev.text.iter().chain(&ev.reasoning).map(|s| Cow::Borrowed(s.as_str())).collect();
     if let Some(tool) = &ev.tool {
-        out.push(tool.name.clone());
+        out.push(Cow::Borrowed(&tool.name));
         for v in [&tool.input, &tool.output].into_iter().flatten() {
             out.push(match v {
-                Value::String(s) => s.clone(),
-                v => v.to_string(),
+                Value::String(s) => Cow::Borrowed(s),
+                v => Cow::Owned(v.to_string()),
             });
         }
     }
     out
 }
 
-/// 在一个会话的内容里找第一处命中：(seq, 片段)
+/// 在一个会话的内容里找第一处命中：(seq, 片段)，找到就停
 fn search_content(store: &Store, rec: &Record, needle: &str) -> Result<Option<(u32, String)>> {
     let mut found = None;
-    let res = events::each(store, rec, |ev| {
-        if let Some(s) = event_texts(&ev).iter().find_map(|t| snippet(t, needle)) {
-            found = Some((ev.seq, s));
-            // 找到就停：normalize 没有提前结束的接口，用错误跳出去
-            bail!(Found);
-        }
-        Ok(())
-    });
-    match res {
-        Err(e) if !e.is::<Found>() => Err(e),
-        _ => Ok(found),
-    }
+    events::each_until(store, rec, |ev| {
+        found = event_texts(&ev).iter().find_map(|t| snippet(t, needle)).map(|s| (ev.seq, s));
+        if found.is_some() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+    })?;
+    Ok(found)
 }
-
-/// 内容搜索找到命中后跳出 normalize 用的哨兵
-#[derive(Debug)]
-struct Found;
-
-impl std::fmt::Display for Found {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("found")
-    }
-}
-
-impl std::error::Error for Found {}
 
 fn search_sessions(ctx: &Ctx, a: SearchSessions) -> Result<Value> {
     let needle = a.query.trim().to_lowercase();
@@ -555,12 +539,11 @@ fn search_sessions(ctx: &Ctx, a: SearchSessions) -> Result<Value> {
         bail!(t!("mcp.empty_query"));
     }
     let s = build(ctx, &a.filters)?;
-    let limit = a.limit.unwrap_or(20).clamp(1, 100);
+    let offset = a.page.offset;
     // 要的是第 offset 个起的 limit 个命中；内容搜索慢，凑够就停，总数只在不搜内容时给
-    let want = a.offset + limit;
-    let mut hits: Vec<Value> = Vec::new();
-    let mut scanned = 0usize;
-    let mut complete = true;
+    let want = offset + a.page.limit(SEARCH_PAGE);
+    let mut items: Vec<Value> = Vec::new();
+    let (mut total, mut scanned, mut complete) = (0usize, 0usize, true);
     for r in s.sessions.iter().filter(|r| a.include_subagents || r.parent_session.is_none()) {
         let meta = [("title", &r.title), ("last_user", &r.last_user), ("cwd", &r.cwd), ("repo", &r.repo)];
         let mut hit = meta.iter().find_map(|(field, v)| {
@@ -575,22 +558,19 @@ fn search_sessions(ctx: &Ctx, a: SearchSessions) -> Result<Value> {
             }
         }
         let Some((field, seq, snip)) = hit else { continue };
-        if hits.len() >= want {
+        if total == want && a.in_content {
             // 搜内容时不再往下数总数
-            if a.in_content {
-                complete = false;
-                break;
-            }
-            hits.push(Value::Null);
-            continue;
+            complete = false;
+            break;
         }
-        let mut v = session_json(r);
-        v["match"] = json!({ "field": field, "seq": seq, "snippet": snip });
-        hits.push(v);
+        total += 1;
+        if total > offset && total <= want {
+            let mut v = session_json(r);
+            v["match"] = json!({ "field": field, "seq": seq, "snippet": snip });
+            items.push(v);
+        }
     }
-    let total = hits.len();
-    let items: Vec<Value> = hits.into_iter().skip(a.offset).take(limit).collect();
-    let mut out = paged("sessions", items, total, a.offset);
+    let mut out = paged("sessions", items, total, offset);
     if a.in_content {
         out["content_scanned"] = scanned.into();
         if !complete {
@@ -607,8 +587,8 @@ fn search_sessions(ctx: &Ctx, a: SearchSessions) -> Result<Value> {
 struct ReadSession {
     id: String,
     mode: Option<String>,
-    limit: Option<usize>,
-    offset: usize,
+    #[serde(flatten)]
+    page: Page,
     max_chars: Option<usize>,
     include_reasoning: bool,
 }
@@ -616,8 +596,7 @@ struct ReadSession {
 /// 会话 id → 快照记录：完整的 tree hash 直接查；否则在最新快照里找 tree 前缀或 harness 的会话 id，必须唯一
 fn find_session(store: &Store, id: &str) -> Result<Record> {
     let id = id.trim();
-    if id.len() == 64
-        && id.bytes().all(|b| b.is_ascii_hexdigit())
+    if store::is_tree_hash(id)
         && let Some(rec) = store.record_by_tree(id)?
     {
         return Ok(rec);
@@ -634,20 +613,26 @@ fn find_session(store: &Store, id: &str) -> Result<Record> {
     }
 }
 
-/// 太长的字符串截到 max 个字符，注明原来多长
-fn cut(s: &str, max: usize) -> String {
-    let n = s.chars().count();
-    if n <= max {
-        return s.to_string();
+/// 太长的字符串截到 max 个字符，注明原来多长；不用截就原样借出
+fn cut(s: &str, max: usize) -> Cow<'_, str> {
+    match s.char_indices().nth(max) {
+        Some((i, _)) => Cow::Owned(format!("{}… [{} chars, cut]", &s[..i], s.chars().count())),
+        None => Cow::Borrowed(s),
     }
-    let head: String = s.chars().take(max).collect();
-    format!("{head}… [{n} chars, cut]")
 }
 
 /// JSON 里每个字符串都截一下
 fn cut_value(v: &mut Value, max: usize) {
     match v {
-        Value::String(s) if s.chars().count() > max => *s = cut(s, max),
+        Value::String(s) => {
+            let cut = match cut(s, max) {
+                Cow::Owned(c) => Some(c),
+                Cow::Borrowed(_) => None,
+            };
+            if let Some(c) = cut {
+                *s = c;
+            }
+        }
         Value::Array(a) => a.iter_mut().for_each(|x| cut_value(x, max)),
         Value::Object(o) => o.values_mut().for_each(|x| cut_value(x, max)),
         _ => {}
@@ -747,29 +732,37 @@ impl Conversation {
 fn read_session(ctx: &Ctx, a: ReadSession) -> Result<Value> {
     let rec = find_session(ctx.store, &a.id)?;
     let max = a.max_chars.unwrap_or(2000).max(100);
-    let limit = a.limit.unwrap_or(50).clamp(1, 500);
+    let (offset, limit) = (a.page.offset, a.page.limit(READ_PAGE));
     let mode = a.mode.as_deref().unwrap_or("conversation");
-    let items: Vec<Value> = match mode {
+    let (items, total) = match mode {
         "conversation" => {
-            let mut out = Vec::new();
+            // 对话视图有状态（提问去重、补工具名），要从头读完才知道总数
+            let mut all = Vec::new();
             let mut conv = Conversation { max, reasoning: a.include_reasoning, prompt: None, names: HashMap::new() };
             events::each(ctx.store, &rec, |ev| {
-                out.extend(conv.item(&ev));
+                all.extend(conv.item(&ev));
                 Ok(())
             })?;
-            out
+            let total = all.len();
+            (all.into_iter().skip(offset).take(limit).collect(), total)
         }
         "events" => {
-            // slim：大块 base64 换成占位
-            let mut all: Vec<Value> = serde_json::from_slice(&events::json(ctx.store, &rec, true)?)?;
-            all.iter_mut().for_each(|v| cut_value(v, max));
-            all
+            // slim：大块 base64 换成占位。只有这一页转成 JSON，别的只计数
+            let (mut page, mut n) = (Vec::new(), 0usize);
+            events::each_slim(ctx.store, &rec, |ev| {
+                if n >= offset && page.len() < limit {
+                    let mut v = serde_json::to_value(&ev)?;
+                    cut_value(&mut v, max);
+                    page.push(v);
+                }
+                n += 1;
+                Ok(())
+            })?;
+            (page, n)
         }
         other => bail!(t!("mcp.bad_mode", mode = other)),
     };
-    let total = items.len();
-    let page = items.into_iter().skip(a.offset).take(limit).collect();
-    let mut out = paged("items", page, total, a.offset);
+    let mut out = paged("items", items, total, offset);
     out["session"] = json!({
         "id": rec.tree,
         "provider": rec.provider,
@@ -797,7 +790,11 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
     let s = build(ctx, &a.filters)?;
     let top = a.top.unwrap_or(15).clamp(1, 100);
     let t = &s.totals;
-    let model = |m: &harl_core::stats::ModelAgg| json!({ "steps": m.steps, "tokens": tokens(&m.tokens), "model_ms": m.model_ms });
+    let models = |by: &BTreeMap<String, ModelAgg>| -> Map<String, Value> {
+        by.iter()
+            .map(|(k, m)| (k.clone(), json!({ "steps": m.steps, "tokens": tokens(&m.tokens), "model_ms": m.model_ms })))
+            .collect()
+    };
     let providers: Map<String, Value> = s
         .by_provider
         .iter()
@@ -809,7 +806,7 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
                 "model_ms": p.model_ms,
                 "tool_ms": p.tool_ms,
                 "wall_ms": p.wall_ms,
-                "by_model": p.by_model.iter().map(|(k, m)| (k.clone(), model(m))).collect::<Map<_, _>>(),
+                "by_model": models(&p.by_model),
             });
             (name.clone(), v)
         })
@@ -822,7 +819,7 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
         .map(|(name, a)| json!({ "tool": name, "category": a.category, "calls": a.calls, "failures": a.failures, "ms": a.ms }))
         .collect();
     let mut projects = by_project(&s.sessions);
-    projects.sort_by_key(|(_, a)| std::cmp::Reverse(a.tokens.prompt() + a.tokens.output));
+    projects.sort_by_key(|(_, a)| std::cmp::Reverse(a.tokens.total()));
     let projects: Vec<Value> = projects.iter().take(top).map(|(p, a)| project_json(p, a)).collect();
     let mut out = json!({
         "range": s.range,
@@ -844,7 +841,7 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
             "interrupts": t.signals.interrupts,
         },
         "by_provider": providers,
-        "by_model": s.by_model.iter().map(|(k, m)| (k.clone(), model(m))).collect::<Map<_, _>>(),
+        "by_model": models(&s.by_model),
         "top_projects": projects,
         "top_tools": tools,
         "turn_durations": { "p50_ms": s.turn_durations.p50_ms, "p90_ms": s.turn_durations.p90_ms, "max_ms": s.turn_durations.max_ms },
@@ -864,7 +861,7 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
                     "model_ms": d.model_ms,
                     "tool_ms": d.tool_ms,
                     "wall_ms": d.wall_ms,
-                    "models": d.by_model.iter().map(|(k, m)| (k.clone(), model(m))).collect::<Map<_, _>>(),
+                    "models": models(&d.by_model),
                 })
             })
             .collect();
@@ -873,33 +870,10 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
 }
 
 fn storage_status(ctx: &Ctx) -> Result<Value> {
-    let s = api::status(ctx.store)?;
-    let mut v = serde_json::to_value(&s)?;
-    if s.logical_bytes > 0 {
-        v["pack_ratio"] = json!(s.pack_bytes as f64 / s.logical_bytes as f64);
-    }
-    Ok(v)
+    Ok(serde_json::to_value(api::status(ctx.store)?)?)
 }
 
 // ---- 传输 ----
-
-/// Origin 头允许不允许：没有（命令行客户端、桌面应用）或者来自本机的才行。
-/// 挡的是 DNS rebinding：别的网站把自己的域名解析到 127.0.0.1，浏览器会带上那个网站的 Origin
-pub fn origin_allowed(origin: Option<&str>) -> bool {
-    let Some(origin) = origin else { return true };
-    let Ok(url) = url::Url::parse(origin) else { return false };
-    if !matches!(url.scheme(), "http" | "https") {
-        return false;
-    }
-    match url.host() {
-        Some(url::Host::Domain(d)) => {
-            d.eq_ignore_ascii_case("localhost") || d.to_ascii_lowercase().ends_with(".localhost")
-        }
-        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
-        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
-        None => false,
-    }
-}
 
 /// `harl mcp`：stdio 传输。一行一条 JSON-RPC 消息，应答也一行一条写到 stdout；stdin 关了就退出。
 /// stdout 只走协议，别的输出（警告）都在 stderr
@@ -1032,17 +1006,6 @@ mod tests {
         assert_eq!(ev["next_offset"], 2);
         let r = rpc(&ctx, "tools/call", json!({ "name": "read_session", "arguments": { "id": "nope" } }));
         assert_eq!(r["result"]["isError"], true);
-    }
-
-    #[test]
-    fn origin_only_local() {
-        for ok in [None, Some("http://localhost:7461"), Some("http://127.0.0.1"), Some("https://[::1]:3000")] {
-            assert!(origin_allowed(ok), "{ok:?}");
-        }
-        for bad in [Some("https://evil.example"), Some("null"), Some("http://127.0.0.1.evil.example"), Some("file://")]
-        {
-            assert!(!origin_allowed(bad), "{bad:?}");
-        }
     }
 
     #[test]

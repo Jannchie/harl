@@ -170,10 +170,6 @@ struct SummaryQuery {
     project: Option<String>,
 }
 
-fn csv(v: Option<String>) -> BTreeSet<String> {
-    v.iter().flat_map(|s| s.split(',')).map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect()
-}
-
 /// 项目是路径，可能含逗号，所以前端用 `\n` 分隔；空项保留（表示没有 cwd）
 fn projects(v: Option<String>) -> BTreeSet<String> {
     v.iter().flat_map(|s| s.split('\n')).map(String::from).collect()
@@ -181,7 +177,11 @@ fn projects(v: Option<String>) -> BTreeSet<String> {
 
 async fn summary(State(app): State<App>, Query(q): Query<SummaryQuery>) -> Result<Response, ApiError> {
     let range = summary::Range { from: q.from, to: q.to, since: q.since };
-    let filter = summary::Filter { providers: csv(q.provider), models: csv(q.model), projects: projects(q.project) };
+    let filter = summary::Filter {
+        providers: summary::csv(q.provider.as_deref()),
+        models: summary::csv(q.model.as_deref()),
+        projects: projects(q.project),
+    };
     let repos = app.repos.clone();
     let s = with_store(&app, move |store| {
         Ok(summary::build(&derived::snapshots(store)?, q.tz, range, filter, &|cwd| repos.of(cwd)))
@@ -418,7 +418,7 @@ async fn mcp_post(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Re
 /// 请求头不对时的应答：Origin 不是本机的 403；`MCP-Protocol-Version` 给了但不认识的 400
 fn mcp_check(headers: &HeaderMap) -> Option<Response> {
     let get = |h: &str| headers.get(h).map(|v| v.to_str().unwrap_or("\u{0}"));
-    if !mcp::origin_allowed(get("origin")) {
+    if !origin_allowed(get("origin")) {
         return Some((StatusCode::FORBIDDEN, t!("mcp.origin_forbidden")).into_response());
     }
     if let Some(v) = get("mcp-protocol-version")
@@ -427,6 +427,24 @@ fn mcp_check(headers: &HeaderMap) -> Option<Response> {
         return Some((StatusCode::BAD_REQUEST, t!("mcp.bad_protocol_version", version = v)).into_response());
     }
     None
+}
+
+/// Origin 头允许不允许：没有（命令行客户端、桌面应用）或者来自本机的才行。
+/// 挡的是 DNS rebinding：别的网站把自己的域名解析到 127.0.0.1，浏览器会带上那个网站的 Origin
+fn origin_allowed(origin: Option<&str>) -> bool {
+    let Some(origin) = origin else { return true };
+    let Ok(url) = url::Url::parse(origin) else { return false };
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    match url.host() {
+        Some(url::Host::Domain(d)) => {
+            d.eq_ignore_ascii_case("localhost") || d.to_ascii_lowercase().ends_with(".localhost")
+        }
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    }
 }
 
 /// 有应答就 200 + JSON；全是通知就 202、没有正文
@@ -499,6 +517,17 @@ async fn bind(addr: SocketAddr) -> Result<tokio::net::TcpListener> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mcp_origin_only_local() {
+        for ok in [None, Some("http://localhost:7461"), Some("http://127.0.0.1"), Some("https://[::1]:3000")] {
+            assert!(origin_allowed(ok), "{ok:?}");
+        }
+        for bad in [Some("https://evil.example"), Some("null"), Some("http://127.0.0.1.evil.example"), Some("file://")]
+        {
+            assert!(!origin_allowed(bad), "{bad:?}");
+        }
+    }
 
     #[test]
     fn etag_list_weak_and_star() {

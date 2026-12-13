@@ -41,7 +41,7 @@ harl-core   hash ← pack ← store          raw 层：不知道 provider，也�
 harl        main      只有 clap 定义、分发和各子命令的打印
             daemon    serve / agent 的常驻部分：监听 + capture、同步、预热、上传到 cloud、自动更新；有 UI 时起 serve
             serve     HTTP：路由、读句柄池、响应缓存、静态文件
-            api       /api/status 和 /api/sessions 的形状（serve 和 mcp 共用）
+            api       /api/status（serve、mcp、harl status 共用）和 /api/sessions 的形状
             mcp       MCP 的协议和只读工具；HTTP 挂在 serve 的 /mcp，stdio 是 harl mcp
             capture   扫描、存快照、文件变化信号        events   一个快照的事件流、slim 占位与原文
             derived   stats / head 的缓存、预热、GC     summary  仪表盘聚合（纯计算，不碰存储）

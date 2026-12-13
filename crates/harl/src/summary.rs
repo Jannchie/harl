@@ -561,6 +561,11 @@ fn min_opt(a: Option<DateTime<Utc>>, b: Option<DateTime<Utc>>) -> Option<DateTim
     }
 }
 
+/// 逗号分隔的名字（provider、model）→ 集合：去掉两边空白和空项。`/api/summary` 和 MCP 的过滤共用
+pub fn csv<'a>(parts: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
+    parts.into_iter().flat_map(|s| s.split(',')).map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
