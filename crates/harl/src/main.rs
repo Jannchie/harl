@@ -1,5 +1,6 @@
 //! harl CLI：capture / 查看 / 校验，以及 `serve` 起本地 web。
 
+mod api;
 mod capture;
 mod cloud;
 mod common;
@@ -9,6 +10,7 @@ mod derived;
 mod events;
 mod head;
 mod i18n;
+mod mcp;
 mod repo;
 mod serve;
 mod service;
@@ -111,6 +113,8 @@ enum Cmd {
         #[command(subcommand)]
         action: ServiceCmd,
     },
+    // MCP 服务器，走 stdio：给只支持 stdio 的客户端（HTTP 的在 harl serve 的 /mcp）
+    Mcp,
     // 起本地 HTTP，在浏览器里看会话
     Serve {
         #[arg(long, default_value = "127.0.0.1")]
@@ -652,6 +656,10 @@ fn main() -> Result<()> {
         Cmd::Check { all } => check(&store, *all),
         Cmd::Cat { what } => cat(&store, what),
         Cmd::Events { needle } => print_events(&store, needle),
+        Cmd::Mcp => {
+            let repos = repo::Repos::open(store.root());
+            mcp::stdio(&mcp::Ctx { store: &store, repos: &repos })
+        }
         Cmd::Serve { host, port, open, no_watch, roots } => {
             let roots = if *no_watch { None } else { Some(capture::roots_or_default(roots)?) };
             let remote = config.remote.as_ref().map(sync::Remote::new).transpose()?;

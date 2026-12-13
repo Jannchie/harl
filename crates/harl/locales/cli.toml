@@ -232,6 +232,11 @@ en = "Whether it is installed and running, and where the logs are"
 zh-CN = "是否已安装、是否在运行、日志在哪"
 ja = "インストール済みか、実行中か、ログの場所"
 
+["cli.mcp.about"]
+en = "MCP server over stdio, for clients that only speak stdio (harl serve also serves MCP over HTTP at /mcp)"
+zh-CN = "走 stdio 的 MCP 服务器，给只支持 stdio 的客户端（harl serve 也在 /mcp 提供 HTTP 的 MCP）"
+ja = "stdio で動く MCP サーバー。stdio にしか対応しないクライアント向け（harl serve も /mcp で HTTP の MCP を提供）"
+
 ["cli.serve.about"]
 en = "Start a local HTTP server to browse sessions in the browser"
 zh-CN = "起本地 HTTP，在浏览器里看会话"

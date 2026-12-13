@@ -41,6 +41,8 @@ harl-core   hash ← pack ← store          raw 层：不知道 provider，也�
 harl        main      只有 clap 定义、分发和各子命令的打印
             daemon    serve / agent 的常驻部分：监听 + capture、同步、预热、上传到 cloud、自动更新；有 UI 时起 serve
             serve     HTTP：路由、读句柄池、响应缓存、静态文件
+            api       /api/status 和 /api/sessions 的形状（serve 和 mcp 共用）
+            mcp       MCP 的协议和只读工具；HTTP 挂在 serve 的 /mcp，stdio 是 harl mcp
             capture   扫描、存快照、文件变化信号        events   一个快照的事件流、slim 占位与原文
             derived   stats / head 的缓存、预热、GC     summary  仪表盘聚合（纯计算，不碰存储）
             head      会话头                            cloud    harl cloud 的客户端：要上传的小时桶（纯计算）、
@@ -110,6 +112,32 @@ workflow 的 journal（`subagents/workflows/wf_<run>/journal.jsonl`，看路径�
 要合计的会话家族按父链最顶上的 id 归（缺失的父也算），见 [adr/0007](adr/0007-session-family-and-failure-rules.md)。
 web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都收进根会话），同一 `session` 的几份副本只留 mtime 最新的那份；
 展开后普通子 agent 直接列出，每次 workflow 运行一组。显示名统一走 `web/src/lib/agents.ts` 的 `sessionTitle`：`label` 优先，其次 `title`。
+
+## MCP
+
+`crates/harl/src/mcp.rs` 是 MCP 服务器的协议和工具，不管传输，两种传输把消息交给同一个 `mcp::handle`：
+
+- HTTP：`harl serve` 的 `POST /mcp`。Streamable HTTP 的无状态用法：一条 JSON-RPC（或 2025-03-26 的一批）对一个 `application/json` 应答，
+  不开 SSE、不发 `Mcp-Session-Id`；全是通知时回 202，`GET /mcp` 回 405。只在回环上听，不要登录，但校验 `Origin`：
+  没有，或者是 localhost / 127.0.0.1 / [::1] 才放行，别的回 403（防 DNS rebinding）。`MCP-Protocol-Version` 给了但不认识的回 400。
+- stdio：`harl mcp`，一行一条消息，stdout 只走协议。直接打开存储读，不需要 serve 在跑，也不 capture。
+
+协议版本认 2025-11-25、2025-06-18、2025-03-26，客户端要的不认识就回最新的。方法只有 `initialize`、`ping`、`tools/list`、`tools/call`。
+工具全部只读（`readOnlyHint`），结果同时给 `content`（JSON 文本）和 `structuredContent`；参数错、找不到会话这类是工具结果里的 `isError`，
+不认识的工具才是 JSON-RPC 错误。数据都出自仪表盘的同一处，不另算统计：
+
+| 工具 | 来源 |
+| --- | --- |
+| `list_projects` | `summary::build` 的 `sessions` 按项目键合计（项目键同 `/api/summary`：`git:` 加仓库，或工作目录） |
+| `list_sessions` | 同上的 `sessions`，按项目 / harness / 模型 / 时间过滤，分页；默认不列子 agent |
+| `search_sessions` | 同上，在标题、最后一条用户消息、工作目录、仓库里找；`in_content` 再用 `events::each` 搜正文、推理和工具调用，凑够一页就停 |
+| `read_session` | `events`：对话视图（消息、工具调用与结果、信号）或 slim 的 canonical 事件，分页，长字符串截断 |
+| `usage_summary` | `summary::build` 的 totals / by_provider / by_model / by_tool，可按天 |
+| `storage_status` | `api::status`（同 `/api/status`、`harl status`） |
+
+费用不在后端算（价格目录只在 web 端，见 `web/src/lib/pricing.ts`），`usage_summary` 只给按模型拆开的 tokens。
+时间参数和 `/api/summary` 同义：`from` / `to` 是本地日期，另有 `since`（RFC 3339）和 `days`（最近 N 天）；时区默认取本机的，`tz_offset_min` 可改。
+项目参数先按项目键精确匹配，对不上再按路径片段匹配，一个都对不上是错误（不当成"不限"）。
 
 ## 统计口径
 

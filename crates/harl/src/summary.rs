@@ -287,10 +287,7 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
     for Snapshot { rec, stats: s, head } in snapshots {
         let repo = head.cwd.as_deref().and_then(repo_of);
         // 项目：在仓库里的按仓库（`git:` 开头），不在的按目录
-        let project = match &repo {
-            Some(r) => format!("git:{r}"),
-            None => head.cwd.clone().unwrap_or_default(),
-        };
+        let project = project_of(repo.as_deref(), head.cwd.as_deref());
         options.projects.insert(project.clone());
         available.0 = min_opt(available.0, s.first_ts);
         available.1 = available.1.max(s.last_ts);
@@ -527,10 +524,18 @@ impl Filter {
     }
 }
 
-/// 项目键：和 web 侧栏的分组一致（lib/project.ts）——小写、`/` 分隔、去掉结尾斜杠，
+/// 项目键（`Filter::projects` 用它）：和 web 侧栏的分组一致（lib/project.ts）——小写、`/` 分隔、去掉结尾斜杠，
 /// 所以 Windows 上大小写不同的同一个目录算一个项目；仓库（`git:` 开头）同样只是小写
-fn project_key(cwd: &str) -> String {
+pub fn project_key(cwd: &str) -> String {
     normalize::path_key(cwd)
+}
+
+/// 会话归到的项目（`Options::projects` 里的写法）：在仓库里的按仓库（`git:` 开头），不在的按目录，没有 cwd 是空串
+pub fn project_of(repo: Option<&str>, cwd: Option<&str>) -> String {
+    match repo {
+        Some(r) => format!("git:{r}"),
+        None => cwd.unwrap_or_default().to_string(),
+    }
 }
 
 /// skill 从哪来：内置（`bundled:` 前缀）、插件目录、会话 cwd 下的项目 skill，其余算用户自己的

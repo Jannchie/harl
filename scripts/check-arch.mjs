@@ -47,13 +47,17 @@ const RUST = [
       capture: ['term'],
       events: [],
       head: [],
+      // 本地 JSON API 里不属于聚合的形状：存储总览、会话列表
+      api: ['head', 'repo'],
+      // MCP 的协议和工具，serve（HTTP）和 main（stdio）共用
+      mcp: ['api', 'derived', 'events', 'repo', 'summary'],
       derived: ['head'],
       summary: ['derived'],
       cloud: ['derived'],
       sync: ['config', 'term'],
       service: ['common'],
       update: ['common', 'service', 'term'],
-      serve: ['common', 'derived', 'events', 'head', 'repo', 'summary', 'update'],
+      serve: ['api', 'common', 'derived', 'events', 'mcp', 'repo', 'summary', 'update'],
       daemon: ['capture', 'cloud', 'config', 'derived', 'repo', 'serve', 'sync', 'term', 'update'],
     },
     // 别的 crate 里不许碰的路径：summary 和 cloud 是纯聚合，不碰存储

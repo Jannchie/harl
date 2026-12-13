@@ -4,7 +4,7 @@
 //! Store 不是 Sync（rusqlite）：HTTP 请求在 blocking 线程上从读句柄池借一个（各自一条 SQLite 连接，WAL 下互不阻塞），
 //! 页面同时发的几个请求不用排队。后台的 capture、同步、预热在 `daemon`，这里只管 HTTP。
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
@@ -21,11 +21,11 @@ use rust_embed::RustEmbed;
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 
-use harl_core::normalize::{self, AgentKind, Run};
-use harl_core::store::{self, Record, Store};
+use harl_core::store::{Record, Store};
 
+use crate::api;
 use crate::derived;
-use crate::head;
+use crate::mcp;
 use crate::repo::Repos;
 use crate::summary;
 use crate::update::{self, Updater, VersionInfo};
@@ -118,50 +118,6 @@ struct App {
     repos: Arc<Repos>,
 }
 
-#[derive(Serialize)]
-struct Status {
-    data_dir: String,
-    machine: String,
-    /// 存储里所有机器：id → 主机名（raw/machines/）
-    machines: BTreeMap<String, String>,
-    sources: usize,
-    records: usize,
-    logical_bytes: u64,
-    packs: u64,
-    pack_bytes: u64,
-    chunks: u64,
-    index_bytes: u64,
-}
-
-/// 一个源文件的最新快照，id 是 tree hash
-#[derive(Serialize)]
-struct Session {
-    id: String,
-    provider: String,
-    machine: String,
-    source: String,
-    session: String,
-    parent_session: Option<String>,
-    /// 第一条用户提示的第一行，没有就 None
-    title: Option<String>,
-    /// 会话的工作目录（`/` 分隔）；开头几行里没写就 None
-    cwd: Option<String>,
-    /// 工作目录所在的 git 仓库（`crate::repo` 的统一写法）；UI 有它时按仓库分组，没有就按目录
-    repo: Option<String>,
-    /// 作为 agent 的类别：`main`、`subagent`、`fork`、`workflow`，或 provider 自己的类别（Codex 的 `review`）
-    kind: AgentKind,
-    /// agent 的短名字（Codex 的 agent 路径 / 昵称、workflow 脚本给的 label）；不知道就 None
-    label: Option<String>,
-    /// 同一次编排（一次 workflow 运行）的分组键，只在同一个根会话下面有意义；拿不到就 None
-    run: Option<Run>,
-    /// 这次编排的由来：workflow 转述的用户请求的第一行
-    run_title: Option<String>,
-    size: u64,
-    lines: u32,
-    mtime: DateTime<Utc>,
-    captured_at: DateTime<Utc>,
-}
-
 /// anyhow 错误 → 500 + 文字；找不到 → 404
 struct ApiError(StatusCode, String);
 
@@ -193,24 +149,8 @@ async fn with_store<T: Send + 'static>(
     .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
 }
 
-async fn status(State(app): State<App>) -> Result<Json<Status>, ApiError> {
-    let s = with_store(&app, |store| {
-        let stats = store.stats()?;
-        Ok(Status {
-            data_dir: store.root().display().to_string(),
-            machine: store.machine().to_string(),
-            machines: store.machines()?.into_values().map(|m| (m.id, m.hostname)).collect(),
-            sources: stats.sources,
-            records: stats.records,
-            logical_bytes: stats.logical_bytes,
-            packs: stats.packs,
-            pack_bytes: stats.pack_bytes,
-            chunks: stats.chunks,
-            index_bytes: stats.index_bytes,
-        })
-    })
-    .await?;
-    Ok(Json(s))
+async fn status(State(app): State<App>) -> Result<Json<api::Status>, ApiError> {
+    Ok(Json(with_store(&app, |store| Ok(api::status(store)?)).await?))
 }
 
 #[derive(Deserialize)]
@@ -265,62 +205,12 @@ async fn sessions(State(app): State<App>) -> Result<Response, ApiError> {
             return Ok(body.clone());
         }
         let body =
-            Bytes::from(serde_json::to_vec(&session_list(store, &m.latest, &repos)).map_err(anyhow::Error::from)?);
+            Bytes::from(serde_json::to_vec(&api::session_list(store, &m.latest, &repos)).map_err(anyhow::Error::from)?);
         *cached = Some((key, body.clone()));
         Ok(body)
     })
     .await?;
     Ok(([(header::CONTENT_TYPE, "application/json")], body).into_response())
-}
-
-/// 每个源文件的最新快照，最近 capture 的在前
-fn session_list(store: &Store, latest: &store::Latest, repos: &Repos) -> Vec<Session> {
-    let mut reader = store.reader();
-    let live = normalize::live(latest.values().cloned());
-    head::retain(&live.iter().map(|r| r.tree.as_str()).collect::<HashSet<_>>());
-    let (recs, mut rows): (Vec<Record>, Vec<head::ListRow>) = live
-        .into_iter()
-        .map(|r| {
-            // 标题拿不到（chunk 缺失等）不影响列表
-            let row = match normalize::by_name(&r.provider) {
-                Some(p) => head::row_for(store, &mut reader, p, &r),
-                None => head::ListRow {
-                    session: normalize::file_stem(&r.source).to_string(),
-                    head: Default::default(),
-                    dir: None,
-                },
-            };
-            (r, row)
-        })
-        .unzip();
-    head::fill_agents(&mut rows);
-    // journal 是 workflow 的运行日志，不是对话：只用来给同一 run 目录的 agent 补 label，不进列表
-    let mut out: Vec<Session> = recs
-        .into_iter()
-        .zip(rows)
-        .filter(|(_, row)| row.head.agent.kind != AgentKind::Journal)
-        .map(|(r, head::ListRow { session, head: h, .. })| Session {
-            id: r.tree,
-            provider: r.provider,
-            machine: r.machine,
-            source: r.source,
-            session,
-            parent_session: h.parent,
-            title: h.title,
-            repo: h.cwd.as_deref().and_then(|c| repos.of(c)),
-            cwd: h.cwd,
-            kind: h.agent.kind,
-            label: h.agent.label,
-            run: h.agent.run,
-            run_title: h.agent.run_title,
-            size: r.size,
-            lines: r.lines,
-            mtime: r.mtime,
-            captured_at: r.captured_at,
-        })
-        .collect();
-    out.sort_by_key(|s| std::cmp::Reverse(s.captured_at));
-    out
 }
 
 fn find(store: &Store, id: &str) -> Result<Record, ApiError> {
@@ -514,6 +404,44 @@ async fn do_update(
     Ok(Json(Updated { version }))
 }
 
+/// `POST /mcp`：MCP 的 Streamable HTTP，无状态用法（见 `mcp`）。只在本机回环上听，不要登录，
+/// 但要挡 DNS rebinding：Origin 不是本机的一律 403
+async fn mcp_post(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Result<Response, ApiError> {
+    if let Some(reject) = mcp_check(&headers) {
+        return Ok(reject);
+    }
+    let repos = app.repos.clone();
+    let reply = with_store(&app, move |store| Ok(mcp::handle_bytes(&mcp::Ctx { store, repos: &repos }, &body))).await?;
+    Ok(mcp_reply(reply))
+}
+
+/// 请求头不对时的应答：Origin 不是本机的 403；`MCP-Protocol-Version` 给了但不认识的 400
+fn mcp_check(headers: &HeaderMap) -> Option<Response> {
+    let get = |h: &str| headers.get(h).map(|v| v.to_str().unwrap_or("\u{0}"));
+    if !mcp::origin_allowed(get("origin")) {
+        return Some((StatusCode::FORBIDDEN, t!("mcp.origin_forbidden")).into_response());
+    }
+    if let Some(v) = get("mcp-protocol-version")
+        && !mcp::PROTOCOL_VERSIONS.contains(&v)
+    {
+        return Some((StatusCode::BAD_REQUEST, t!("mcp.bad_protocol_version", version = v)).into_response());
+    }
+    None
+}
+
+/// 有应答就 200 + JSON；全是通知就 202、没有正文
+fn mcp_reply(reply: Option<Vec<u8>>) -> Response {
+    match reply {
+        Some(body) => ([(header::CONTENT_TYPE, "application/json")], body).into_response(),
+        None => StatusCode::ACCEPTED.into_response(),
+    }
+}
+
+/// 不开 SSE 流：GET 回 405（规范允许），客户端就只用 POST
+async fn mcp_get() -> Response {
+    (StatusCode::METHOD_NOT_ALLOWED, [(header::ALLOW, "POST")]).into_response()
+}
+
 fn router(app: App, updater: Arc<Updater>) -> Router {
     Router::new()
         .route("/api/version", get(version))
@@ -524,6 +452,7 @@ fn router(app: App, updater: Arc<Updater>) -> Router {
         .route("/api/sessions/{id}/events", get(events))
         .route("/api/sessions/{id}/blobs/{seq}/{ord}", get(blob))
         .route("/api/sessions/{id}/raw", get(raw))
+        .route("/mcp", post(mcp_post).get(mcp_get))
         .fallback(web)
         .layer(Extension(updater))
         .with_state(app)
@@ -586,6 +515,26 @@ mod tests {
     async fn unknown_api_route_is_404_not_the_page() {
         assert_eq!(web("/api/nope".parse().unwrap()).await.status(), StatusCode::NOT_FOUND);
         assert_ne!(web("/s/abc".parse().unwrap()).await.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[test]
+    fn mcp_headers_and_status() {
+        let mut h = HeaderMap::new();
+        assert!(mcp_check(&h).is_none());
+        h.insert(header::ORIGIN, "http://localhost:5173".parse().unwrap());
+        h.insert("mcp-protocol-version", "2025-06-18".parse().unwrap());
+        assert!(mcp_check(&h).is_none());
+        h.insert("mcp-protocol-version", "2000-01-01".parse().unwrap());
+        assert_eq!(mcp_check(&h).unwrap().status(), StatusCode::BAD_REQUEST);
+        h.insert(header::ORIGIN, "https://evil.example".parse().unwrap());
+        assert_eq!(mcp_check(&h).unwrap().status(), StatusCode::FORBIDDEN);
+        assert_eq!(mcp_reply(None).status(), StatusCode::ACCEPTED);
+        assert_eq!(mcp_reply(Some(b"{}".to_vec())).status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn mcp_get_is_405() {
+        assert_eq!(mcp_get().await.status(), StatusCode::METHOD_NOT_ALLOWED);
     }
 
     #[test]
