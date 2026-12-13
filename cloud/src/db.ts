@@ -211,12 +211,13 @@ export interface OAuthIdentity {
   grant_id: number
   client_id: string
   scope: string
+  /** 授权上次用的时间：一分钟内用过就不再写 */
+  last_used: number
 }
 
 /** 设置页列出的一次授权 */
 export interface OAuthGrantInfo {
   id: number
-  client_id: string
   name: string
   uri: string
   redirect_uris: string
@@ -851,11 +852,11 @@ export class Db {
 
   /**
    * 授权码换令牌，一个事务：建（或更新范围）这个账号对这个客户端的授权，发一对访问令牌和刷新令牌。
-   * 账号不在了什么都不建，返回 null；否则返回授权的 id
+   * 账号不在了什么都不建，返回 false
    */
-  async grantTokens(g: { user_id: number, client_id: string, scope: string }, tokens: { hash: string, kind: 'access' | 'refresh', expires_at: number }[], now: number): Promise<number | null> {
+  async grantTokens(g: { user_id: number, client_id: string, scope: string }, tokens: { hash: string, kind: 'access' | 'refresh', expires_at: number }[], now: number) {
     const grant = 'FROM oauth_grants g JOIN users u ON u.id = g.user_id WHERE g.user_id = ? AND g.client_id = ?'
-    await this.d1.batch([
+    const [upsert] = await this.d1.batch([
       this.q(
         `INSERT INTO oauth_grants (user_id, client_id, scope, created_at, last_used) SELECT id, ?, ?, ?, ? FROM users WHERE id = ?
          ON CONFLICT (user_id, client_id) DO UPDATE SET scope = excluded.scope, last_used = excluded.last_used`,
@@ -867,8 +868,7 @@ export class Db {
       ),
       ...tokens.map(t => this.q(`INSERT INTO oauth_tokens (hash, grant_id, user_id, kind, expires_at) SELECT ?, g.id, g.user_id, ?, ? ${grant}`, t.hash, t.kind, t.expires_at, g.user_id, g.client_id)),
     ])
-    const r = await this.q(`SELECT g.id ${grant}`, g.user_id, g.client_id).first<{ id: number }>()
-    return r?.id ?? null
+    return (upsert?.meta.changes ?? 0) > 0
   }
 
   /** 给已有的授权再发令牌（刷新时用）；授权已经被吊销了什么都不发，返回 false */
@@ -897,7 +897,7 @@ export class Db {
   /** 访问令牌对应的账号和授权；过期的、账号不在了的不算数 */
   oauthIdentity(hash: string, now: number) {
     return this.q(
-      `SELECT t.user_id, u.username, t.grant_id, g.client_id, g.scope
+      `SELECT t.user_id, u.username, t.grant_id, g.client_id, g.scope, g.last_used
        FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN users u ON u.id = t.user_id
        WHERE t.hash = ? AND t.kind = 'access' AND t.expires_at > ?`,
       hash,
@@ -905,9 +905,9 @@ export class Db {
     ).first<OAuthIdentity>()
   }
 
-  /** 记一下授权刚用过；一分钟内用过就不写 */
+  /** 记一下授权刚用过 */
   async touchOAuthGrant(id: number, now: number) {
-    await this.q('UPDATE oauth_grants SET last_used = ? WHERE id = ? AND last_used < ?', now, id, now - 60_000).run()
+    await this.q('UPDATE oauth_grants SET last_used = ? WHERE id = ?', now, id).run()
   }
 
   async deleteOAuthToken(hash: string) {
@@ -927,7 +927,7 @@ export class Db {
 
   async grantsOf(userId: number) {
     const r = await this.q(
-      `SELECT g.id, g.client_id, c.name, c.uri, c.redirect_uris, g.scope, g.created_at, g.last_used
+      `SELECT g.id, c.name, c.uri, c.redirect_uris, g.scope, g.created_at, g.last_used
        FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE g.user_id = ? ORDER BY g.created_at`,
       userId,
     ).all<OAuthGrantInfo>()

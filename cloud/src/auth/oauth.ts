@@ -14,7 +14,7 @@
 // - 这些端点只认请求里的参数和令牌，不认 Cookie，所以允许跨站调用（app.ts 给它们加 CORS）；
 //   要 Cookie 的只有确认页背后的 `/v1/oauth/*`，它们照常要本站的 Origin
 
-import { base64url, body, fail, json, randomToken, sha256 } from '../http.ts'
+import { body, fail, json, pkceChallenge, randomToken, sha256 } from '../http.ts'
 import type { Ctx } from './session.ts'
 import { at, limited, session } from './session.ts'
 
@@ -94,10 +94,10 @@ export interface AuthorizeRequest {
   state: string | null
 }
 
-/** 把错误交回给客户端的跳转地址（RFC 6749 §4.1.2.1），带上 iss（RFC 9207） */
-function errorRedirect(c: Ctx, redirectUri: string, error: string, state: string | null) {
+/** 跳回客户端的地址：授权码或错误（RFC 6749 §4.1.2），原样带回 state，再带上 iss（RFC 9207） */
+function clientRedirect(c: Ctx, redirectUri: string, params: Record<string, string>, state: string | null) {
   const u = new URL(redirectUri)
-  u.searchParams.set('error', error)
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v)
   if (state !== null) u.searchParams.set('state', state)
   u.searchParams.set('iss', c.origin)
   return u.toString()
@@ -119,7 +119,7 @@ async function checkAuthorize(c: Ctx, q: Record<string, unknown>): Promise<Autho
   if (!redirectUri) return { error: 'bad_redirect' }
 
   const state = q.state === undefined || q.state === null ? null : String(q.state)
-  const back = (error: string) => ({ error, redirect: errorRedirect(c, redirectUri, error, state) })
+  const back = (error: string) => ({ error, redirect: clientRedirect(c, redirectUri, { error }, state) })
   if (q.response_type !== 'code') return back('unsupported_response_type')
   const challenge = String(q.code_challenge ?? '')
   if (q.code_challenge_method !== 'S256' || !/^[\w-]{43,128}$/.test(challenge)) return back('invalid_request')
@@ -133,15 +133,17 @@ async function checkAuthorize(c: Ctx, q: Record<string, unknown>): Promise<Autho
 
 // ---------- 令牌 ----------
 
-async function issue(c: Ctx, grant: { user_id: number, client_id: string, scope: string } | { grant_id: number }, scope: string) {
+type NewToken = { hash: string, kind: 'access' | 'refresh', expires_at: number }
+
+/** 发一对访问令牌和刷新令牌；`store` 把它们记到某次授权下，授权（或账号）已经不在了返回 false */
+async function issue(c: Ctx, scope: string, store: (tokens: NewToken[]) => Promise<boolean>) {
   const access = `harl_at_${randomToken()}`
   const refresh = `harl_rt_${randomToken()}`
-  const tokens = [
-    { hash: await sha256(access), kind: 'access' as const, expires_at: c.now + ACCESS_MS },
-    { hash: await sha256(refresh), kind: 'refresh' as const, expires_at: c.now + REFRESH_MS },
+  const tokens: NewToken[] = [
+    { hash: await sha256(access), kind: 'access', expires_at: c.now + ACCESS_MS },
+    { hash: await sha256(refresh), kind: 'refresh', expires_at: c.now + REFRESH_MS },
   ]
-  const ok = 'grant_id' in grant ? await c.db.addTokens(grant.grant_id, tokens) : (await c.db.grantTokens(grant, tokens, c.now)) !== null
-  if (!ok) return fail('invalid_grant')
+  if (!(await store(tokens))) return fail('invalid_grant')
   return json({ access_token: access, token_type: 'Bearer', expires_in: ACCESS_MS / 1000, refresh_token: refresh, scope }, 200, { pragma: 'no-cache' })
 }
 
@@ -178,9 +180,8 @@ async function token(c: Ctx): Promise<Response> {
     if (p.redirect_uri && p.redirect_uri !== code.redirect_uri) return fail('invalid_grant')
     const verifier = p.code_verifier ?? ''
     if (!/^[\w.~-]{43,128}$/.test(verifier)) return fail('invalid_grant')
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
-    if (base64url(digest) !== code.challenge) return fail('invalid_grant')
-    return issue(c, { user_id: code.user_id, client_id: code.client_id, scope: code.scope }, code.scope)
+    if ((await pkceChallenge(verifier)) !== code.challenge) return fail('invalid_grant')
+    return issue(c, code.scope, tokens => c.db.grantTokens(code, tokens, c.now))
   }
 
   if (p.grant_type === 'refresh_token') {
@@ -197,7 +198,7 @@ async function token(c: Ctx): Promise<Response> {
     // 刷新时可以要更小的范围，不能要更大的
     const held = t.scope.split(' ')
     const scope = p.scope ? parseScope(p.scope).filter(s => held.includes(s)).join(' ') || t.scope : t.scope
-    return issue(c, { grant_id: t.grant_id }, scope)
+    return issue(c, scope, tokens => c.db.addTokens(t.grant_id, tokens))
   }
 
   return fail('unsupported_grant_type')
@@ -294,18 +295,14 @@ export async function oauthRoutes(c: Ctx): Promise<Response | null> {
         known: !!(await c.db.hasOAuthGrant(s.userId, r.client.id)),
       })
     }
-    if (b.approve !== true) return json({ redirect: errorRedirect(c, r.redirect_uri, 'access_denied', r.state) })
+    if (b.approve !== true) return json({ redirect: clientRedirect(c, r.redirect_uri, { error: 'access_denied' }, r.state) })
     // 用户可以只给一部分范围（只读）
     const scope = (Array.isArray(b.scope) ? r.scope.filter(x => (b.scope as unknown[]).includes(x)) : r.scope)
     if (!scope.length) return fail('bad_scope')
     const code = randomToken()
     const ok = await c.db.putCode({ hash: await sha256(code), user_id: s.userId, client_id: r.client.id, redirect_uri: r.redirect_uri, challenge: r.challenge, scope: scope.join(' '), expires_at: c.now + CODE_MS })
     if (!ok) return fail('unauthorized', 401)
-    const u = new URL(r.redirect_uri)
-    u.searchParams.set('code', code)
-    if (r.state !== null) u.searchParams.set('state', r.state)
-    u.searchParams.set('iss', c.origin)
-    return json({ redirect: u.toString() })
+    return json({ redirect: clientRedirect(c, r.redirect_uri, { code }, r.state) })
   }
 
   // ---------- 设置页：授权过的应用 ----------

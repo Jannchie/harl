@@ -8,9 +8,9 @@ import ConfirmDialog from '../components/ConfirmDialog.vue'
 import CopyField from '../components/CopyField.vue'
 import RecoveryCode from '../components/RecoveryCode.vue'
 import { LOCALES, locale, setLocale } from '../i18n'
-import { addPasskey, deleteAccount, deletePasskey, githubEnabled, linkGithub, me, reauthWithGithub, resetReadKey, setGithubShown, setProjectLevel, setVisibility, signOut, unlinkGithub } from '../lib/account'
+import { addPasskey, deleteAccount, deletePasskey, githubEnabled, linkGithub, listApps, me, reauthWithGithub, resetReadKey, revokeApp, setGithubShown, setProjectLevel, setVisibility, signOut, unlinkGithub } from '../lib/account'
 import type { AppInfo, Facet, Level, PasskeyInfo } from '../lib/api'
-import { api, ApiError, errorText, FACETS, LEVELS } from '../lib/api'
+import { ApiError, errorText, FACETS, LEVELS } from '../lib/api'
 import { dateOf } from '../lib/format'
 
 const { t } = useI18n()
@@ -61,7 +61,7 @@ onMounted(async () => {
     void router.replace({ query: {} })
   }
   github.value = await githubEnabled()
-  apps.value = (await api<{ apps: AppInfo[] }>('GET', '/v1/me/apps').catch(() => ({ apps: [] }))).apps
+  apps.value = await listApps().catch(() => [])
 })
 
 // ---------- 已连接的应用（MCP 客户端） ----------
@@ -121,7 +121,7 @@ async function confirmed() {
     if (p.kind === 'passkey') await deletePasskey(p.item.id)
     else if (p.kind === 'key') await resetReadKey()
     else if (p.kind === 'github') await unlinkGithub()
-    else if (p.kind === 'app') apps.value = (await api<{ apps: AppInfo[] }>('DELETE', `/v1/me/apps/${p.item.id}`)).apps
+    else if (p.kind === 'app') apps.value = await revokeApp(p.item.id)
     else {
       await deleteAccount()
       await router.replace('/login')

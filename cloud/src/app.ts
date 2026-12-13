@@ -43,19 +43,18 @@ async function page(req: Request, env: Env): Promise<Response> {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
 }
 
-/** 接口之外归 Worker 自己答的地址：徽章和卡片、MCP 和它的 OAuth 端点与元数据 */
-const API = /^\/(v1|badge|card|oauth)\/|^\/mcp$|^\/\.well-known\/oauth-/
-
 /**
  * 给别的站点的程序调的地址：MCP、OAuth 的令牌和注册端点、元数据。它们只认请求里的令牌和参数、从不认 Cookie，
  * 所以放开跨站（浏览器里跑的 MCP 客户端要用），也不做下面那道 Origin 检查
  */
 const OPEN = /^\/mcp$|^\/oauth\/|^\/\.well-known\//
+/** 接口之外归 Worker 自己答的地址：徽章和卡片，加上上面那些 */
+const API = /^\/(v1|badge|card)\//
 const CORS = {
   'access-control-allow-origin': '*',
-  'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version, mcp-session-id, last-event-id',
-  'access-control-expose-headers': 'www-authenticate, mcp-session-id',
-  'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+  'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version',
+  'access-control-expose-headers': 'www-authenticate',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
   'access-control-max-age': '86400',
 }
 
@@ -67,8 +66,8 @@ function withCors(res: Response): Response {
 
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
   const url = new URL(req.url)
-  if (!API.test(url.pathname)) return page(req, env)
   const open = OPEN.test(url.pathname)
+  if (!open && !API.test(url.pathname)) return page(req, env)
   if (open && req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
   const res = await route(req, url, env, now, open)
   return open ? withCors(res) : res

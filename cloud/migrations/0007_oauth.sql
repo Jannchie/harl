@@ -44,3 +44,6 @@ CREATE TABLE oauth_tokens (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX oauth_tokens_grant ON oauth_tokens(grant_id);
+-- 删号按 user_id 删，定时清理按 expires_at 删；刷新令牌每刷一次多两行，这张表涨得快
+CREATE INDEX oauth_tokens_user ON oauth_tokens(user_id);
+CREATE INDEX oauth_tokens_expiry ON oauth_tokens(expires_at);

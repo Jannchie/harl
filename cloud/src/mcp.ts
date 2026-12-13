@@ -16,9 +16,10 @@ import type { Metric } from './read/badge.ts'
 import { CARD_FACETS, CARDS, LANGS, THEMES } from './read/card.ts'
 import type { CardKind } from './read/card.ts'
 import { tzSeconds } from './read/range.ts'
-import { BUSY, publicSummary } from './read/routes.ts'
-import type { Facet, Level, Viewer } from './read/visibility.ts'
-import { FACETS, LEVELS, levelVisible, parseLevel, parseVisibility, projectVisibility, validVisibility } from './read/visibility.ts'
+import { esc } from './read/format.ts'
+import { BUSY, findProject, parseProject, publicSummary } from './read/routes.ts'
+import type { Viewer } from './read/visibility.ts'
+import { FACETS, LEVELS, levelVisible, parseLevel, parseVisibility, projectVisibility, strictest } from './read/visibility.ts'
 
 /** 认得的协议版本，新的在前；客户端要的不在里面就回最新的，由它决定还连不连 */
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
@@ -47,7 +48,8 @@ interface Tool {
   description: string
   scope: Scope
   inputSchema: Record<string, unknown>
-  annotations: { readOnlyHint: boolean, destructiveHint?: boolean, idempotentHint?: boolean, openWorldHint: false }
+  /** openWorldHint 一律是 false（只碰这个账号自己的数据），列出工具时统一加上 */
+  annotations: { readOnlyHint: boolean, destructiveHint?: boolean, idempotentHint?: boolean }
   run: (c: Ctx, who: OAuthIdentity, args: Record<string, unknown>) => Promise<unknown>
 }
 
@@ -64,11 +66,6 @@ function optString(args: Record<string, unknown>, key: string): string | undefin
   return v
 }
 
-/** 一个嵌入（徽章或卡片）实际对谁可见：它要的几个面里最严的那个级别 */
-function embedLevel(levels: Record<Facet, Level>, facets: Facet[]): Level {
-  return facets.map(f => levels[f]).reduce((a, b) => (LEVELS.indexOf(a) <= LEVELS.indexOf(b) ? a : b))
-}
-
 const TOOLS: Tool[] = [
   {
     name: 'get_account',
@@ -76,7 +73,7 @@ const TOOLS: Tool[] = [
     description: 'The signed-in harl cloud account: username, visibility of each facet, named projects and their visibility, the read key for link-visible embeds, linked GitHub, machines (with hours of data and whether they still hold an upload token), passkey labels, and an overview of the uploaded data. Times are unix milliseconds except uploaded.first_hour / last_hour (unix seconds).',
     scope: 'read',
     inputSchema: obj({}),
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true },
     run: async (c, who) => {
       const m = await me(c, who.user_id)
       if (!m) throw new ToolError('account not found')
@@ -95,16 +92,17 @@ const TOOLS: Tool[] = [
       username: str('Another user to read; omit for yourself.'),
       as_public: { type: 'boolean', description: 'Own account only: show what anonymous visitors see.' },
     }),
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true },
     run: async (c, who, args) => {
       const asked = optString(args, 'username')?.toLowerCase()
       const own = !asked || asked === who.username
-      const user = own ? await c.db.userById(who.user_id) : await c.db.userByName(asked)
+      // 看自己时账号 id 已知，资料和项目一起查；看别人要先由用户名查到 id
+      const [user, ownProjects] = own ? await Promise.all([c.db.userById(who.user_id), c.db.projectsOf(who.user_id)]) : [await c.db.userByName(asked), null]
       if (!user) throw new ToolError('no such user')
       const viewer: Viewer = own && args.as_public !== true ? 'owner' : 'anon'
-      const projects = await c.db.projectsOf(user.id)
-      const tz = typeof args.tz === 'number' ? tzSeconds(String(args.tz)) : 0
-      const s = await publicSummary(c, user, viewer, optString(args, 'range') ?? '30d', { own, projects, project: optString(args, 'project') ?? null, tz })
+      const projects = ownProjects ?? await c.db.projectsOf(user.id)
+      const where = { project: parseProject(optString(args, 'project') ?? null), tz: typeof args.tz === 'number' ? tzSeconds(String(args.tz)) : 0 }
+      const s = await publicSummary(c, user, viewer, optString(args, 'range') ?? '30d', where, { own, projects })
       if (s === BUSY) throw new ToolError('rate limited: too many summaries for this account in the last minute, try again shortly')
       if (!s) throw new ToolError('bad range (visitors who cannot see the activity facet may only ask 7d, 30d, 90d, 365d or all)')
       return {
@@ -129,25 +127,26 @@ const TOOLS: Tool[] = [
       lang: { type: 'string', enum: LANGS, description: 'Language of the labels. Default en.' },
       style: str('Badge style passed to shields: flat, flat-square, plastic, for-the-badge, social.'),
     }, ['kind', 'name']),
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true },
     run: async (c, who, args) => {
       const kind = args.kind
       const name = String(args.name ?? '')
       if (kind === 'badge' ? !(METRICS as readonly string[]).includes(name) : kind === 'card' ? !(CARDS as readonly string[]).includes(name) : true) throw new ToolError('unknown kind or name')
-      const user = await c.db.userById(who.user_id)
+      const asked = parseProject(optString(args, 'project') ?? null)
+      const [user, projects] = await Promise.all([c.db.userById(who.user_id), asked === null ? [] : c.db.projectsOf(who.user_id)])
       if (!user) throw new ToolError('account not found')
       const account = parseVisibility(user.visibility)
-      const projectName = optString(args, 'project')
       let levels = account
       let project: string | null = null
-      if (projectName) {
-        const p = (await c.db.projectsOf(user.id)).find(x => x.name.toLowerCase() === projectName.toLowerCase())
+      if (asked !== null) {
+        const p = findProject(projects, asked)
         if (!p) throw new ToolError('no such project')
         levels = projectVisibility(account, parseLevel(p.level))
         project = p.name
       }
       const facets = kind === 'badge' ? [METRIC_FACET[name as Metric]] : CARD_FACETS[name as CardKind]
-      const level = embedLevel(levels, facets)
+      // 一个嵌入实际对谁可见：它要的几个面里最严的那个级别
+      const level = strictest(facets.map(f => levels[f]))
       const u = new URL(`/${kind}/${user.username}/${name}.svg`, c.origin)
       if (project) u.searchParams.set('project', project)
       const range = optString(args, 'range')
@@ -167,7 +166,7 @@ const TOOLS: Tool[] = [
       return {
         url: u.toString(),
         markdown: `[![${alt}](${u})](${href})`,
-        html: `<a href="${href}"><img src="${u}" alt="${alt}"></a>`,
+        html: `<a href="${esc(href.toString())}"><img src="${esc(u.toString())}" alt="${esc(alt)}"></a>`,
         visible_to: level,
         notes,
       }
@@ -179,7 +178,7 @@ const TOOLS: Tool[] = [
     description: 'Apps (MCP clients) the user has authorized to use harl cloud, with the redirect host their tokens go to, granted scopes and when each was last used (unix ms).',
     scope: 'read',
     inputSchema: obj({}),
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true },
     run: async (c, who) => ({ apps: (await appsOf(c, who.user_id)).map(a => ({ ...a, current: a.id === who.grant_id })) }),
   },
   {
@@ -192,24 +191,18 @@ const TOOLS: Tool[] = [
       projects: { type: 'object', additionalProperties: levelSchema },
       github_shown: { type: 'boolean' },
     }),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     run: async (c, who, args) => {
-      const b: Record<string, unknown> = {}
-      if (args.facets !== undefined) {
-        if (!args.facets || typeof args.facets !== 'object') throw new ToolError('facets must be an object')
-        const user = await c.db.userById(who.user_id)
-        if (!user) throw new ToolError('account not found')
-        const merged = { ...parseVisibility(user.visibility), ...(args.facets as Record<string, unknown>) }
-        if (!validVisibility(merged)) throw new ToolError('invalid facets: levels are private, link or public, and no facet may be more open than totals')
-        b.visibility = merged
-      }
-      if (args.projects !== undefined) b.projects = args.projects
-      if (args.github_shown !== undefined) b.github_shown = args.github_shown
-      const err = await updateSettings(c, who.user_id, b)
+      const err = await updateSettings(c, who.user_id, { visibility: args.facets, projects: args.projects, github_shown: args.github_shown }, true)
       if (err === 'not_found') throw new ToolError('no such project (see get_account projects)')
-      if (err) throw new ToolError('invalid settings: give facets, projects or github_shown with levels private, link or public')
-      const m = (await me(c, who.user_id))!
-      return { visibility: m.visibility, projects: m.projects, github_shown: m.github?.shown ?? null }
+      if (err) throw new ToolError('invalid settings: give facets, projects or github_shown; levels are private, link or public, and no facet may be more open than totals')
+      // 回改完的设置，不用 me()：它还要汇总全部已上传的数据
+      const [user, projects] = await Promise.all([c.db.userById(who.user_id), c.db.projectsOf(who.user_id)])
+      return {
+        visibility: parseVisibility(user!.visibility),
+        projects: projects.map(p => ({ name: p.name, level: parseLevel(p.level) })),
+        github_shown: user!.github_id == null ? null : !!user!.github_shown,
+      }
     },
   },
   {
@@ -218,7 +211,7 @@ const TOOLS: Tool[] = [
     description: 'Create the read key, or replace it: every link that carries the old key (link-visible badges, cards and profile links) stops working.',
     scope: 'write',
     inputSchema: obj({}),
-    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     run: async (c, who) => {
       const key = randomToken(18)
       await c.db.setReadKey(who.user_id, key)
@@ -231,7 +224,7 @@ const TOOLS: Tool[] = [
     description: 'Rename one of the account\'s machines (up to 40 characters).',
     scope: 'write',
     inputSchema: obj({ machine_id: str('Machine id from get_account machines.'), name: str('New name.') }, ['machine_id', 'name']),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     run: async (c, who, args) => {
       const name = machineName(args.name)
       if (!name) throw new ToolError('name is empty')
@@ -245,7 +238,7 @@ const TOOLS: Tool[] = [
     description: 'Delete a machine: all statistics it uploaded are removed and its upload token is revoked. Cannot be undone; the machine can sign in again with harl cloud login and re-upload what it still has locally.',
     scope: 'write',
     inputSchema: obj({ machine_id: str('Machine id from get_account machines.') }, ['machine_id']),
-    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     run: async (c, who, args) => {
       const id = String(args.machine_id ?? '')
       if (!(await c.db.hasMachine(who.user_id, id))) throw new ToolError('no such machine')
@@ -259,7 +252,7 @@ const TOOLS: Tool[] = [
     description: 'Revoke an authorized app (see list_apps): its tokens stop working at once. Revoking the current app disconnects this session.',
     scope: 'write',
     inputSchema: obj({ app_id: { type: 'integer', description: 'App id from list_apps.' } }, ['app_id']),
-    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     run: async (c, who, args) => {
       if (!(await c.db.revokeOAuthGrant(Number(args.app_id), who.user_id))) throw new ToolError('no such app')
       return { ok: true, revoked: args.app_id }
@@ -283,7 +276,8 @@ async function identify(c: Ctx): Promise<OAuthIdentity | null> {
   const token = bearer(c.req)
   if (!token) return null
   const who = await c.db.oauthIdentity(await sha256(token), c.now)
-  if (who) await c.db.touchOAuthGrant(who.grant_id, c.now)
+  // 一分钟内用过就不写：一次对话里客户端会连着发好几个请求
+  if (who && who.last_used < c.now - 60_000) await c.db.touchOAuthGrant(who.grant_id, c.now)
   return who
 }
 
@@ -302,7 +296,7 @@ async function dispatch(c: Ctx, who: OAuthIdentity, msg: RpcRequest & { id: Id, 
     case 'ping':
       return rpcResult(msg.id, {})
     case 'tools/list':
-      return rpcResult(msg.id, { tools: toolsFor(who).map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations })) })
+      return rpcResult(msg.id, { tools: toolsFor(who).map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations: { ...annotations, openWorldHint: false } })) })
     case 'tools/call': {
       const tool = TOOLS.find(t => t.name === p.name)
       if (!tool) return rpcError(msg.id, -32602, `unknown tool: ${String(p.name)}`)
@@ -326,10 +320,10 @@ async function dispatch(c: Ctx, who: OAuthIdentity, msg: RpcRequest & { id: Id, 
 
 export async function mcpRoutes(c: Ctx): Promise<Response | null> {
   if (c.url.pathname !== '/mcp') return null
+  // 无状态：没有给服务器推消息用的 SSE 流，也没有会话可以结束。先回这个，不为它查令牌
+  if (c.req.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } })
   const who = await identify(c)
   if (!who) return unauthorized(c, !!bearer(c.req))
-  // 无状态：没有给服务器推消息用的 SSE 流，也没有会话可以结束
-  if (c.req.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } })
 
   let msg: unknown
   try {

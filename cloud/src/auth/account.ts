@@ -67,11 +67,11 @@ export async function me(c: Ctx, userId: number) {
 }
 
 /**
- * 改可见性：`visibility` 是账号各个面的级别，整份替换；`projects`（项目名 → 级别）只改提到的那几个；
+ * 改可见性：`visibility` 是账号各个面的级别，整份替换（`merge` 时只改提到的面，别的照旧）；`projects`（项目名 → 级别）只改提到的那几个；
  * `github_shown` 主页上显示不显示 GitHub。几样可以一起带。成功返回 null，否则是错误代码
  * （`bad_visibility`，或者提到了没有的项目 `not_found`）。设置页和 MCP 的工具共用
  */
-export async function updateSettings(c: Ctx, uid: number, b: Record<string, unknown>): Promise<string | null> {
+export async function updateSettings(c: Ctx, uid: number, b: Record<string, unknown>, merge = false): Promise<string | null> {
   const levels = b.projects
   if (b.github_shown !== undefined && typeof b.github_shown !== 'boolean') return 'bad_visibility'
   if (b.visibility === undefined && levels === undefined && b.github_shown === undefined) return 'bad_visibility'
@@ -87,7 +87,8 @@ export async function updateSettings(c: Ctx, uid: number, b: Record<string, unkn
   }
   let visibility = null
   if (b.visibility !== undefined) {
-    visibility = validVisibility(b.visibility)
+    const stored = merge ? parseVisibility((await c.db.userById(uid))?.visibility ?? '{}') : {}
+    visibility = validVisibility(merge && b.visibility && typeof b.visibility === 'object' ? { ...stored, ...b.visibility } : b.visibility)
     if (!visibility) return 'bad_visibility'
   }
   if (visibility) await c.db.setVisibility(uid, JSON.stringify(visibility))
