@@ -43,6 +43,9 @@
   summary 只从 `turn_stats` 重新聚合，这些字段只有测试在读，`Folder::push` 却每个量写两遍。触发：下一次升 `STATS_VERSION` 且顺手改得动测试时（要重算全部缓存，不值得单独升一次）。
   第 2 轮升到 16 时没有带上它：那次只想让存档的差异是 reasoning 那几个数，好核对。
   注意会话级包含不属于任何 turn 的事件，turn 级不含；删之前把 `stats.rs` 的断言改成对 `turn_stats` 求和。
+- **MCP 的 `usage_summary` 给出费用**：现在只给按模型拆开的 tokens，价格目录（llm-pricing + models.dev）只在 web 端（`web/src/lib/pricing.ts`），
+  Rust 端没有。触发：用户想在 MCP 里直接问"花了多少钱"。做法要在 Rust 端接入价格表（内置快照，或像 web 那样联网取 models.dev 并缓存），
+  口径要和 web 一致：按模型分别折算再相加，缓存读写分开计价，目录里没有的模型记为未定价而不是 0。
 - **`HEAD_VERSION` 的口径守护**：和 `STATS_VERSION` 一样靠人记得 +1，现在只有 stats 有存档测试（[adr/0003](adr/0003-golden-stats-guard.md)）。触发：下一次改 `head.rs` 或标题规则。
 
 ## CLI / 平台
