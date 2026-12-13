@@ -62,6 +62,29 @@ export interface Grant {
   expires_in: number
 }
 
+/** MCP 客户端的授权请求，确认页显示用。scope 是它要的范围 */
+export type Scope = 'read' | 'write'
+export interface OAuthRequest {
+  /** 客户端自报的名字和主页 */
+  client: { name: string; uri: string }
+  /** 令牌会交给谁：回调地址的主机 */
+  redirect_host: string
+  scope: Scope[]
+  /** 这个账号之前允许过它 */
+  known: boolean
+}
+
+/** 授权过的应用（MCP 客户端） */
+export interface AppInfo {
+  id: number
+  name: string
+  uri: string
+  redirect_host: string
+  scope: Scope[]
+  created_at: number
+  last_used: number
+}
+
 export interface Totals {
   total_tokens: number
   /** 等价费用（美元），不是账单 */

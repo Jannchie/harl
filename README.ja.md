@@ -59,6 +59,12 @@ harl cloud project add     # リポジトリ内で実行：そのリポジトリ
 harl cloud preview         # アップロードされる内容を表示する（何も送信しない）
 ```
 
+harl cloud はリモート MCP サーバーでもある。Claude、Claude Code、Cursor などの MCP クライアントに `https://harl.jannchie.com/mcp` を追加し、ブラウザで一度許可すれば、チャットから使用量の確認、公開範囲の変更、バッジの Markdown 生成ができる：
+
+```sh
+claude mcp add --transport http harl https://harl.jannchie.com/mcp
+```
+
 バッジとカードは [harl.jannchie.com/embeds](https://harl.jannchie.com/embeds) で設定してコピーする。以下はこのリポジトリ自身の使用量を harl で集計したものである：
 
 <p>

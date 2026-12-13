@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 设置：每个面给谁看、只读 key、通行密钥、GitHub、界面语言和配色、退出和删号
+// 设置：每个面给谁看、只读 key、通行密钥、GitHub、已连接的应用（MCP）、界面语言和配色、退出和删号
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -9,8 +9,8 @@ import CopyField from '../components/CopyField.vue'
 import RecoveryCode from '../components/RecoveryCode.vue'
 import { LOCALES, locale, setLocale } from '../i18n'
 import { addPasskey, deleteAccount, deletePasskey, githubEnabled, linkGithub, me, reauthWithGithub, resetReadKey, setGithubShown, setProjectLevel, setVisibility, signOut, unlinkGithub } from '../lib/account'
-import type { Facet, Level, PasskeyInfo } from '../lib/api'
-import { ApiError, errorText, FACETS, LEVELS } from '../lib/api'
+import type { AppInfo, Facet, Level, PasskeyInfo } from '../lib/api'
+import { api, ApiError, errorText, FACETS, LEVELS } from '../lib/api'
 import { dateOf } from '../lib/format'
 
 const { t } = useI18n()
@@ -61,7 +61,12 @@ onMounted(async () => {
     void router.replace({ query: {} })
   }
   github.value = await githubEnabled()
+  apps.value = (await api<{ apps: AppInfo[] }>('GET', '/v1/me/apps').catch(() => ({ apps: [] }))).apps
 })
+
+// ---------- 已连接的应用（MCP 客户端） ----------
+const apps = ref<AppInfo[]>([])
+const mcpUrl = `${location.origin}/mcp`
 
 /**
  * 合计是其余各面的前提（它们加起来就是合计，服务端不收比合计更开放的面）：
@@ -81,7 +86,7 @@ const leave = () => run(async () => {
 })
 
 // ---------- 要确认的操作 ----------
-type Pending = { kind: 'passkey'; item: PasskeyInfo } | { kind: 'account' } | { kind: 'key' } | { kind: 'github' }
+type Pending = { kind: 'passkey'; item: PasskeyInfo } | { kind: 'account' } | { kind: 'key' } | { kind: 'github' } | { kind: 'app'; item: AppInfo }
 const pending = ref<Pending | null>(null)
 const confirmOpen = ref(false)
 const confirmError = ref('')
@@ -91,6 +96,7 @@ const passkeyName = (p: PasskeyInfo) => p.label || t('settings.unnamedPasskey')
 const confirmText = computed(() => {
   const p = pending.value
   if (p?.kind === 'passkey') return { title: t('settings.removePasskeyTitle', { name: passkeyName(p.item) }), body: t('settings.removePasskeyBody'), action: t('common.remove') }
+  if (p?.kind === 'app') return { title: t('settings.revokeAppTitle', { name: p.item.name }), body: t('settings.revokeAppBody'), action: t('settings.revokeApp') }
   if (p?.kind === 'key') return { title: t('settings.resetKeyTitle'), body: t('settings.resetKeyBody'), action: t('settings.resetKey') }
   if (p?.kind === 'github') return { title: t('settings.unlinkGithubTitle', { login: me.value?.github?.login ?? '' }), body: t('settings.unlinkGithubBody'), action: t('settings.unlinkGithub') }
   return { title: t('settings.deleteAccount'), body: t('settings.deleteAccountBody'), action: t('settings.deleteAccount') }
@@ -115,6 +121,7 @@ async function confirmed() {
     if (p.kind === 'passkey') await deletePasskey(p.item.id)
     else if (p.kind === 'key') await resetReadKey()
     else if (p.kind === 'github') await unlinkGithub()
+    else if (p.kind === 'app') apps.value = (await api<{ apps: AppInfo[] }>('DELETE', `/v1/me/apps/${p.item.id}`)).apps
     else {
       await deleteAccount()
       await router.replace('/login')
@@ -312,6 +319,31 @@ async function confirmed() {
             </div>
           </div>
         </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2 class="section-title">{{ t('settings.apps') }}</h2>
+        </div>
+        <CopyField :label="t('settings.mcpUrl')" :value="mcpUrl" class="mb-3" />
+        <p v-if="!apps.length" class="field__hint">{{ t('settings.noApps') }}</p>
+        <ul class="list">
+          <li v-for="a in apps" :key="a.id" class="list-row">
+            <span class="row-icon"><span class="i-jannchie-plug" aria-hidden="true" /></span>
+            <div class="list-row__main">
+              <p class="list-row__title">{{ a.name }}</p>
+              <p class="list-row__sub">
+                {{ a.redirect_host }} · {{ a.scope.includes('write') ? t('settings.scopeWrite') : t('settings.scopeRead') }} ·
+                {{ t('settings.lastUsed', { date: dateOf(a.last_used) }) }}
+              </p>
+            </div>
+            <div class="list-row__actions">
+              <button type="button" class="icon-btn" :title="t('settings.revokeApp')" :aria-label="`${t('settings.revokeApp')} ${a.name}`" @click="ask({ kind: 'app', item: a })">
+                <span class="i-jannchie-plug-off" aria-hidden="true" />
+              </button>
+            </div>
+          </li>
+        </ul>
       </section>
 
       <section class="section">

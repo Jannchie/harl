@@ -66,6 +66,36 @@ export async function me(c: Ctx, userId: number) {
   }
 }
 
+/**
+ * 改可见性：`visibility` 是账号各个面的级别，整份替换；`projects`（项目名 → 级别）只改提到的那几个；
+ * `github_shown` 主页上显示不显示 GitHub。几样可以一起带。成功返回 null，否则是错误代码
+ * （`bad_visibility`，或者提到了没有的项目 `not_found`）。设置页和 MCP 的工具共用
+ */
+export async function updateSettings(c: Ctx, uid: number, b: Record<string, unknown>): Promise<string | null> {
+  const levels = b.projects
+  if (b.github_shown !== undefined && typeof b.github_shown !== 'boolean') return 'bad_visibility'
+  if (b.visibility === undefined && levels === undefined && b.github_shown === undefined) return 'bad_visibility'
+  if (levels !== undefined) {
+    if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return 'bad_visibility'
+    if (Object.values(levels).some(l => !(LEVELS as readonly unknown[]).includes(l))) return 'bad_visibility'
+    // 先确认提到的项目都在，再动手改：不留下改了一半的设置
+    const known = new Set((await c.db.projectsOf(uid)).map(p => p.name.toLowerCase()))
+    const names = Object.keys(levels).map(name => name.toLowerCase())
+    // 同一个项目用不同的大小写写了两遍：哪个算数说不清，不收
+    if (new Set(names).size !== names.length) return 'bad_visibility'
+    if (names.some(name => !known.has(name))) return 'not_found'
+  }
+  let visibility = null
+  if (b.visibility !== undefined) {
+    visibility = validVisibility(b.visibility)
+    if (!visibility) return 'bad_visibility'
+  }
+  if (visibility) await c.db.setVisibility(uid, JSON.stringify(visibility))
+  for (const [name, level] of Object.entries((levels ?? {}) as Record<string, string>)) await c.db.setProjectLevel(uid, name, level)
+  if (typeof b.github_shown === 'boolean') await c.db.setGithubShown(uid, b.github_shown)
+  return null
+}
+
 export async function accountRoutes(c: Ctx): Promise<Response | null> {
   const p = c.url.pathname
 
@@ -153,34 +183,8 @@ export async function accountRoutes(c: Ctx): Promise<Response | null> {
   // ---------- 可见性 ----------
   // 请求体里可以带账号各个面的 `visibility`，也可以带 `projects`（项目名 → 级别），两样都带也行
   if (at(c, 'PATCH', '/v1/me')) {
-    const b = await body(c.req)
-    const levels = b.projects
-    if (b.github_shown !== undefined) {
-      if (typeof b.github_shown !== 'boolean') return fail('bad_visibility')
-      if (b.visibility === undefined && levels === undefined) {
-        await c.db.setGithubShown(uid, b.github_shown)
-        return json(await me(c, uid))
-      }
-    }
-    if (b.visibility === undefined && levels === undefined) return fail('bad_visibility')
-    if (levels !== undefined) {
-      if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return fail('bad_visibility')
-      if (Object.values(levels).some(l => !(LEVELS as readonly unknown[]).includes(l))) return fail('bad_visibility')
-      // 先确认提到的项目都在，再动手改：不留下改了一半的设置
-      const known = new Set((await c.db.projectsOf(uid)).map(p => p.name.toLowerCase()))
-      const names = Object.keys(levels).map(name => name.toLowerCase())
-      // 同一个项目用不同的大小写写了两遍：哪个算数说不清，不收
-      if (new Set(names).size !== names.length) return fail('bad_visibility')
-      if (names.some(name => !known.has(name))) return fail('not_found', 404)
-    }
-    if (b.visibility !== undefined) {
-      const visibility = validVisibility(b.visibility)
-      if (!visibility) return fail('bad_visibility')
-      await c.db.setVisibility(uid, JSON.stringify(visibility))
-    }
-    for (const [name, level] of Object.entries((levels ?? {}) as Record<string, string>)) await c.db.setProjectLevel(uid, name, level)
-    if (typeof b.github_shown === 'boolean') await c.db.setGithubShown(uid, b.github_shown)
-    return json(await me(c, uid))
+    const err = await updateSettings(c, uid, await body(c.req))
+    return err ? fail(err, err === 'not_found' ? 404 : 400) : json(await me(c, uid))
   }
   // 生成或重置只读 key：旧的链接全部失效
   if (at(c, 'POST', '/v1/me/read-key')) {

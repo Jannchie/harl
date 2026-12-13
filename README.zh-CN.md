@@ -59,6 +59,12 @@ harl cloud project add     # 在仓库目录中执行：把该仓库作为单独
 harl cloud preview         # 显示将要上传的内容，不发送任何数据
 ```
 
+harl cloud 也是一个远程 MCP 服务器。在 Claude、Claude Code、Cursor 等 MCP 客户端里添加 `https://harl.jannchie.com/mcp`，在浏览器里允许一次，就能在对话里查询用量、修改可见性、生成徽章的 Markdown：
+
+```sh
+claude mcp add --transport http harl https://harl.jannchie.com/mcp
+```
+
 徽章和卡片在 [harl.jannchie.com/embeds](https://harl.jannchie.com/embeds) 中配置并复制。下面的图是本仓库自身的用量，由 harl 统计：
 
 <p>

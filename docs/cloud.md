@@ -1,4 +1,4 @@
-# harl cloud：登录、统计上传、个人主页、报表、徽章与卡片
+# harl cloud：登录、统计上传、个人主页、报表、徽章与卡片、MCP
 
 状态：前 5 个阶段和按项目的统计已实现（本地汇总和 `harl cloud preview`；服务端骨架、通行密钥账号、`harl cloud login`；上传；可见性、徽章和卡片；主页与报表；项目），2026-12-01 起部署在 <https://harl.jannchie.com>；本地 WebUI 里的登录入口是设计。
 
@@ -224,7 +224,10 @@ OAuth App 的授权码流程，带 PKCE（S256），不要任何 scope：只用�
 | `GET  /badge/{username}/{metric}.svg?range=&tz=&key=&lang=` | – / key | 302 到 shields.jannchie.com 渲染上面那份 JSON |
 | `GET  /card/{username}/{kind}.svg?range=&tz=&key=&theme=&lang=&chart=&mode=` | – / key | 自己画的 SVG 卡片 |
 
-页面是同一个 Worker 发的单页应用（`cloud/web`），除了上面这些前缀，其余地址都回它的 `index.html`：`/` 首页（介绍和安装）、`/overview` 概览、`/u/{username}` 主页、`/embeds` 徽章与卡片、`/machines`、`/settings`、`/login`、`/device`。
+MCP 和它的 OAuth 端点见「MCP」：`POST /mcp`、`/.well-known/oauth-protected-resource[/mcp]`、`/.well-known/oauth-authorization-server`、`POST /oauth/register`、`/oauth/token`、`/oauth/revoke`，
+确认页背后的 `POST /v1/oauth/request`、`/v1/oauth/approve`（会话），设置页的 `GET /v1/me/apps`、`DELETE /v1/me/apps/{id}`（会话）。
+
+页面是同一个 Worker 发的单页应用（`cloud/web`），除了上面这些前缀，其余地址都回它的 `index.html`：`/` 首页（介绍和安装）、`/overview` 概览、`/u/{username}` 主页、`/embeds` 徽章与卡片、`/machines`、`/settings`、`/login`、`/device`、`/authorize`。
 
 "确认"是请求体里带一次通行密钥断言（`flowId` + `response`），或者这个会话刚用 GitHub 确认过（什么都不带）；都没有回 `reauth_required`。
 
@@ -452,6 +455,58 @@ shields endpoint 格式：`{ "schemaVersion": 1, "label": "…", "message": "…
 
 制作页（`/embeds`）挑内容、范围和样式，看预览，复制 Markdown / HTML / 地址。所在的面是私有的会提示别人看到的是 `private`；凭链接的会把只读 key 带进地址。
 
+## MCP
+
+`https://harl.jannchie.com/mcp` 是一个远程 MCP 服务器，Claude、Claude Code、Cursor、VS Code 这类客户端加上这个地址就能读写自己的 harl cloud：
+问用量、对比时间段、改可见性、生成放进 README 的徽章。登录不用抄令牌：客户端第一次连上时打开浏览器，用通行密钥或 GitHub 登录，在确认页上点"允许"。
+
+```sh
+claude mcp add --transport http harl https://harl.jannchie.com/mcp   # Claude Code
+```
+
+Claude（网页和桌面）在 设置 → 连接器 → 添加自定义连接器 里填同一个地址。设置页「已连接的应用」列出授权过的客户端，可以随时断开。
+
+### 授权
+
+本站自己当 OAuth 2.1 的授权服务器（`cloud/src/auth/oauth.ts`），照 MCP 授权规范：
+
+1. 不带令牌调 `/mcp` 得到 401，`WWW-Authenticate` 里的 `resource_metadata` 指向 `/.well-known/oauth-protected-resource/mcp`（RFC 9728）。
+2. 它指向授权服务器 `/.well-known/oauth-authorization-server`（RFC 8414）。
+3. 客户端在 `/oauth/register` 动态注册自己（RFC 7591）。只发公开客户端，没有 secret；回调地址只收 https、本机回环的 http（端口可以每次不同，RFC 8252）和私有协议（`cursor://…`）。
+4. 浏览器打开 `/authorize`（页面，`AuthorizePage.vue`），没登录先去登录再回来。确认页显示客户端的名字（标明是自报的）、**令牌会交给哪个主机**、要哪些权限；用户可以去掉"修改"只给只读。
+   页面把地址上的参数原样交给 `POST /v1/oauth/request`（检查）和 `POST /v1/oauth/approve`（发授权码），这两个要会话 Cookie 和本站的 Origin。
+   客户端或回调地址不对时不跳回去，只在页面上报错；别的错误照规范带 `error` 跳回客户端。
+5. `/oauth/token` 用授权码加 PKCE（只认 S256）换令牌。授权码 5 分钟、只能换一次；跳回去的地址带 `iss`（RFC 9207）。
+
+| 东西 | 有效期 | 说明 |
+| --- | --- | --- |
+| 访问令牌 `harl_at_…` | 1 小时 | 只认 `/mcp` |
+| 刷新令牌 `harl_rt_…` | 30 天 | 每用一次换一个新的；用过的再被拿来用说明泄露了，整个授权一起吊销 |
+
+- 范围两个：`read`（账号、机器、项目、汇总、已连接的应用）和 `write`（可见性、只读 key、机器名、删机器、断开应用）。没写范围就是两个都要。
+  刷新时可以要更小的范围，不能更大。没有 `write` 的令牌在 `tools/list` 里看不到改东西的工具。
+- 令牌做不了要当场确认身份的事（加删通行密钥、绑定解绑 GitHub、删号），也碰不到上传：机器令牌和 MCP 令牌互不通用。
+- 一个账号对一个客户端只有一次授权（`oauth_grants`），重新授权是更新它的范围。设置页断开、`/oauth/revoke` 吊销刷新令牌、删号，都会让这次授权的全部令牌立刻失效。
+- MCP、OAuth 端点和元数据只认请求里的令牌和参数、不认 Cookie，所以放开 CORS，也不做写请求的 Origin 检查（`app.ts` 的 `OPEN`）。
+- 表（`0007_oauth.sql`）：`oauth_clients`、`oauth_grants`、`oauth_codes`、`oauth_tokens`，令牌和授权码只存 sha256。
+  定时任务清掉过期的授权码和令牌，以及注册了 30 天还没人授权过的客户端。
+
+### 传输和工具
+
+Streamable HTTP 的无状态用法（`cloud/src/mcp.ts`）：`POST /mcp` 一条 JSON-RPC 消息，直接回 JSON；不开 SSE 流，没有 `Mcp-Session-Id`，GET 回 405，通知回 202。
+协议版本认 `2025-11-25`、`2025-06-18`、`2025-03-26`。工具和网页走同一批函数（`publicSummary`、`updateSettings`、`me`），口径和权限都一样：
+
+| 工具 | 范围 | 说明 |
+| --- | --- | --- |
+| `get_account` | read | 资料、各个面和项目的可见性、只读 key、GitHub、机器、通行密钥的名字、已上传数据的概况 |
+| `get_summary` | read | 一段范围的汇总（`range`、`tz`、`project`）；`username` 看别人公开的部分，`as_public` 看自己对外的样子。和网页本人看自己共用每分钟 60 次的额度 |
+| `get_embed` | read | 徽章或卡片的地址、Markdown、HTML，以及它实际对谁可见；凭链接的自动带上只读 key |
+| `list_apps` | read | 授权过的应用，标出当前这个 |
+| `set_visibility` | write | 改各个面（合并进现有设置）、项目的级别、主页显示不显示 GitHub |
+| `reset_read_key` | write | 生成或重置只读 key |
+| `rename_machine` / `delete_machine` | write | 改名；删一台机器的数据并吊销它的上传令牌 |
+| `revoke_app` | write | 断开一个应用 |
+
 ## 页面
 
 `cloud/web` 是一个 Vue 单页应用，只有深色：侧栏直接坐在底色上，页面是一块内嵌的面板；
@@ -537,7 +592,7 @@ pnpm run deploy                      # 构建页面、检查产物（scripts/che
 5. **主页与报表**（已完成）：`cloud/web` 改成一个完整的应用——概览、主页、徽章与卡片的制作页、机器、设置。
 6. **WebUI 登录**。
 
-阶段之外：**按项目的统计**（已完成）——本地点名的项目、`schema: 2`、每个项目单独的可见性、`project=` 参数，见「项目」。
+阶段之外：**MCP**（已完成）——远程 MCP 服务器和它的 OAuth 2.1 授权，见「MCP」。**按项目的统计**（已完成）——本地点名的项目、`schema: 2`、每个项目单独的可见性、`project=` 参数，见「项目」。
 
 ## 待定
 

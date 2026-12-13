@@ -87,21 +87,34 @@ function dataParams(q: URLSearchParams, range: string) {
   return { range, tz: String(tzSeconds(q.get('tz')) / 60), key: q.get('key') ?? '', project: projectParam(q) ?? '' }
 }
 
+/** 不经地址传来的项目名（MCP 的工具参数），规矩和 projectParam 一样 */
+function projectArg(raw: string | null): string | null {
+  if (raw === null || raw === '') return null
+  return PROJECT_NAME.test(raw) ? raw.toLowerCase() : NO_SUCH_PROJECT
+}
+
 /** 这一分钟的额度用完了 */
-const BUSY = Symbol('busy')
+export const BUSY = Symbol('busy')
 const busy = () => fail('slow_down', 429)
 
 /**
- * 按访问者裁剪过的汇总；`only` 是这次要用的面（徽章只要一个，卡片要一到两个）。没有这个用户、范围写错了都是 null。
+ * 按访问者裁剪过的汇总；`project`、`tz` 没给就从地址上读。`only` 是这次要用的面（徽章只要一个，卡片要一到两个）。没有这个用户、范围写错了都是 null。
  * `own` 是本人在看自己（包括"以访客身份预览"）：额度和别人来读的分开，别人把这个账号刷满了，本人照样看得到。
  *
  * 地址上带了 `project` 就只算那一个项目，看得到哪些面由这个项目自己的级别定（见 projectVisibility）。
  * 没有这个项目和"有，但对你不公开"是同一个样子——一个面都看不到——不然换着名字试就能知道别人有哪些项目。
  * `projects` 是调用的人已经查好的项目列表，没给就在这里查
  */
-async function publicSummary(c: Ctx, user: User | null, viewer: Viewer, rangeKey: string, opts: { only?: Facet[], own?: boolean, projects?: Project[] } = {}): Promise<Summary | null | typeof BUSY> {
+export async function publicSummary(
+  c: Ctx,
+  user: User | null,
+  viewer: Viewer,
+  rangeKey: string,
+  opts: { only?: Facet[], own?: boolean, projects?: Project[], project?: string | null, tz?: number } = {},
+): Promise<Summary | null | typeof BUSY> {
   if (!user) return null
-  const asked = projectParam(c.url.searchParams)
+  const asked = opts.project !== undefined ? projectArg(opts.project) : projectParam(c.url.searchParams)
+  const tz = opts.tz ?? tzSeconds(c.url.searchParams.get('tz'))
   const account = parseVisibility(user.visibility)
   let visible = visibleFacets(account, viewer)
   let project: string | null = null
@@ -111,7 +124,7 @@ async function publicSummary(c: Ctx, user: User | null, viewer: Viewer, rangeKey
     project = known?.name ?? null
   }
   // 看不到活动面的人只能问粗的范围（见 range.ts）：不然合计挪着范围和时区一减，就是每天、每小时的数
-  const range = parseRange(rangeKey, tzSeconds(c.url.searchParams.get('tz')), c.now, visible.includes('activity'))
+  const range = parseRange(rangeKey, tz, c.now, visible.includes('activity'))
   if (!range) return null
   const facets = opts.only ? visible.filter(f => opts.only!.includes(f)) : visible
   // 什么都看不到就不查库，也不占额度；要查的才记数

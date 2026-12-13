@@ -5,6 +5,7 @@
 // 通行密钥在 http://localhost 上可以正常用。只想看登录后的页面时不必真的注册：
 //   /__dev/login   建一个 demo 账号（带两台机器和四个月的数据）并登录，跳到概览页
 //   /__dev/grant   再造一个待确认的命令行授权，跳到确认页
+//   /__dev/authorize  注册一个假的 MCP 客户端，跳到它的授权确认页
 // 这两个地址只在这个脚本里有，Worker 里没有。
 //
 // GitHub 登录接的是一个假的 GitHub：授权页换成 /__dev/github/authorize，直接同意，身份是 Dev-Octocat；
@@ -153,6 +154,13 @@ createServer(async (req, res) => {
       const r = await handle(new Request(new URL('/v1/device', url), { method: 'POST', body: JSON.stringify({ machine_id: 'f00dfeed12345678' }) }), env)
       const { user_code } = (await r.json()) as { user_code: string }
       res.writeHead(302, { location: `/__dev/login?to=${encodeURIComponent(`/device?code=${user_code}`)}` }).end()
+      return
+    }
+    if (url.pathname === '/__dev/authorize') {
+      const r = await handle(new Request(new URL('/oauth/register', url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Claude', redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] }) }), env)
+      const { client_id } = (await r.json()) as { client_id: string }
+      const q = new URLSearchParams({ response_type: 'code', client_id, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', code_challenge_method: 'S256', state: 'dev', scope: 'read write' })
+      res.writeHead(302, { location: `/__dev/login?to=${encodeURIComponent(`/authorize?${q}`)}` }).end()
       return
     }
     if (url.pathname === '/__dev/github/authorize') {
