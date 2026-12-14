@@ -1,0 +1,128 @@
+//! 本地 JSON API 里不属于统计聚合的两个形状：存储总览（`/api/status`，`harl status` 和 MCP 的 `storage_status`
+//! 也从这里取）和会话列表（`/api/sessions`）。
+
+use std::collections::{BTreeMap, HashSet};
+
+use anyhow::Result;
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+
+use harl_core::normalize::{self, AgentKind, Run};
+use harl_core::store::{self, Record, Store};
+
+use crate::head;
+use crate::repo::Repos;
+
+#[derive(Serialize)]
+pub struct Status {
+    pub data_dir: String,
+    pub machine: String,
+    /// 存储里所有机器：id → 主机名（raw/machines/）
+    pub machines: BTreeMap<String, String>,
+    pub sources: usize,
+    pub records: usize,
+    pub logical_bytes: u64,
+    pub packs: u64,
+    pub pack_bytes: u64,
+    pub chunks: u64,
+    pub index_bytes: u64,
+    /// pack 占逻辑大小的比例；还没有快照时没有
+    pub pack_ratio: Option<f64>,
+}
+
+/// 存储总览，和 `harl status` 打印的是同一组数
+pub fn status(store: &Store) -> Result<Status> {
+    let stats = store.stats()?;
+    Ok(Status {
+        data_dir: store.root().display().to_string(),
+        machine: store.machine().to_string(),
+        machines: store.machines()?.into_values().map(|m| (m.id, m.hostname)).collect(),
+        sources: stats.sources,
+        records: stats.records,
+        logical_bytes: stats.logical_bytes,
+        packs: stats.packs,
+        pack_bytes: stats.pack_bytes,
+        chunks: stats.chunks,
+        index_bytes: stats.index_bytes,
+        pack_ratio: (stats.logical_bytes > 0).then(|| stats.pack_bytes as f64 / stats.logical_bytes as f64),
+    })
+}
+
+/// 一个源文件的最新快照，id 是 tree hash
+#[derive(Serialize)]
+pub struct Session {
+    pub id: String,
+    pub provider: String,
+    pub machine: String,
+    pub source: String,
+    pub session: String,
+    pub parent_session: Option<String>,
+    /// 第一条用户提示的第一行，没有就 None
+    pub title: Option<String>,
+    /// 会话的工作目录（`/` 分隔）；开头几行里没写就 None
+    pub cwd: Option<String>,
+    /// 工作目录所在的 git 仓库（`crate::repo` 的统一写法）；UI 有它时按仓库分组，没有就按目录
+    pub repo: Option<String>,
+    /// 作为 agent 的类别：`main`、`subagent`、`fork`、`workflow`，或 provider 自己的类别（Codex 的 `review`）
+    pub kind: AgentKind,
+    /// agent 的短名字（Codex 的 agent 路径 / 昵称、workflow 脚本给的 label）；不知道就 None
+    pub label: Option<String>,
+    /// 同一次编排（一次 workflow 运行）的分组键，只在同一个根会话下面有意义；拿不到就 None
+    pub run: Option<Run>,
+    /// 这次编排的由来：workflow 转述的用户请求的第一行
+    pub run_title: Option<String>,
+    pub size: u64,
+    pub lines: u32,
+    pub mtime: DateTime<Utc>,
+    pub captured_at: DateTime<Utc>,
+}
+
+/// 每个源文件的最新快照，最近 capture 的在前
+pub fn session_list(store: &Store, latest: &store::Latest, repos: &Repos) -> Vec<Session> {
+    let mut reader = store.reader();
+    let live = normalize::live(latest.values().cloned());
+    head::retain(&live.iter().map(|r| r.tree.as_str()).collect::<HashSet<_>>());
+    let (recs, mut rows): (Vec<Record>, Vec<head::ListRow>) = live
+        .into_iter()
+        .map(|r| {
+            // 标题拿不到（chunk 缺失等）不影响列表
+            let row = match normalize::by_name(&r.provider) {
+                Some(p) => head::row_for(store, &mut reader, p, &r),
+                None => head::ListRow {
+                    session: normalize::file_stem(&r.source).to_string(),
+                    head: Default::default(),
+                    dir: None,
+                },
+            };
+            (r, row)
+        })
+        .unzip();
+    head::fill_agents(&mut rows);
+    // journal 是 workflow 的运行日志，不是对话：只用来给同一 run 目录的 agent 补 label，不进列表
+    let mut out: Vec<Session> = recs
+        .into_iter()
+        .zip(rows)
+        .filter(|(_, row)| row.head.agent.kind != AgentKind::Journal)
+        .map(|(r, head::ListRow { session, head: h, .. })| Session {
+            id: r.tree,
+            provider: r.provider,
+            machine: r.machine,
+            source: r.source,
+            session,
+            parent_session: h.parent,
+            title: h.title,
+            repo: h.cwd.as_deref().and_then(|c| repos.of(c)),
+            cwd: h.cwd,
+            kind: h.agent.kind,
+            label: h.agent.label,
+            run: h.agent.run,
+            run_title: h.agent.run_title,
+            size: r.size,
+            lines: r.lines,
+            mtime: r.mtime,
+            captured_at: r.captured_at,
+        })
+        .collect();
+    out.sort_by_key(|s| std::cmp::Reverse(s.captured_at));
+    out
+}

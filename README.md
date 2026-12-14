@@ -49,6 +49,22 @@ harl --help                  # full command list
 
 The web UI and the CLI are available in English, Simplified Chinese and Japanese. The web UI follows the browser language and has a switcher in the sidebar; the CLI follows `HARL_LANG`, then `LC_ALL` / `LANG`, then the system language.
 
+## Use from Claude Code and other MCP clients
+
+harl is an MCP server, so an agent can look up past sessions, usage and the archive itself. All tools are read-only and nothing leaves the machine. With `harl serve` (or the service) running:
+
+```sh
+claude mcp add --transport http harl http://127.0.0.1:7461/mcp
+```
+
+For clients that only speak stdio (it reads the archive directly and does not need the server):
+
+```sh
+claude mcp add harl -- harl mcp
+```
+
+Tools: `list_projects`, `list_sessions`, `search_sessions`, `read_session`, `usage_summary` (tokens and time; no cost), `storage_status`.
+
 ## Badges and cards
 
 harl cloud receives hourly totals per model and harness: tokens, cost, sessions, time, and lines and characters changed by edit tools. Prompts, code, file paths and repository addresses never leave the machine. Every figure starts private; each one, and each project, can be made public or visible by link.

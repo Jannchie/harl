@@ -1,5 +1,6 @@
 //! harl CLI：capture / 查看 / 校验，以及 `serve` 起本地 web。
 
+mod api;
 mod capture;
 mod cloud;
 mod common;
@@ -9,6 +10,7 @@ mod derived;
 mod events;
 mod head;
 mod i18n;
+mod mcp;
 mod repo;
 mod serve;
 mod service;
@@ -111,6 +113,8 @@ enum Cmd {
         #[command(subcommand)]
         action: ServiceCmd,
     },
+    // MCP 服务器，走 stdio：给只支持 stdio 的客户端（HTTP 的在 harl serve 的 /mcp）
+    Mcp,
     // 起本地 HTTP，在浏览器里看会话
     Serve {
         #[arg(long, default_value = "127.0.0.1")]
@@ -381,21 +385,19 @@ fn cloud_logout(store: &Store) -> Result<()> {
 }
 
 fn status(store: &Store) -> Result<()> {
-    let s = store.stats()?;
-    let logical = s.logical_bytes;
-    println!("data dir   {}", store.root().display());
-    let machines = store.machines()?;
-    let host = machines.get(store.machine()).map(|m| m.hostname.as_str()).unwrap_or("?");
-    println!("machine    {}  ({host})", store.machine());
-    if machines.len() > 1 {
-        println!("machines   {}", machines.values().map(|m| m.hostname.as_str()).collect::<Vec<_>>().join(", "));
+    let s = api::status(store)?;
+    println!("data dir   {}", s.data_dir);
+    let host = s.machines.get(&s.machine).map(String::as_str).unwrap_or("?");
+    println!("machine    {}  ({host})", s.machine);
+    if s.machines.len() > 1 {
+        println!("machines   {}", s.machines.values().map(String::as_str).collect::<Vec<_>>().join(", "));
     }
     println!("sources    {}   ({} records)", s.sources, s.records);
-    println!("logical    {}   (latest snapshots)", human_bytes(logical));
+    println!("logical    {}   (latest snapshots)", human_bytes(s.logical_bytes));
     println!("packs      {}   {}   {} chunks", s.packs, human_bytes(s.pack_bytes), s.chunks);
     println!("index.db   {}", human_bytes(s.index_bytes));
-    if logical > 0 {
-        println!("ratio      {:.1}%  (packs / logical)", s.pack_bytes as f64 * 100.0 / logical as f64);
+    if let Some(ratio) = s.pack_ratio {
+        println!("ratio      {:.1}%  (packs / logical)", ratio * 100.0);
     }
     if let Some(c) = cloud::credentials(store.root())? {
         println!("cloud      {} @ {}  ({})", c.username, c.url, c.machine.name);
@@ -448,8 +450,7 @@ fn find_one(store: &Store, needle: &str) -> Result<Record> {
 
 fn cat(store: &Store, what: &str) -> Result<()> {
     // 64 位 hex 当 tree hash；tree 的编码由记录版本决定，所以也得先找到引用它的记录（哪台机器的都行）
-    let is_hash = what.len() == 64 && what.bytes().all(|b| b.is_ascii_hexdigit());
-    let rec = if is_hash {
+    let rec = if harl_core::store::is_tree_hash(what) {
         store.record_by_tree(what)?.with_context(|| t!("main.no_tree_record", tree = what))?
     } else {
         find_one(store, what)?
@@ -539,7 +540,7 @@ fn cloud_preview(store: &Store, config: &config::CloudConfig, json: bool) -> Res
     }
     let mut models: BTreeMap<(&str, &str), ModelAgg> = BTreeMap::new();
     for u in &up.usage {
-        machines.entry(&u.machine).or_default().1 += u.agg.tokens.prompt() + u.agg.tokens.output;
+        machines.entry(&u.machine).or_default().1 += u.agg.tokens.total();
         models.entry((&u.provider, &u.model)).or_default().add(&u.agg);
     }
     let known = store.machines()?;
@@ -581,7 +582,7 @@ fn cloud_preview(store: &Store, config: &config::CloudConfig, json: bool) -> Res
             p.wall_ms += a.counts.wall_ms;
         }
         for u in &up.project_usage {
-            projects.entry(&u.project).or_default().1 += u.agg.tokens.prompt() + u.agg.tokens.output;
+            projects.entry(&u.project).or_default().1 += u.agg.tokens.total();
         }
         let rows: Vec<Vec<String>> = config
             .projects
@@ -652,6 +653,10 @@ fn main() -> Result<()> {
         Cmd::Check { all } => check(&store, *all),
         Cmd::Cat { what } => cat(&store, what),
         Cmd::Events { needle } => print_events(&store, needle),
+        Cmd::Mcp => {
+            let repos = repo::Repos::open(store.root());
+            mcp::stdio(&mcp::Ctx { store: &store, repos: &repos })
+        }
         Cmd::Serve { host, port, open, no_watch, roots } => {
             let roots = if *no_watch { None } else { Some(capture::roots_or_default(roots)?) };
             let remote = config.remote.as_ref().map(sync::Remote::new).transpose()?;

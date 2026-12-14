@@ -2,6 +2,8 @@
 //! 大块 base64（图片、文件）换成占位 `harl:elided:<seq>:<序号>:<原长度>`，原文另取（`blob`）。
 //! 占位的格式和序号是和 web 的契约（web/src/api.ts 的 `ELIDED`）。
 
+use std::ops::ControlFlow;
+
 use anyhow::{Context, Result};
 use rust_i18n::t;
 use serde_json::Value;
@@ -18,33 +20,67 @@ pub fn each(store: &Store, rec: &Record, f: impl FnMut(Event) -> Result<()>) -> 
     normalize::normalize(provider, &rec.source, &lines, f)
 }
 
+/// 和 `each` 一样，但 f 返回 Break 就停下，不再往下归一化（找到要的就走）
+pub fn each_until(store: &Store, rec: &Record, mut f: impl FnMut(Event) -> ControlFlow<()>) -> Result<()> {
+    let res = each(store, rec, |ev| match f(ev) {
+        ControlFlow::Continue(()) => Ok(()),
+        ControlFlow::Break(()) => Err(Stop.into()),
+    });
+    match res {
+        Err(e) if !e.is::<Stop>() => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// normalize 没有提前结束的接口，`each_until` 用这个错误跳出去
+#[derive(Debug)]
+struct Stop;
+
+impl std::fmt::Display for Stop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("stop")
+    }
+}
+
+impl std::error::Error for Stop {}
+
+/// slim 形状的事件流：和 `each` 一样逐个给，大块 base64 已经换成占位
+pub fn each_slim(store: &Store, rec: &Record, mut f: impl FnMut(Event) -> Result<()>) -> Result<()> {
+    // 占位的序号在同一个 seq（源文件的一行，可能出好几个事件）里从 0 数
+    let mut ord = (u32::MAX, 0u32);
+    each(store, rec, |mut ev| {
+        if ord.0 != ev.seq {
+            ord = (ev.seq, 0);
+        }
+        let seq = ev.seq;
+        visit_blobs(&mut ev, &mut |s, at| {
+            let len = s.len() - at;
+            s.truncate(at);
+            s.push_str(&elided_marker(seq, ord.1, len));
+            ord.1 += 1;
+        });
+        f(ev)
+    })
+}
+
 /// 一个快照的 canonical 事件，序列化成 JSON 数组；slim 时大块 base64 换成占位
 pub fn json(store: &Store, rec: &Record, slim: bool) -> Result<Vec<u8>> {
     // 直接序列化成 JSON 数组的字节，省得先攒一个 Vec<Event> 再序列化一遍
     let mut out = b"[".to_vec();
     let mut first = true;
-    // 占位的序号在同一个 seq（源文件的一行，可能出好几个事件）里从 0 数
-    let mut ord = (u32::MAX, 0u32);
-    each(store, rec, |mut ev| {
+    let mut push = |ev: Event| {
         if !first {
             out.push(b',');
         }
         first = false;
-        if slim {
-            if ord.0 != ev.seq {
-                ord = (ev.seq, 0);
-            }
-            let seq = ev.seq;
-            visit_blobs(&mut ev, &mut |s, at| {
-                let len = s.len() - at;
-                s.truncate(at);
-                s.push_str(&elided_marker(seq, ord.1, len));
-                ord.1 += 1;
-            });
-        }
         serde_json::to_writer(&mut out, &ev)?;
         Ok(())
-    })?;
+    };
+    if slim {
+        each_slim(store, rec, &mut push)?
+    } else {
+        each(store, rec, &mut push)?
+    }
     out.push(b']');
     Ok(out)
 }
@@ -53,10 +89,10 @@ pub fn json(store: &Store, rec: &Record, slim: bool) -> Result<Vec<u8>> {
 pub fn blob(store: &Store, rec: &Record, seq: u32, ord: u32) -> Result<Option<String>> {
     let mut n = 0u32;
     let mut found = None;
-    // 过了这一行就不用再往下
-    let res = each(store, rec, |mut ev| {
+    each_until(store, rec, |mut ev| {
+        // 过了这一行就不用再往下
         if ev.seq > seq {
-            anyhow::bail!(PastSeq);
+            return ControlFlow::Break(());
         }
         if ev.seq == seq && found.is_none() {
             visit_blobs(&mut ev, &mut |s, at| {
@@ -66,25 +102,10 @@ pub fn blob(store: &Store, rec: &Record, seq: u32, ord: u32) -> Result<Option<St
                 n += 1;
             });
         }
-        Ok(())
-    });
-    match res {
-        Err(e) if !e.is::<PastSeq>() => Err(e),
-        _ => Ok(found),
-    }
+        ControlFlow::Continue(())
+    })?;
+    Ok(found)
 }
-
-/// 取原文时提前停下 normalize 用的哨兵
-#[derive(Debug)]
-struct PastSeq;
-
-impl std::fmt::Display for PastSeq {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("past seq")
-    }
-}
-
-impl std::error::Error for PastSeq {}
 
 /// 短于这个长度的 base64 不省略：省不了多少，还要多一次请求
 const ELIDE_MIN: usize = 1024;

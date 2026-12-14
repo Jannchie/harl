@@ -1,0 +1,58 @@
+_version = 2
+
+# MCP 服务器（crates/harl/src/mcp.rs）的错误信息：工具错误会给到模型，HTTP 的 403 / 400 给客户端
+
+["mcp.no_method"]
+en = "Unknown method: %{method}"
+zh-CN = "不认识的方法：%{method}"
+ja = "不明なメソッド: %{method}"
+
+["mcp.no_tool"]
+en = "Unknown tool: %{name}"
+zh-CN = "没有这个工具：%{name}"
+ja = "不明なツール: %{name}"
+
+["mcp.bad_args"]
+en = "Invalid arguments: %{error}"
+zh-CN = "参数不对：%{error}"
+ja = "引数が正しくありません: %{error}"
+
+["mcp.no_project"]
+en = "No project matches %{project}; list_projects shows the projects"
+zh-CN = "没有和 %{project} 对得上的项目；list_projects 能列出所有项目"
+ja = "%{project} に一致するプロジェクトはありません。list_projects でプロジェクトを一覧できます"
+
+["mcp.empty_query"]
+en = "The query is empty"
+zh-CN = "搜索词是空的"
+ja = "検索語が空です"
+
+["mcp.no_session"]
+en = "No session %{id}; use an id from list_sessions or search_sessions"
+zh-CN = "没有会话 %{id}；用 list_sessions 或 search_sessions 给的 id"
+ja = "セッション %{id} はありません。list_sessions か search_sessions が返す id を使ってください"
+
+["mcp.many_sessions"]
+en = "%{n} sessions match %{id}; give more of the id"
+zh-CN = "有 %{n} 个会话对得上 %{id}；把 id 写长一点"
+ja = "%{id} に一致するセッションが %{n} 件あります。id をもっと長く指定してください"
+
+["mcp.bad_mode"]
+en = "Unknown mode %{mode}: use conversation or events"
+zh-CN = "不认识的 mode %{mode}：用 conversation 或 events"
+ja = "不明な mode %{mode}: conversation か events を指定してください"
+
+["mcp.origin_forbidden"]
+en = "Only requests from this machine are accepted (Origin must be localhost)"
+zh-CN = "只接受本机发起的请求（Origin 必须是本机）"
+ja = "このマシンからのリクエストのみ受け付けます（Origin は localhost である必要があります）"
+
+["mcp.bad_protocol_version"]
+en = "Unsupported MCP-Protocol-Version: %{version}"
+zh-CN = "不支持的 MCP-Protocol-Version：%{version}"
+ja = "サポートしていない MCP-Protocol-Version: %{version}"
+
+["mcp.stdin"]
+en = "failed to read stdin"
+zh-CN = "读 stdin 失败"
+ja = "stdin の読み込みに失敗しました"

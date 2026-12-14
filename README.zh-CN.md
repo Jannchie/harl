@@ -49,6 +49,22 @@ harl --help                  # 完整命令列表
 
 Web 界面与命令行均支持英文、简体中文和日文。Web 界面跟随浏览器语言，侧栏中可切换；命令行依次读取 `HARL_LANG`、`LC_ALL` / `LANG` 和系统语言。
 
+## 在 Claude Code 等 MCP 客户端里用
+
+harl 是一个 MCP 服务器，agent 可以直接查过去的会话、用量和归档本身。所有工具都只读，数据不出本机。`harl serve`（或开机自启的服务）在跑时：
+
+```sh
+claude mcp add --transport http harl http://127.0.0.1:7461/mcp
+```
+
+只支持 stdio 的客户端用这个（直接读归档，不需要服务在跑）：
+
+```sh
+claude mcp add harl -- harl mcp
+```
+
+工具：`list_projects`、`list_sessions`、`search_sessions`、`read_session`、`usage_summary`（tokens 和时长，不含费用）、`storage_status`。
+
 ## 徽章与卡片
 
 harl cloud 只接收按模型和 harness 统计的每小时合计：tokens、费用、会话数、时长，以及编辑工具增删的行数和字符数。提示词、代码、文件路径和仓库地址都不会离开本机。所有数字默认私有，每一项、每个项目都可以单独设为公开或凭链接可见。
