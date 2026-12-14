@@ -75,6 +75,12 @@ harl cloud project add     # inside a repository: report it as a project of its 
 harl cloud preview         # show what would be uploaded, without sending anything
 ```
 
+harl cloud is also a remote MCP server. Add `https://harl.jannchie.com/mcp` to Claude, Claude Code, Cursor or any MCP client, approve it once in the browser, and ask about your usage, change visibility or get badge markdown from the chat:
+
+```sh
+claude mcp add --transport http harl https://harl.jannchie.com/mcp
+```
+
 Badges and cards are configured and copied at [harl.jannchie.com/embeds](https://harl.jannchie.com/embeds). The images below are this repository's own usage, counted by harl:
 
 <p>

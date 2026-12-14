@@ -2,7 +2,7 @@
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
 import { ref } from 'vue'
-import type { Level, Me, SignedIn, Visibility } from './api'
+import type { AppInfo, Level, Me, SignedIn, Visibility } from './api'
 import { ApiError, api } from './api'
 
 /** null：没登录；undefined：还没问过服务端 */
@@ -185,6 +185,16 @@ export async function setProjectLevel(name: string, level: Level) {
 /** 生成或重置只读 key：带着旧 key 的链接全部失效 */
 export async function resetReadKey() {
   me.value = await api<Me>('POST', '/v1/me/read-key', {})
+}
+
+/** 授权过的应用（MCP 客户端） */
+export async function listApps() {
+  return (await api<{ apps: AppInfo[] }>('GET', '/v1/me/apps')).apps
+}
+
+/** 断开一个应用，回剩下的 */
+export async function revokeApp(id: number) {
+  return (await api<{ apps: AppInfo[] }>('DELETE', `/v1/me/apps/${id}`)).apps
 }
 
 export async function deleteAccount() {

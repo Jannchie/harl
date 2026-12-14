@@ -12,8 +12,8 @@ export interface D1Statement {
 
 export interface D1 {
   prepare: (sql: string) => D1Statement
-  /** 一批语句在一个事务里 */
-  batch: (statements: D1Statement[]) => Promise<unknown>
+  /** 一批语句在一个事务里；结果和语句一一对应 */
+  batch: (statements: D1Statement[]) => Promise<{ meta: { changes: number } }[]>
 }
 
 export interface User {
@@ -195,6 +195,37 @@ export interface TokenIdentity {
   machine_name: string
 }
 
+/** 一个动态注册的 MCP 客户端（oauth_clients 表）；redirect_uris 已经解析 */
+export interface OAuthClient {
+  id: string
+  name: string
+  uri: string
+  redirect_uris: string[]
+  created_at: number
+}
+
+/** 一个访问令牌对应的账号和授权 */
+export interface OAuthIdentity {
+  user_id: number
+  username: string
+  grant_id: number
+  client_id: string
+  scope: string
+  /** 授权上次用的时间：一分钟内用过就不再写 */
+  last_used: number
+}
+
+/** 设置页列出的一次授权 */
+export interface OAuthGrantInfo {
+  id: number
+  name: string
+  uri: string
+  redirect_uris: string
+  scope: string
+  created_at: number
+  last_used: number
+}
+
 const USER_COLS = "id, username, webauthn_id, created_at, visibility, read_key, github_id, github_login, github_shown, recovery_hash <> '' AS has_recovery"
 
 export class Db {
@@ -324,7 +355,7 @@ export class Db {
 
   /** 删号：账号名下的东西一起删，一个事务 */
   async purgeUser(userId: number) {
-    const tables = ['passkeys', 'sessions', 'flows', 'oauth_states', 'device_grants', 'machines', 'tokens', 'usage', 'activity', 'project_usage', 'project_activity', 'projects']
+    const tables = ['passkeys', 'sessions', 'flows', 'oauth_states', 'device_grants', 'machines', 'tokens', 'usage', 'activity', 'project_usage', 'project_activity', 'projects', 'oauth_grants', 'oauth_codes', 'oauth_tokens']
     await this.d1.batch([
       ...tables.map(t => this.q(`DELETE FROM ${t} WHERE user_id = ?`, userId)),
       this.q('DELETE FROM users WHERE id = ?', userId),
@@ -782,6 +813,127 @@ export class Db {
     return { ...a!, tokens: u!.tokens }
   }
 
+  // ---------- MCP 的 OAuth ----------
+
+  async putClient(c: { id: string, name: string, uri: string, redirect_uris: string[] }, now: number) {
+    await this.q('INSERT INTO oauth_clients (id, name, uri, redirect_uris, created_at) VALUES (?, ?, ?, ?, ?)', c.id, c.name, c.uri, JSON.stringify(c.redirect_uris), now).run()
+  }
+
+  async client(id: string): Promise<OAuthClient | null> {
+    const r = await this.q('SELECT * FROM oauth_clients WHERE id = ?', id).first<Omit<OAuthClient, 'redirect_uris'> & { redirect_uris: string }>()
+    return r && { ...r, redirect_uris: JSON.parse(r.redirect_uris) as string[] }
+  }
+
+  /** 这个账号有没有授权过这个客户端（确认页上提示"之前允许过"） */
+  hasOAuthGrant(userId: number, clientId: string) {
+    return this.q('SELECT 1 AS x FROM oauth_grants WHERE user_id = ? AND client_id = ?', userId, clientId).first()
+  }
+
+  /** 账号已经不在了（确认和删号撞上）就不建，返回 false */
+  async putCode(c: { hash: string, user_id: number, client_id: string, redirect_uri: string, challenge: string, scope: string, expires_at: number }) {
+    const r = await this.q(
+      'INSERT INTO oauth_codes (hash, user_id, client_id, redirect_uri, challenge, scope, expires_at) SELECT ?, id, ?, ?, ?, ?, ? FROM users WHERE id = ?',
+      c.hash,
+      c.client_id,
+      c.redirect_uri,
+      c.challenge,
+      c.scope,
+      c.expires_at,
+      c.user_id,
+    ).run()
+    return r.meta.changes > 0
+  }
+
+  /** 取出并作废：同一个授权码只能换一次 */
+  async takeCode(hash: string, now: number) {
+    const c = await this.q('DELETE FROM oauth_codes WHERE hash = ? RETURNING *', hash).first<{ user_id: number, client_id: string, redirect_uri: string, challenge: string, scope: string, expires_at: number }>()
+    return c && c.expires_at > now ? c : null
+  }
+
+  /**
+   * 授权码换令牌，一个事务：建（或更新范围）这个账号对这个客户端的授权，发一对访问令牌和刷新令牌。
+   * 账号不在了什么都不建，返回 false
+   */
+  async grantTokens(g: { user_id: number, client_id: string, scope: string }, tokens: { hash: string, kind: 'access' | 'refresh', expires_at: number }[], now: number) {
+    const grant = 'FROM oauth_grants g JOIN users u ON u.id = g.user_id WHERE g.user_id = ? AND g.client_id = ?'
+    const [upsert] = await this.d1.batch([
+      this.q(
+        `INSERT INTO oauth_grants (user_id, client_id, scope, created_at, last_used) SELECT id, ?, ?, ?, ? FROM users WHERE id = ?
+         ON CONFLICT (user_id, client_id) DO UPDATE SET scope = excluded.scope, last_used = excluded.last_used`,
+        g.client_id,
+        g.scope,
+        now,
+        now,
+        g.user_id,
+      ),
+      ...tokens.map(t => this.q(`INSERT INTO oauth_tokens (hash, grant_id, user_id, kind, expires_at) SELECT ?, g.id, g.user_id, ?, ? ${grant}`, t.hash, t.kind, t.expires_at, g.user_id, g.client_id)),
+    ])
+    return (upsert?.meta.changes ?? 0) > 0
+  }
+
+  /** 给已有的授权再发令牌（刷新时用）；授权已经被吊销了什么都不发，返回 false */
+  async addTokens(grantId: number, tokens: { hash: string, kind: 'access' | 'refresh', expires_at: number }[]) {
+    const results = await this.d1.batch(
+      tokens.map(t => this.q('INSERT INTO oauth_tokens (hash, grant_id, user_id, kind, expires_at) SELECT ?, id, user_id, ?, ? FROM oauth_grants WHERE id = ?', t.hash, t.kind, t.expires_at, grantId)),
+    )
+    return results.every(r => r.meta.changes > 0)
+  }
+
+  /** 一个令牌和它所属的授权；没有这个令牌是 null。过没过期、用没用过由调用方判断 */
+  oauthToken(hash: string) {
+    return this.q(
+      `SELECT t.grant_id, t.user_id, t.kind, t.used, t.expires_at, g.client_id, g.scope
+       FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE t.hash = ?`,
+      hash,
+    ).first<{ grant_id: number, user_id: number, kind: 'access' | 'refresh', used: number, expires_at: number, client_id: string, scope: string }>()
+  }
+
+  /** 把刷新令牌记成用过了；已经用过（另一个请求抢先）返回 false */
+  async useRefresh(hash: string) {
+    const r = await this.q("UPDATE oauth_tokens SET used = 1 WHERE hash = ? AND kind = 'refresh' AND used = 0", hash).run()
+    return r.meta.changes > 0
+  }
+
+  /** 访问令牌对应的账号和授权；过期的、账号不在了的不算数 */
+  oauthIdentity(hash: string, now: number) {
+    return this.q(
+      `SELECT t.user_id, u.username, t.grant_id, g.client_id, g.scope, g.last_used
+       FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN users u ON u.id = t.user_id
+       WHERE t.hash = ? AND t.kind = 'access' AND t.expires_at > ?`,
+      hash,
+      now,
+    ).first<OAuthIdentity>()
+  }
+
+  /** 记一下授权刚用过 */
+  async touchOAuthGrant(id: number, now: number) {
+    await this.q('UPDATE oauth_grants SET last_used = ? WHERE id = ?', now, id).run()
+  }
+
+  async deleteOAuthToken(hash: string) {
+    await this.q('DELETE FROM oauth_tokens WHERE hash = ?', hash).run()
+  }
+
+  /** 吊销一次授权和它的全部令牌。给了 userId 就只删这个账号的；没有这次授权返回 false */
+  async revokeOAuthGrant(id: number, userId?: number) {
+    const owned = userId === undefined ? '' : ' AND user_id = ?'
+    const args = userId === undefined ? [id] : [id, userId]
+    const results = await this.d1.batch([
+      this.q(`DELETE FROM oauth_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE id = ?${owned})`, ...args),
+      this.q(`DELETE FROM oauth_grants WHERE id = ?${owned}`, ...args),
+    ])
+    return (results[1]?.meta.changes ?? 0) > 0
+  }
+
+  async grantsOf(userId: number) {
+    const r = await this.q(
+      `SELECT g.id, c.name, c.uri, c.redirect_uris, g.scope, g.created_at, g.last_used
+       FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE g.user_id = ? ORDER BY g.created_at`,
+      userId,
+    ).all<OAuthGrantInfo>()
+    return r.results
+  }
+
   // ---------- 限流与清理 ----------
 
   /** 这个 key 在这一分钟里第几次了（含这一次） */
@@ -816,6 +968,11 @@ export class Db {
       this.q('DELETE FROM github_signups WHERE expires_at <= ?', now),
       this.q('DELETE FROM sessions WHERE expires_at <= ?', now),
       this.q('DELETE FROM device_grants WHERE expires_at <= ?', now),
+      this.q('DELETE FROM oauth_codes WHERE expires_at <= ?', now),
+      this.q('DELETE FROM oauth_tokens WHERE expires_at <= ?', now),
+      // 没有令牌了的授权留着：设置页上还看得到，客户端也可能再来刷新——刷新令牌过期了它就得重新授权，那时会更新这一行
+      // 注册了却一个月都没人授权过的客户端删掉（随手注册的、授权半途放弃的）
+      this.q('DELETE FROM oauth_clients WHERE created_at <= ? AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = oauth_clients.id)', now - 30 * 86_400_000),
       this.q('DELETE FROM attempts WHERE minute < ?', Math.floor(now / 60_000) - 60),
     ])
   }

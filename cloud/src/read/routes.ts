@@ -76,11 +76,20 @@ const NO_SUCH_PROJECT = '?'
  * "问了一个不存在的项目"，谁都能拿它把别人公开的徽章刷成 private；先转小写再比也不行，有的字符转完小写才变成字母
  * （U+212A 开尔文符号转成 k）。名字合规之后只有 ASCII，这时再转小写才是安全的
  */
-function projectParam(q: URLSearchParams): string | null {
-  const raw = q.get('project')
+export function parseProject(raw: string | null): string | null {
   if (raw === null || raw === '') return null
   return PROJECT_NAME.test(raw) ? raw.toLowerCase() : NO_SUCH_PROJECT
 }
+
+const projectParam = (q: URLSearchParams) => parseProject(q.get('project'))
+
+/** parseProject 认出来的名字对应的项目；没有（或者名字不合规）是 undefined */
+export function findProject(projects: Project[], asked: string | null): Project | undefined {
+  return asked === null || asked === NO_SUCH_PROJECT ? undefined : projects.find(p => p.name.toLowerCase() === asked)
+}
+
+/** 地址上决定取哪份数据的两个参数：项目（已经过 parseProject）和时区（秒） */
+const whereOf = (q: URLSearchParams) => ({ project: projectParam(q), tz: tzSeconds(q.get('tz')) })
 
 /** 数据的参数：范围、时区、只读 key、项目。时区写成什么样都先夹成整数分钟 */
 function dataParams(q: URLSearchParams, range: string) {
@@ -88,30 +97,37 @@ function dataParams(q: URLSearchParams, range: string) {
 }
 
 /** 这一分钟的额度用完了 */
-const BUSY = Symbol('busy')
+export const BUSY = Symbol('busy')
 const busy = () => fail('slow_down', 429)
 
 /**
- * 按访问者裁剪过的汇总；`only` 是这次要用的面（徽章只要一个，卡片要一到两个）。没有这个用户、范围写错了都是 null。
+ * 按访问者裁剪过的汇总；`where` 是项目（parseProject 的结果）和时区。`only` 是这次要用的面（徽章只要一个，卡片要一到两个）。没有这个用户、范围写错了都是 null。
  * `own` 是本人在看自己（包括"以访客身份预览"）：额度和别人来读的分开，别人把这个账号刷满了，本人照样看得到。
  *
- * 地址上带了 `project` 就只算那一个项目，看得到哪些面由这个项目自己的级别定（见 projectVisibility）。
+ * 问了项目就只算那一个项目，看得到哪些面由这个项目自己的级别定（见 projectVisibility）。
  * 没有这个项目和"有，但对你不公开"是同一个样子——一个面都看不到——不然换着名字试就能知道别人有哪些项目。
  * `projects` 是调用的人已经查好的项目列表，没给就在这里查
  */
-async function publicSummary(c: Ctx, user: User | null, viewer: Viewer, rangeKey: string, opts: { only?: Facet[], own?: boolean, projects?: Project[] } = {}): Promise<Summary | null | typeof BUSY> {
+export async function publicSummary(
+  c: Ctx,
+  user: User | null,
+  viewer: Viewer,
+  rangeKey: string,
+  where: { project: string | null, tz: number },
+  opts: { only?: Facet[], own?: boolean, projects?: Project[] } = {},
+): Promise<Summary | null | typeof BUSY> {
   if (!user) return null
-  const asked = projectParam(c.url.searchParams)
+  const asked = where.project
   const account = parseVisibility(user.visibility)
   let visible = visibleFacets(account, viewer)
   let project: string | null = null
   if (asked !== null) {
-    const known = asked === NO_SUCH_PROJECT ? undefined : (opts.projects ?? await c.db.projectsOf(user.id)).find(p => p.name.toLowerCase() === asked)
+    const known = asked === NO_SUCH_PROJECT ? undefined : findProject(opts.projects ?? await c.db.projectsOf(user.id), asked)
     visible = known ? visibleFacets(projectVisibility(account, parseLevel(known.level)), viewer) : []
     project = known?.name ?? null
   }
   // 看不到活动面的人只能问粗的范围（见 range.ts）：不然合计挪着范围和时区一减，就是每天、每小时的数
-  const range = parseRange(rangeKey, tzSeconds(c.url.searchParams.get('tz')), c.now, visible.includes('activity'))
+  const range = parseRange(rangeKey, where.tz, c.now, visible.includes('activity'))
   if (!range) return null
   const facets = opts.only ? visible.filter(f => opts.only!.includes(f)) : visible
   // 什么都看不到就不查库，也不占额度；要查的才记数
@@ -134,7 +150,7 @@ export async function readRoutes(c: Ctx): Promise<Response | null> {
     const answer = async (user: User | null, viewer: Viewer, cache: Record<string, string>, own = false) => {
       if (!user) return fail('not_found', 404)
       const projects = await c.db.projectsOf(user.id)
-      const s = await publicSummary(c, user, viewer, rangeKey, { own, projects })
+      const s = await publicSummary(c, user, viewer, rangeKey, whereOf(q), { own, projects })
       if (s === BUSY) return busy()
       if (!s) return fail('bad_range')
       // 这个访问者能单独打开的项目，页面拿它做筛选
@@ -181,7 +197,7 @@ export async function readRoutes(c: Ctx): Promise<Response | null> {
     return guarded(c, { ...dataParams(q, rangeKey), lang }, `embed:${name}`, async () => {
       const user = await c.db.userByName(name)
       const viewer: Viewer = user && keyMatches(user.read_key, q.get('key')) ? 'key' : 'anon'
-      const s = await publicSummary(c, user, viewer, rangeKey, { only: [METRIC_FACET[metric as Metric]] })
+      const s = await publicSummary(c, user, viewer, rangeKey, whereOf(q), { only: [METRIC_FACET[metric as Metric]] })
       return s === BUSY ? busy() : json(badge(metric as Metric, s, lang), 200, publicCache)
     })
   }
@@ -214,7 +230,7 @@ export async function readRoutes(c: Ctx): Promise<Response | null> {
     return guarded(c, { ...dataParams(q, rangeKey), ...look }, `embed:${name}`, async () => {
       const user = await c.db.userByName(name)
       const viewer: Viewer = user && keyMatches(user.read_key, q.get('key')) ? 'key' : 'anon'
-      const s = await publicSummary(c, user, viewer, rangeKey, { only: CARD_FACETS[kind as CardKind] })
+      const s = await publicSummary(c, user, viewer, rangeKey, whereOf(q), { only: CARD_FACETS[kind as CardKind] })
       return s === BUSY ? busy() : draw(s)
     })
   }

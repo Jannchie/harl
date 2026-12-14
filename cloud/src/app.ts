@@ -3,11 +3,13 @@
 import { accountRoutes } from './auth/account.ts'
 import { deviceRoutes } from './auth/device.ts'
 import { githubRoutes } from './auth/github.ts'
+import { oauthRoutes } from './auth/oauth.ts'
 import type { Ctx } from './auth/session.ts'
 import type { D1 } from './db.ts'
 import { Db } from './db.ts'
 import { fail, sourceOf } from './http.ts'
 import { ingestRoutes } from './ingest.ts'
+import { mcpRoutes } from './mcp.ts'
 import { readRoutes } from './read/routes.ts'
 
 export interface Env {
@@ -41,24 +43,48 @@ async function page(req: Request, env: Env): Promise<Response> {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
 }
 
-/** 接口之外还有两类地址归 Worker 自己答：徽章和卡片 */
+/**
+ * 给别的站点的程序调的地址：MCP、OAuth 的令牌和注册端点、元数据。它们只认请求里的令牌和参数、从不认 Cookie，
+ * 所以放开跨站（浏览器里跑的 MCP 客户端要用），也不做下面那道 Origin 检查
+ */
+const OPEN = /^\/mcp$|^\/oauth\/|^\/\.well-known\//
+/** 接口之外归 Worker 自己答的地址：徽章和卡片，加上上面那些 */
 const API = /^\/(v1|badge|card)\//
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version',
+  'access-control-expose-headers': 'www-authenticate',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-max-age': '86400',
+}
+
+function withCors(res: Response): Response {
+  const headers = new Headers(res.headers)
+  for (const [k, v] of Object.entries(CORS)) headers.set(k, v)
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
+}
 
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
   const url = new URL(req.url)
-  if (!API.test(url.pathname)) return page(req, env)
+  const open = OPEN.test(url.pathname)
+  if (!open && !API.test(url.pathname)) return page(req, env)
+  if (open && req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
+  const res = await route(req, url, env, now, open)
+  return open ? withCors(res) : res
+}
 
+async function route(req: Request, url: URL, env: Env, now: number, open: boolean): Promise<Response> {
   const origin = env.ORIGIN ?? url.origin
   // 浏览器发来的跨站写请求一律拒掉（不带 Origin 的是命令行，它不认 Cookie，见 sessionUser）
   const from = req.headers.get('origin')
-  if (req.method !== 'GET' && req.method !== 'HEAD' && from && from !== origin) return fail('bad_origin', 403)
+  if (!open && req.method !== 'GET' && req.method !== 'HEAD' && from && from !== origin) return fail('bad_origin', 403)
 
   const github = env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
     ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET, fetch: env.OUTBOUND ?? ((i: RequestInfo | URL, o?: RequestInit) => fetch(i, o)) }
     : undefined
   const c: Ctx = { req, url, db: new Db(env.DB), now, origin, ip: sourceOf(req.headers.get('cf-connecting-ip')), readLimit: env.READS, github }
   try {
-    return (await readRoutes(c)) ?? (await githubRoutes(c)) ?? (await accountRoutes(c)) ?? (await deviceRoutes(c)) ?? (await ingestRoutes(c)) ?? fail('not_found', 404)
+    return (await mcpRoutes(c)) ?? (await oauthRoutes(c)) ?? (await readRoutes(c)) ?? (await githubRoutes(c)) ?? (await accountRoutes(c)) ?? (await deviceRoutes(c)) ?? (await ingestRoutes(c)) ?? fail('not_found', 404)
   }
   catch (e) {
     console.error(e)

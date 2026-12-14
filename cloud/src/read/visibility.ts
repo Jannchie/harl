@@ -18,6 +18,11 @@ export type Visibility = Record<Facet, Level>
 const rank = (l: Level) => LEVELS.indexOf(l)
 const consistent = (v: Visibility) => FACETS.every(f => rank(v[f]) <= rank(v.totals))
 
+/** 几个级别里最严的那个 */
+export function strictest(levels: Level[]): Level {
+  return levels.reduce((a, b) => (rank(a) <= rank(b) ? a : b))
+}
+
 /** owner：登录的本人；key：带着对的只读 key；anon：其余所有人 */
 export type Viewer = 'owner' | 'key' | 'anon'
 

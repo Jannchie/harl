@@ -21,6 +21,8 @@ export const router = createRouter({
     { path: '/settings', name: 'settings', component: () => import('./pages/SettingsPage.vue'), meta: { auth: true } },
     { path: '/login', name: 'login', component: () => import('./pages/LoginPage.vue'), meta: { bare: true } },
     { path: '/device', name: 'device', component: () => import('./pages/DevicePage.vue'), meta: { bare: true, auth: true } },
+    // MCP 客户端的 OAuth 授权确认页（服务端元数据里的 authorization_endpoint）
+    { path: '/authorize', name: 'authorize', component: () => import('./pages/AuthorizePage.vue'), meta: { bare: true, auth: true } },
     { path: '/:rest(.*)*', redirect: '/' },
   ],
 })

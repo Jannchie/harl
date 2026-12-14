@@ -9,7 +9,7 @@
 // state 一次一用，只存 sha256；同时种在 HttpOnly Cookie 里，回调时两边对得上才认——别人拿着自己的授权码
 // 骗你的浏览器访问回调，Cookie 对不上，登不进他的账号。回调是从 github.com 跳回来的顶层导航，SameSite=Lax 的 Cookie 会带上。
 
-import { base64url, body, fail, json, randomHex, randomToken, readCookie, sha256 } from '../http.ts'
+import { body, fail, json, pkceChallenge, randomHex, randomToken, readCookie, sha256 } from '../http.ts'
 import { me, RESERVED, USERNAME } from './account.ts'
 import { reverify } from './proof.ts'
 import type { Ctx } from './session.ts'
@@ -54,7 +54,7 @@ async function begin(c: Ctx, purpose: 'login' | 'link' | 'reauth', userId: numbe
   const gh = c.github!
   const state = randomToken()
   const verifier = randomToken()
-  const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+  const challenge = await pkceChallenge(verifier)
   await c.db.putOAuthState({ id: await sha256(state), purpose, verifier, user_id: userId, next, expires_at: c.now + STATE_MS })
   const u = new URL('https://github.com/login/oauth/authorize')
   u.searchParams.set('client_id', gh.clientId)

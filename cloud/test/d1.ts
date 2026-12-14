@@ -23,8 +23,10 @@ export function memoryD1(): D1 {
     batch: async (statements) => {
       db.exec('BEGIN')
       try {
-        for (const s of statements) await s.run()
+        const results = []
+        for (const s of statements) results.push(await s.run())
         db.exec('COMMIT')
+        return results
       }
       catch (e) {
         db.exec('ROLLBACK')
