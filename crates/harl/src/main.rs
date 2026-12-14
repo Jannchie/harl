@@ -195,6 +195,8 @@ enum ServiceCmd {
     Uninstall,
     Start,
     Stop,
+    // 停下再起来：换了配置、或者想让后台的 serve 马上用上新装的二进制
+    Restart,
     // 是否已安装、是否在运行、日志在哪
     Status,
 }
@@ -634,6 +636,7 @@ fn main() -> Result<()> {
             ServiceCmd::Uninstall => service::uninstall(&data_dir),
             ServiceCmd::Start => service::start(&data_dir),
             ServiceCmd::Stop => service::stop(&data_dir),
+            ServiceCmd::Restart => service::restart(&data_dir),
             ServiceCmd::Status => service::status(&data_dir),
         };
     }

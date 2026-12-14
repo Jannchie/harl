@@ -124,7 +124,7 @@ aws_region = "auto"
 
 仅负责采集的机器执行 `harl service install --agent`：只采集与同步，不启动 Web 界面。双向同步均为增量；`harl sync` 可手动同步一次。
 
-开机自启均为用户级：Windows 通过 HKCU Run 启动无窗口的 `harlw.exe`（日志位于 `~/.harl/logs/harl.log`），macOS 使用 launchd agent，Linux 使用 systemd 用户服务（服务器上无登录会话时需执行一次 `sudo loginctl enable-linger $USER`）。
+开机自启均为用户级：Windows 通过 HKCU Run 启动无窗口的 `harlw.exe`（日志位于 `~/.harl/logs/harl.log`），macOS 使用 launchd agent，Linux 使用 systemd 用户服务（服务器上无登录会话时需执行一次 `sudo loginctl enable-linger $USER`）。用 `harl service start`、`stop`、`restart`、`status` 控制。
 
 ## 从源码构建
 
