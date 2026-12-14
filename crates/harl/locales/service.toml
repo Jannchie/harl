@@ -75,6 +75,11 @@ en = "Stopped"
 zh-CN = "已停止"
 ja = "停止しました"
 
+["service.restarted"]
+en = "Restarted"
+zh-CN = "已重启"
+ja = "再起動しました"
+
 ["service.harlw_not_exited"]
 en = "harlw did not exit"
 zh-CN = "harlw 没有退出"

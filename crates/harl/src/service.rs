@@ -57,6 +57,14 @@ pub fn stop(data_dir: &Path) -> Result<()> {
     imp::stop(data_dir)
 }
 
+/// 停下再起来；没在跑就直接起。没安装是错误
+pub fn restart(data_dir: &Path) -> Result<()> {
+    if imp::installed(data_dir)?.is_none() {
+        bail!(t!("service.install_first"));
+    }
+    imp::restart(data_dir)
+}
+
 pub fn status(data_dir: &Path) -> Result<()> {
     match imp::installed(data_dir)? {
         Some(cmd) => println!("{}", t!("service.installed", cmd = cmd)),
@@ -134,6 +142,12 @@ mod imp {
         Command::new("cmd").raw_arg(format!("/c start \"\" {line}")).creation_flags(0x0800_0000).spawn()?;
         println!("{}", t!("service.started"));
         Ok(())
+    }
+
+    /// stop 会等 harlw 真的退出，之后再按注册表里的命令起来
+    pub fn restart(data_dir: &Path) -> Result<()> {
+        stop(data_dir)?;
+        start(data_dir)
     }
 
     pub fn stop(data_dir: &Path) -> Result<()> {
@@ -250,6 +264,16 @@ mod imp {
         Ok(())
     }
 
+    /// 已载入就 kickstart -k（结束正在跑的再起），不用先 bootout 再 bootstrap：bootout 是异步的，紧接着 bootstrap 会失败
+    pub fn restart(data_dir: &Path) -> Result<()> {
+        if !running(data_dir)? {
+            return start(data_dir);
+        }
+        run(Command::new("launchctl").args(["kickstart", "-k", &format!("{}/{LABEL}", domain()?)]))?;
+        println!("{}", t!("service.restarted"));
+        Ok(())
+    }
+
     pub fn running(_: &Path) -> Result<bool> {
         Ok(Command::new("launchctl").args(["print", &format!("{}/{LABEL}", domain()?)]).output()?.status.success())
     }
@@ -320,6 +344,13 @@ mod imp {
 
     pub fn stop(_: &Path) -> Result<()> {
         systemctl(&["stop", "harl"]).map(drop)
+    }
+
+    /// 没在跑时 systemctl restart 也会起来
+    pub fn restart(_: &Path) -> Result<()> {
+        systemctl(&["restart", "harl"])?;
+        println!("{}", t!("service.restarted"));
+        Ok(())
     }
 
     pub fn running(_: &Path) -> Result<bool> {

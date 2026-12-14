@@ -227,6 +227,11 @@ en = "Stop the background service"
 zh-CN = "停止后台服务"
 ja = "バックグラウンドサービスを停止"
 
+["cli.service.restart.about"]
+en = "Restart the background service (starts it if it is not running)"
+zh-CN = "重启后台服务（没在跑就启动）"
+ja = "バックグラウンドサービスを再起動（動いていなければ起動）"
+
 ["cli.service.status.about"]
 en = "Whether it is installed and running, and where the logs are"
 zh-CN = "是否已安装、是否在运行、日志在哪"

@@ -124,7 +124,7 @@ aws_region = "auto"
 
 On a machine that only collects sessions, run `harl service install --agent`: it captures and syncs without starting the web UI. Sync is incremental in both directions; `harl sync` runs it once by hand (it pulls only if `pull` is on, or with `--pull-only`).
 
-Autostart is per user: a windowless `harlw.exe` launched from the HKCU Run key on Windows (logs in `~/.harl/logs/harl.log`), a launchd agent on macOS, and a systemd user service on Linux (run `sudo loginctl enable-linger $USER` on servers without a login session).
+Autostart is per user: a windowless `harlw.exe` launched from the HKCU Run key on Windows (logs in `~/.harl/logs/harl.log`), a launchd agent on macOS, and a systemd user service on Linux (run `sudo loginctl enable-linger $USER` on servers without a login session). `harl service start`, `stop`, `restart` and `status` control it.
 
 ## Build from source
 

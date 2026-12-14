@@ -124,7 +124,7 @@ aws_region = "auto"
 
 収集専用のマシンでは `harl service install --agent` を実行する。Web UI を起動せず、収集と同期のみを行う。同期は双方向とも差分で行われ、`harl sync` で手動実行もできる。
 
-自動起動はユーザー単位で設定される。Windows は HKCU Run からウィンドウなしの `harlw.exe` を起動し（ログは `~/.harl/logs/harl.log`）、macOS は launchd agent、Linux は systemd ユーザーサービスを使う（ログインセッションのないサーバーでは `sudo loginctl enable-linger $USER` を一度実行する）。
+自動起動はユーザー単位で設定される。Windows は HKCU Run からウィンドウなしの `harlw.exe` を起動し（ログは `~/.harl/logs/harl.log`）、macOS は launchd agent、Linux は systemd ユーザーサービスを使う（ログインセッションのないサーバーでは `sudo loginctl enable-linger $USER` を一度実行する）。`harl service start`、`stop`、`restart`、`status` で操作する。
 
 ## ソースからビルド
 
