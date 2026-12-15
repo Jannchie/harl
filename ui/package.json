@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    "./heat.css": "./src/heat.css"
+    "./heat.css": "./src/heat.css",
+    "./heat-scale": "./src/heatScale.ts"
   }
 }

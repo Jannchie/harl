@@ -1,15 +1,18 @@
 // 卡片：自己画的 SVG，给 README 和个人页面用。徽章只能放一个标签一个值，这里是放得下图的那几种。
 //
-// 版式统一：深色（或白色）圆角底，左上角图标加标题，右上角是谁的、什么范围。
-// 指标卡（tokens / cost / time / sessions）左边一个大数、和上一期比的涨跌、一行补充，右边一张小图：
+// 版式统一：深色（或白色）圆角底，左上角图标加标题，右上角是什么范围（只算一个项目时前面加项目名）。
+// 指标卡（tokens / cost / time / sessions）左边一个大数、和上一期比的涨跌，右边一张小图：
 // 改动卡（lines / chars）同样的版式，大数是新增和删除两个数，图是新增朝上、删除朝下的柱子。
-// 虚线网格、右侧刻度、峰值用空心点标出数值、最后一个点是带光圈的实心点。
+// 峰值标出数值（折线上用空心点），折线的最后一个点是带光圈的实心点。没有刻度和网格：读数靠大数和峰值。
+// 宽度是照 GitHub 定的：仓库 README 的正文宽 838px，一行要放得下两张（见 WIDTH）。
 //
 // 图的规矩（dataviz）：文字用文字色，不用系列色；两个以上的系列一定有图例；相邻的色块之间留 2px 的底色；
 // 柱子朝数据的一端是圆角、贴基线的一端是直的；量的大小用同一个色相由浅到深。分类色是用校验脚本跑过的。
 // 嵌在别人页面里的图没法量字宽，所以排版只用"左对齐"和"右对齐到一条线"；大数和单位放在同一个 <text> 里让它自己接上，
 // 唯一按字数估宽度的是涨跌那颗胶囊（只有箭头、数字和 %）。
 
+import type { HeatScale } from 'harl-ui/heat-scale'
+import { heatScale } from 'harl-ui/heat-scale'
 import { compact, duration, esc, usd } from './format.ts'
 import type { DayRow, Summary } from './summary.ts'
 import { CHURN } from './summary.ts'
@@ -71,7 +74,7 @@ interface Palette {
   /** 分类色，按这个顺序发，不循环：第 6 个起并进"其他" */
   series: string[]
   other: string
-  /** 同一个色相由浅到深（深色主题是由暗到亮），4 档，和 ui/src/tokens.css 的 --heat-1…4 相同 */
+  /** 同一个色相由浅到深（深色主题是由暗到亮），和 ui/src/heat.css 的 --heat-1…4 相同；日历在它们之间取连续的颜色 */
   ramp: string[]
 }
 
@@ -116,17 +119,17 @@ const WORDS: Record<Lang, Record<string, string>> = {
   'en': {
     tokens: 'Tokens', cost: 'Est. cost', sessions: 'Sessions', time: 'Agent time', models: 'Models', overview: 'Overview', activity: 'Activity',
     perDay: 'Tokens per day', perWeek: 'Tokens per week', perMonth: 'Tokens per month', other: 'Other', private: 'private', all: 'all time', days: 'last {n} days',
-    less: 'less', more: 'more', none: 'no data', avg: 'avg', peakOn: 'Peak {v} on {d}', activeDays: '{d} active days', perActive: '{v} per active day', sessionsDays: '{s} sessions · {d} active days', perSession: '{t} turns · {v} tokens per session', lines: 'Lines changed', chars: 'Characters changed', netDays: 'Net {n} · {d} days with edits', tokensTotal: '{v} tokens',
+    less: 'less', more: 'more', none: 'no data', activeDays: '{d} active days', lines: 'Lines changed', chars: 'Characters changed', tokensTotal: '{v} tokens',
   },
   'zh-CN': {
     tokens: 'Tokens', cost: '等价费用', sessions: '会话', time: 'Agent 时长', models: '模型', overview: '概览', activity: '活动',
     perDay: '每日 tokens', perWeek: '每周 tokens', perMonth: '每月 tokens', other: '其他', private: '未公开', all: '全部', days: '最近 {n} 天',
-    less: '少', more: '多', none: '没有数据', avg: '均值', peakOn: '峰值 {v}（{d}）', activeDays: '{d} 个活跃日', perActive: '每个活跃日 {v}', sessionsDays: '{s} 个会话 · {d} 个活跃日', perSession: '每个会话 {t} 轮 · {v} tokens', lines: '改动行数', chars: '改动字符数', netDays: '净增 {n} · {d} 天有改动', tokensTotal: '{v} tokens',
+    less: '少', more: '多', none: '没有数据', activeDays: '{d} 个活跃日', lines: '改动行数', chars: '改动字符数', tokensTotal: '{v} tokens',
   },
   'ja': {
     tokens: 'トークン', cost: '相当費用', sessions: 'セッション', time: 'Agent 時間', models: 'モデル', overview: '概要', activity: 'アクティビティ',
     perDay: '日別トークン', perWeek: '週別トークン', perMonth: '月別トークン', other: 'その他', private: '非公開', all: '全期間', days: '直近 {n} 日',
-    less: '少', more: '多', none: 'データなし', avg: '平均', peakOn: 'ピーク {v}（{d}）', activeDays: 'アクティブ {d} 日', perActive: 'アクティブ日あたり {v}', sessionsDays: '{s} セッション · アクティブ {d} 日', perSession: 'セッションあたり {t} ターン · {v} トークン', lines: '変更行数', chars: '変更文字数', netDays: '純増 {n} · 編集した日 {d} 日', tokensTotal: '{v} トークン',
+    less: '少', more: '多', none: 'データなし', activeDays: 'アクティブ {d} 日', lines: '変更行数', chars: '変更文字数', tokensTotal: '{v} トークン',
   },
 }
 
@@ -139,6 +142,8 @@ export interface CardOptions {
   /** 不写是这张卡默认的样子（CHART_DEFAULT） */
   chart?: Chart
   mode?: Mode
+  /** 日历的深浅按排名（默认）还是按数值 */
+  scale?: HeatScale
 }
 
 /** 累计：每个点加上它前面的全部 */
@@ -150,7 +155,8 @@ function running(values: number[]): number[] {
 const FONT = `-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'Noto Sans', sans-serif`
 const NUM = 'style="font-variant-numeric: tabular-nums"'
 const PAD = 18
-const WIDTH = 500
+/** 两张并排加中间一个空格不超过 838px（GitHub 仓库 README 的正文宽），留一点余量 */
+const WIDTH = 410
 /** 头部下面、正文开始的地方 */
 const TOP = 44
 
@@ -187,8 +193,8 @@ function rangeText(key: string, w: Record<string, string>): string {
   return key === 'all' ? w.all! : key
 }
 
-/** 右上角那行：谁的、哪个项目、什么范围 */
-const whoOf = (o: CardOptions) => [`@${o.username}`, ...(o.project ? [o.project] : [])].join(' · ')
+/** 右上角那行：哪个项目、什么范围。是谁的不画：嵌在谁的页面上就是谁的，替代文字（aria-label）里有 */
+const scopeOf = (o: CardOptions, range: string) => [...(o.project ? [o.project] : []), range].join(' · ')
 
 /**
  * 估一段字的宽度。只给按内容定宽度的卡片（日历图）用来算"至少要多宽"，宁宽勿窄：
@@ -205,15 +211,25 @@ function estimate(s: string, size: number): number {
   return Math.ceil(em * size * 1.05)
 }
 
-/** 外框和头部：左边图标和标题，右边是谁的、哪个项目、什么范围。body 画在 y = TOP 以下 */
+/** 截到放得下为止，截掉的换成省略号 */
+function clip(s: string, size: number, max: number): string {
+  if (estimate(s, size) <= max) return s
+  const chars = [...s]
+  while (chars.length > 1 && estimate(`${chars.join('')}…`, size) > max) chars.pop()
+  return `${chars.join('')}…`
+}
+
+/** 外框和头部：左边图标和标题，右边是哪个项目、什么范围。body 画在 y = TOP 以下 */
 function frame(width: number, height: number, p: Palette, o: CardOptions, head: Head, range: string, body: string): string {
-  const who = whoOf(o)
-  const label = ['harl', head.title, who, range].join(' · ')
+  const label = ['harl', head.title, `@${o.username}`, scopeOf(o, range)].join(' · ')
+  // 项目名可以很长：标题和范围都要完整，截的是它
+  const room = width - PAD * 2 - 23 - estimate(head.title, 13) - 16 - estimate(` · ${range}`, 11)
+  const scope = scopeOf({ ...o, project: o.project && clip(o.project, 11, room) }, range)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}" font-family="${FONT}">`
     + `<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="14" fill="${p.bg}" stroke="${p.line}"/>`
     + `<path d="${ICONS[head.kind]}" transform="translate(${PAD} 15)" fill="none" stroke="${head.accent}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`
     + text(PAD + 23, 28, head.title, `font-size="13" font-weight="500" fill="${p.text2}"`)
-    + text(width - PAD, 28, `${who} · ${range}`, `font-size="11" fill="${p.text3}" text-anchor="end"`)
+    + text(width - PAD, 28, scope, `font-size="11" fill="${p.text3}" text-anchor="end"`)
     + body
     + `</svg>`
 }
@@ -275,14 +291,6 @@ function bucketed(days: DayRow[]): { unit: Unit, rows: DayRow[] } {
 
 const tick = (date: string, unit: Unit) => (unit === 'month' ? date : date.slice(5))
 
-/** 刻度的上限：1、1.2、1.5、2、2.5、3、4、5、6、8 乘 10 的幂里第一个不小于它的 */
-function niceMax(v: number): number {
-  if (v <= 0) return 1
-  const e = 10 ** Math.floor(Math.log10(v))
-  for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * e >= v * 0.9999) return m * e
-  return 10 * e
-}
-
 /** 单调的三次曲线（Fritsch–Carlson）：过每个点、不冲过相邻两点的高低，0 不会画到基线下面 */
 function smooth(pts: [number, number][]): string {
   const n = pts.length
@@ -313,20 +321,13 @@ interface Plot {
   x1: number
   top: number
   base: number
-  /** 右侧刻度右对齐到的那条线 */
-  axis: number
 }
 
-/** 网格、刻度和横轴的日期。max 那条和一半那条是虚线，基线是实线 */
-function grid(plot: Plot, p: Palette, max: number, fmt: (v: number) => string, ticks: string[]): string {
-  const { x0, x1, top, base, axis } = plot
-  const mid = (top + base) / 2
-  const dash = (y: number) => `<line x1="${x0}" y1="${f1(y) + 0.5}" x2="${x1}" y2="${f1(y) + 0.5}" stroke="${p.grid}" stroke-dasharray="2 4"/>`
-  const label = (y: number, s: string) => text(axis, y + 3.5, s, `font-size="10" fill="${p.text3}" text-anchor="end" ${NUM}`)
+/** 基线和横轴的日期 */
+function axis(plot: Plot, p: Palette, ticks: string[]): string {
+  const { x0, x1, base } = plot
   const xs = ticks.length >= 3 ? [[x0, ticks[0]!, 'start'], [(x0 + x1) / 2, ticks[Math.floor((ticks.length - 1) / 2)]!, 'middle'], [x1, ticks.at(-1)!, 'end']] as const : [[x0, ticks[0] ?? '', 'start'], [x1, ticks.at(-1) ?? '', 'end']] as const
-  return dash(top) + dash(mid)
-    + `<line x1="${x0}" y1="${base + 0.5}" x2="${x1}" y2="${base + 0.5}" stroke="${p.line}"/>`
-    + label(top, fmt(max)) + label(base, '0')
+  return `<line x1="${x0}" y1="${base + 0.5}" x2="${x1}" y2="${base + 0.5}" stroke="${p.line}"/>`
     + xs.map(([x, s, anchor]) => text(x, base + 16, s, `font-size="10" fill="${p.text3}" text-anchor="${anchor}" ${NUM}`)).join('')
 }
 
@@ -346,7 +347,7 @@ function nowMark(x: number, y: number, plot: Plot, p: Palette, accent: string): 
 
 /** 折线加渐隐的面积。peak 给了就在最高点标出数值 */
 function lineChart(values: number[], ticks: string[], plot: Plot, p: Palette, accent: string, fmt: (v: number) => string, peak: boolean): string {
-  const max = niceMax(Math.max(...values, 0))
+  const max = Math.max(...values) || 1
   const n = values.length
   const x = (i: number) => (n === 1 ? (plot.x0 + plot.x1) / 2 : plot.x0 + (i * (plot.x1 - plot.x0)) / (n - 1))
   const y = (v: number) => plot.base - (v / max) * (plot.base - plot.top)
@@ -360,15 +361,15 @@ function lineChart(values: number[], ticks: string[], plot: Plot, p: Palette, ac
   }
   marks += nowMark(x(n - 1), y(values[n - 1]!), plot, p, accent)
   return `<defs><linearGradient id="fade-${accent.slice(1)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${accent}" stop-opacity="0.3"/><stop offset="1" stop-color="${accent}" stop-opacity="0.02"/></linearGradient></defs>`
-    + grid(plot, p, max, fmt, ticks)
+    + axis(plot, p, ticks)
     + `<path d="${area}" fill="url(#fade-${accent.slice(1)})"/>`
     + `<path d="${line}" fill="none" stroke="${accent}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`
     + marks
 }
 
-/** 柱状：最高的那根用实色并标出数值，其余半透明；虚线是均值（累计的图没有均值，avg 传 false） */
-function barChart(values: number[], ticks: string[], plot: Plot, p: Palette, accent: string, fmt: (v: number) => string, w: Record<string, string>, showAvg = true): string {
-  const max = niceMax(Math.max(...values, 0))
+/** 柱状：最高的那根用实色，其余半透明。peak 给了就标出最高那根的数值 */
+function barChart(values: number[], ticks: string[], plot: Plot, p: Palette, accent: string, fmt: (v: number) => string, peak: boolean): string {
+  const max = Math.max(...values) || 1
   const n = values.length
   const band = (plot.x1 - plot.x0) / n
   // 相邻的柱子之间至少留 2px 底色，柱宽封顶 14px
@@ -383,18 +384,11 @@ function barChart(values: number[], ticks: string[], plot: Plot, p: Palette, acc
     const d = `M${f1(x)} ${plot.base}V${f1(plot.base - h + r)}a${f1(r)} ${f1(r)} 0 0 1 ${f1(r)} -${f1(r)}h${f1(barW - 2 * r)}a${f1(r)} ${f1(r)} 0 0 1 ${f1(r)} ${f1(r)}V${plot.base}Z`
     return `<path class="bar" d="${d}" fill="${accent}"${i === top ? '' : ' fill-opacity="0.45"'}/>`
   }).join('')
-  const avg = values.reduce((a, b) => a + b, 0) / Math.max(1, n)
-  const ay = y(avg)
-  const avgLine = showAvg && avg > 0
-    ? `<line x1="${plot.x0}" y1="${f1(ay) + 0.5}" x2="${plot.x1}" y2="${f1(ay) + 0.5}" stroke="${p.text3}" stroke-dasharray="4 3"/>`
-      // 离上下两个刻度太近就不写字，只留线
-      + (ay - plot.top > 11 && plot.base - ay > 11 ? text(plot.axis, ay + 3.5, w.avg!, `font-size="10" fill="${p.text3}" text-anchor="end"`) : '')
-    : ''
-  const peak = values[top]! > 0 ? peakMark(plot.x0 + top * band + band / 2, y(values[top]!), fmt(values[top]!), plot, p, accent, false) : ''
-  return grid(plot, p, max, fmt, ticks) + bars + avgLine + peak
+  const mark = peak && values[top]! > 0 ? peakMark(plot.x0 + top * band + band / 2, y(values[top]!), fmt(values[top]!), plot, p, accent, false) : ''
+  return axis(plot, p, ticks) + bars + mark
 }
 
-// ---------- 指标卡：大数、涨跌、补充一行，右边一张小图 ----------
+// ---------- 指标卡：大数、涨跌，右边一张小图 ----------
 
 type MetricKind = 'tokens' | 'cost' | 'time' | 'sessions'
 
@@ -405,18 +399,23 @@ function split(s: string): [string, string] {
   return m ? [m[1]!, m[2]!] : [s, '']
 }
 
-/** 涨跌的胶囊：箭头用强调色，数字用文字色。返回它和占掉的宽度 */
-function pill(x: number, y: number, now: number, before: number, p: Palette, accent: string): [string, number] {
+/** 涨跌的胶囊：箭头用强调色，数字用文字色 */
+function pill(x: number, y: number, now: number, before: number, p: Palette, accent: string): string {
   const pct = ((now - before) / before) * 100
   const n = Math.abs(pct) >= 1000 ? '999+' : String(Math.round(Math.abs(pct)))
   // 12px 的字：箭头约 8px、空格 3.5px、等宽数字 7px、% 10px，两边各留 7px
   const width = Math.round(14 + 8 + 3.5 + n.length * 7 + 10)
-  return [
-    `<rect x="${x}" y="${y - 13.5}" width="${width}" height="19" rx="6" fill="${p.pill}"/>`
-    + `<text x="${x + 7}" y="${y}" font-size="12" font-weight="500" fill="${p.text}" ${NUM}><tspan fill="${accent}">${pct >= 0 ? '↑' : '↓'}</tspan> ${n}%</text>`,
-    width,
-  ]
+  return `<rect x="${x}" y="${y - 13.5}" width="${width}" height="19" rx="6" fill="${p.pill}"/>`
+    + `<text x="${x + 7}" y="${y}" font-size="12" font-weight="500" fill="${p.text}" ${NUM}><tspan fill="${accent}">${pct >= 0 ? '↑' : '↓'}</tspan> ${n}%</text>`
 }
+
+/** 大数下面那一行：和上一期比的涨跌；没有数据就说没有。都没有（范围是 all）时是空的，大数往下挪一点居中 */
+function footnote(total: number, before: number, p: Palette, accent: string, w: Record<string, string>): string {
+  if (total <= 0) return text(PAD, 108, w.none!, `font-size="12" fill="${p.text3}"`)
+  return before > 0 ? pill(PAD, 108, total, before, p, accent) : ''
+}
+
+const figureY = (foot: string) => (foot ? 80 : 89)
 
 function metricCard(kind: MetricKind, s: Summary, p: Palette, o: CardOptions, w: Record<string, string>): string {
   const [width, height] = [WIDTH, 124]
@@ -430,44 +429,26 @@ function metricCard(kind: MetricKind, s: Summary, p: Palette, o: CardOptions, w:
   // 时长按小时画：刻度取整到 1、2、5 小时，不是毫秒
   const scale = kind === 'time' ? 1 / HOUR : 1
   const total = days.reduce((n, d) => n + d[field], 0) * scale
-  const active = days.filter(d => d.total_tokens > 0 || d.wall_ms > 0).length
 
-  // 左边：大数和单位在同一个 <text> 里，单位紧跟着数字，不用量字宽
-  const [num, unit] = split(fmt(total))
-  let left = `<text x="${PAD}" y="80" font-size="38" font-weight="500" letter-spacing="-1" fill="${p.text}" ${NUM}>${esc(num)}`
-    + (unit ? `<tspan dx="3" font-size="18" letter-spacing="0" fill="${p.text2}">${esc(unit)}</tspan>` : '')
-    + `</text>`
   const prev = s.totals?.previous
   const before = prev ? { tokens: prev.total_tokens, cost: prev.cost_usd, time: prev.wall_ms / HOUR, sessions: prev.sessions }[kind] : 0
-  let x = PAD
-  if (before > 0) {
-    const [svg, pw] = pill(x, 108, total, before, p, accent)
-    left += svg
-    x += pw + 10
-  }
-  const peakDay = days.reduce((a, d) => (d[field] > a[field] ? d : a), days[0] ?? emptyDay(''))
-  const note = total <= 0
-    ? w.none!
-    : kind === 'tokens'
-      ? w.peakOn!.replace('{v}', compact(peakDay.total_tokens)).replace('{d}', peakDay.date.slice(5))
-      : kind === 'cost'
-        ? w.perActive!.replace('{v}', usd(total / Math.max(1, active)))
-        : kind === 'sessions'
-          // 一个会话平均几轮、多少 tokens：会话多而短，还是少而长
-          ? w.perSession!.replace('{t}', String(Math.round(days.reduce((n, d) => n + d.turns, 0) / total))).replace('{v}', compact(days.reduce((n, d) => n + d.total_tokens, 0) / total))
-          : w.sessionsDays!.replace('{s}', compact(days.reduce((n, d) => n + d.sessions, 0))).replace('{d}', String(active))
-  left += text(x, 108, note, `font-size="12" fill="${p.text3}" ${NUM}`)
+  const foot = footnote(total, before, p, accent, w)
+  // 左边：大数和单位在同一个 <text> 里，单位紧跟着数字，不用量字宽
+  const [num, unit] = split(fmt(total))
+  const left = `<text x="${PAD}" y="${figureY(foot)}" font-size="38" font-weight="500" letter-spacing="-1" fill="${p.text}" ${NUM}>${esc(num)}`
+    + (unit ? `<tspan dx="3" font-size="18" letter-spacing="0" fill="${p.text2}">${esc(unit)}</tspan>` : '')
+    + `</text>`
+    + foot
 
-  // 右边：默认每段的量，标出峰值；累计时最后一个点就是左边的大数，不标峰值、不画均值
-  // 右侧刻度最宽是 $8.0K、400M 这种五个字，图的右端留出它和末端那个光圈的位置
-  const plot: Plot = { x0: 302, x1: 442, top: 50, base: 92, axis: width - PAD }
+  // 右边：默认每段的量，标出峰值；累计时最后一个点就是左边的大数，不标峰值。右端留出末端那个光圈的位置
+  const plot: Plot = { x0: 186, x1: width - PAD - 8, top: 56, base: 92 }
   const { unit: by, rows } = bucketed(days)
   const ticks = rows.map(r => tick(r.date, by))
   const daily = o.mode !== 'cumulative'
   const perBucket = rows.map(r => r[field] * scale)
   const values = daily ? perBucket : running(perBucket)
   const chart = (o.chart ?? CHART_DEFAULT[kind]) === 'bar'
-    ? barChart(values, ticks, plot, p, accent, fmt, w, daily)
+    ? barChart(values, ticks, plot, p, accent, fmt, daily)
     : lineChart(values, ticks, plot, p, accent, fmt, daily)
   return frame(width, height, p, o, head, rangeText(s.range.key, w), left + chart)
 }
@@ -475,7 +456,7 @@ function metricCard(kind: MetricKind, s: Summary, p: Palette, o: CardOptions, w:
 // ---------- 改动卡：新增和删除 ----------
 
 /** 上下两组柱子：新增朝上、删除朝下，共用一个比例尺；0 线按两边的最大值分开高度，删得少时下半截就矮 */
-function churnChart(up: number[], down: number[], ticks: string[], plot: Plot, p: Palette, fmt: (v: number) => string): string {
+function churnChart(up: number[], down: number[], ticks: string[], plot: Plot, p: Palette): string {
   const [maxUp, maxDown] = [Math.max(...up, 0), Math.max(...down, 0)]
   const span = plot.base - plot.top
   // 两边都至少留 8px，一边是 0 时也看得出是上下两半
@@ -495,12 +476,8 @@ function churnChart(up: number[], down: number[], ticks: string[], plot: Plot, p
     const d = `M${f1(x)} ${y0}V${f1(tip + sign * r)}a${f1(r)} ${f1(r)} 0 0 ${sign === 1 ? 1 : 0} ${f1(r)} ${f1(-sign * r)}h${f1(barW - 2 * r)}a${f1(r)} ${f1(r)} 0 0 ${sign === 1 ? 1 : 0} ${f1(r)} ${f1(sign * r)}V${y0}Z`
     return `<path class="bar" d="${d}" fill="${fill}"/>`
   }
-  const dash = (y: number) => `<line x1="${plot.x0}" y1="${f1(y) + 0.5}" x2="${plot.x1}" y2="${f1(y) + 0.5}" stroke="${p.grid}" stroke-dasharray="2 4"/>`
-  const label = (y: number, s: string) => text(plot.axis, y + 3.5, s, `font-size="10" fill="${p.text3}" text-anchor="end" ${NUM}`)
   const xs = [[plot.x0, ticks[0] ?? '', 'start'], [plot.x1, ticks.at(-1) ?? '', 'end']] as const
-  return dash(plot.top) + dash(plot.base)
-    + `<line x1="${plot.x0}" y1="${zero + 0.5}" x2="${plot.x1}" y2="${zero + 0.5}" stroke="${p.line}"/>`
-    + (maxUp > 0 ? label(plot.top, `+${fmt(maxUp)}`) : '') + (maxDown > 0 ? label(plot.base, `−${fmt(maxDown)}`) : '')
+  return `<line x1="${plot.x0}" y1="${zero + 0.5}" x2="${plot.x1}" y2="${zero + 0.5}" stroke="${p.line}"/>`
     + up.map((v, i) => bar(i, v, 1, p.added)).join('') + down.map((v, i) => bar(i, v, -1, p.removed)).join('')
     + xs.map(([x, s, anchor]) => text(x, plot.base + 16, s, `font-size="10" fill="${p.text3}" text-anchor="${anchor}" ${NUM}`)).join('')
 }
@@ -515,31 +492,23 @@ function churnCard(kind: 'lines' | 'chars', s: Summary, p: Palette, o: CardOptio
   const added = days.reduce((n, d) => n + d[addKey], 0)
   const removed = days.reduce((n, d) => n + d[delKey], 0)
 
+  const prev = s.totals?.previous
+  const foot = footnote(added + removed, prev ? prev[addKey] + prev[delKey] : 0, p, p.added, w)
   // 左边：新增是大数，删除跟在后面小一号；正负号用新增、删除的颜色，数字用文字色
   const [num, unit] = split(compact(added))
   const [dnum, dunit] = split(compact(removed))
-  let left = `<text x="${PAD}" y="80" font-size="38" font-weight="500" letter-spacing="-1" fill="${p.text}" ${NUM}>`
+  const left = `<text x="${PAD}" y="${figureY(foot)}" font-size="38" font-weight="500" letter-spacing="-1" fill="${p.text}" ${NUM}>`
     + `<tspan fill="${p.added}">+</tspan>${esc(num)}`
     + (unit ? `<tspan dx="3" font-size="18" letter-spacing="0" fill="${p.text2}">${esc(unit)}</tspan>` : '')
     + `<tspan dx="12" font-size="22" letter-spacing="0" fill="${p.removed}">−</tspan><tspan font-size="22" letter-spacing="0" fill="${p.text2}">${esc(dnum + dunit)}</tspan>`
     + `</text>`
-  const prev = s.totals?.previous
-  const before = prev ? prev[addKey] + prev[delKey] : 0
-  let x = PAD
-  if (before > 0) {
-    const [svg, pw] = pill(x, 108, added + removed, before, p, p.added)
-    left += svg
-    x += pw + 10
-  }
-  const net = added - removed
-  const edited = days.filter(d => d[addKey] + d[delKey] > 0).length
-  const note = added + removed <= 0 ? w.none! : w.netDays!.replace('{n}', `${net < 0 ? '−' : '+'}${compact(Math.abs(net))}`).replace('{d}', String(edited))
-  left += text(x, 108, note, `font-size="12" fill="${p.text3}" ${NUM}`)
+    + foot
 
-  const plot: Plot = { x0: 302, x1: 442, top: 48, base: 92, axis: width - PAD }
+  // 两个大数比一个宽，图就窄一点
+  const plot: Plot = { x0: 232, x1: width - PAD, top: 46, base: 92 }
   const { unit: by, rows } = bucketed(days)
   const pick = (k: typeof addKey | typeof delKey) => (o.mode === 'cumulative' ? running(rows.map(r => r[k])) : rows.map(r => r[k]))
-  const chart = churnChart(pick(addKey), pick(delKey), rows.map(r => tick(r.date, by)), plot, p, compact)
+  const chart = churnChart(pick(addKey), pick(delKey), rows.map(r => tick(r.date, by)), plot, p)
   return frame(width, height, p, o, head, rangeText(s.range.key, w), left + chart)
 }
 
@@ -560,7 +529,7 @@ function summaryCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, s
   const body = figures.map(([label, value], i) => {
     const x = PAD + i * col
     return text(x, 62, label, `font-size="11" fill="${p.text3}"`)
-      + text(x, 88, value, `font-size="24" font-weight="500" letter-spacing="-0.5" fill="${p.text}" ${NUM}`)
+      + text(x, 88, value, `font-size="22" font-weight="500" letter-spacing="-0.5" fill="${p.text}" ${NUM}`)
   }).join('')
   return frame(width, height, p, o, head, rangeText(s.range.key, w), body)
 }
@@ -613,8 +582,8 @@ function trendCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, str
   head.title = unit === 'day' ? w.perDay! : unit === 'week' ? w.perWeek! : w.perMonth!
   const values = rows.map(r => r.total_tokens)
   if (Math.max(...values, 0) === 0) return frame(width, height, p, o, head, rangeText(s.range.key, w), text(PAD, 80, w.none!, `font-size="13" fill="${p.text3}"`))
-  const plot: Plot = { x0: PAD, x1: width - PAD - 34, top: 56, base: 104, axis: width - PAD }
-  return frame(width, height, p, o, head, rangeText(s.range.key, w), barChart(values, rows.map(r => tick(r.date, unit)), plot, p, p.accent.blue, compact, w))
+  const plot: Plot = { x0: PAD, x1: width - PAD, top: 58, base: 104 }
+  return frame(width, height, p, o, head, rangeText(s.range.key, w), barChart(values, rows.map(r => tick(r.date, unit)), plot, p, p.accent.blue, compact, true))
 }
 
 // ---------- 日历热力图：一格一天 ----------
@@ -645,6 +614,17 @@ const WEEKDAYS: Record<Lang, string[]> = {
   'ja': ['月', '火', '水', '木', '金', '土', '日'],
 }
 
+/** 渐变上 t（0–1）那一点的颜色：相邻两个色标之间按 sRGB 取，和本地的日历（echarts 的 visualMap）一样 */
+function shade(ramp: string[], t: number): string {
+  const at = t * (ramp.length - 1)
+  const i = Math.min(ramp.length - 2, Math.floor(at))
+  const channel = (hex: string, c: number) => Number.parseInt(hex.slice(1 + c * 2, 3 + c * 2), 16)
+  return `#${[0, 1, 2].map((c) => {
+    const [a, b] = [channel(ramp[i]!, c), channel(ramp[i + 1]!, c)]
+    return Math.round(a + (b - a) * (at - i)).toString(16).padStart(2, '0')
+  }).join('')}`
+}
+
 function heatmapCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, string>): string {
   const head: Head = { kind: 'heatmap', title: w.activity!, accent: p.accent.blue }
   if (!s.activity) return hidden(WIDTH, 124, p, o, head, w)
@@ -653,21 +633,18 @@ function heatmapCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, s
   // 第一天是星期几（周一为 0）：前面空出来，让每一周是完整的一行（或一列）
   const firstWeekday = series.length ? (new Date(`${series[0]!.date}T00:00:00Z`).getUTCDay() + 6) % 7 : 0
   const weeks = Math.max(1, Math.ceil((series.length + firstWeekday) / 7))
-  // 分档：有数据的日子按四分位落到 4 档，没数据的是底槽色。用分位而不是线性，免得一天的峰值把别的日子都压成最浅
-  const values = series.map(d => d.total_tokens).filter(v => v > 0).sort((a, b) => a - b)
-  const cut = (q: number) => values[Math.min(values.length - 1, Math.floor(q * values.length))] ?? 0
-  const cuts = [cut(0.25), cut(0.5), cut(0.75)]
-  const fill = (v: number) => (v <= 0 ? p.groove : p.ramp[cuts.filter(c => v > c).length]!)
+  // 没数据是底槽色，有数据的落在渐变上
+  const at = heatScale(o.scale ?? 'quantile', series.map(d => d.total_tokens))
+  const fill = (v: number) => (v <= 0 ? p.groove : shade(p.ramp, at(v)))
   const total = series.reduce((n, d) => n + d.total_tokens, 0)
 
   if (weeks <= 18) {
-    // 左边：总量、活跃天数和峰值那天，和指标卡同一个位置
+    // 左边：总量和活跃天数，和指标卡同一个位置
     const width = WIDTH
     const right = width - PAD
     const [num, unit] = split(compact(total))
     const active = series.filter(d => d.total_tokens > 0).length
-    const peak = series.reduce((a, d) => (d.total_tokens > a.total_tokens ? d : a), series[0]!)
-    const note = total > 0 ? `${w.activeDays!.replace('{d}', String(active))} · ${w.peakOn!.replace('{v}', compact(peak.total_tokens)).replace('{d}', peak.date.slice(5))}` : w.none!
+    const note = total > 0 ? w.activeDays!.replace('{d}', String(active)) : w.none!
     let body = `<text x="${PAD}" y="80" font-size="38" font-weight="500" letter-spacing="-1" fill="${p.text}" ${NUM}>${esc(num)}`
       + (unit ? `<tspan dx="3" font-size="18" letter-spacing="0" fill="${p.text2}">${esc(unit)}</tspan>` : '')
       + `</text>`
@@ -707,7 +684,7 @@ function heatmapCard(s: Summary, p: Palette, o: CardOptions, w: Record<string, s
   const gridW = weeks * (cell + gap) - gap
   const width = Math.max(
     PAD * 2 + gridW,
-    PAD + 23 + estimate(head.title, 13) + 24 + estimate(`${whoOf(o)} · ${range}`, 11) + PAD,
+    PAD + 23 + estimate(head.title, 13) + 24 + estimate(scopeOf(o, range), 11) + PAD,
     PAD + estimate(sumText, 12) + 20 + estimate(w.less!, 10) + 6 + 70 + 6 + estimate(w.more!, 10) + PAD,
   )
   const [x0, y0] = [Math.round(Math.max(PAD, (width - gridW) / 2)), TOP]

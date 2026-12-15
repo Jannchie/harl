@@ -11,7 +11,7 @@ import { fmtBig, fmtInt, fmtMoney, fmtMoneyExact, fmtMs, monthNames as monthName
 import { addDays, chartSummary, type DateRange, localDate, monthEnd, monthStart } from '../../lib/summaryModel'
 import { totalTokens } from '../../lib/tokens'
 import DashCard from './DashCard.vue'
-import { heatScale, type HeatScale } from '../../lib/heatScale'
+import { heatScale, type HeatScale } from 'harl-ui/heat-scale'
 import { usePref } from '../../lib/prefs'
 import { RSegmented } from '@roku-ui/vue'
 

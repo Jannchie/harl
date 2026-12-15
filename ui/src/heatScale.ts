@@ -1,8 +1,9 @@
 // 日历热力图的深浅：一天的数值落在渐变的哪个位置（0 最浅，1 最深；没有数据的不画在渐变上）。
-// 两种都是连续的，不分档：用量的分布拖着很长的尾巴，分成几档时最忙的四分之一（十几小时到几百小时）会全是一个颜色。
+// 本地日历（web）和云端的日历卡片（cloud/src/read/card.ts）用同一份。两种都是连续的，不分档：用量的分布拖着很长的尾巴，分成几档时最忙的四分之一（十几小时到几百小时）会全是一个颜色。
 
 /** quantile：按在所有日子里的排名；value：按数值大小 */
-export type HeatScale = 'quantile' | 'value'
+export const HEAT_SCALES = ['quantile', 'value'] as const
+export type HeatScale = (typeof HEAT_SCALES)[number]
 
 /** 给出全部数值，返回「某个数值 → 0–1」。只对大于 0 的数值有意义 */
 export function heatScale(kind: HeatScale, values: number[]): (v: number) => number {

@@ -1,4 +1,5 @@
 // 徽章和卡片的地址怎么拼。指标、卡片种类和各自要哪个面，和服务端是同一套（cloud/src/read/badge.ts、card.ts）。
+import type { HeatScale } from 'harl-ui/heat-scale'
 import type { Facet } from './api'
 
 export const METRICS = ['tokens', 'cost', 'sessions', 'hours', 'model'] as const
@@ -38,6 +39,8 @@ export interface EmbedOptions {
   theme: 'dark' | 'light'
   chart: Chart
   mode: Mode
+  /** 日历的深浅按什么算 */
+  scale: HeatScale
   /** 图里文字的语言，徽章和卡片都认 */
   lang: string
   tz: number
@@ -65,6 +68,7 @@ export function cardUrl(kind: CardKind, o: EmbedOptions): string {
     ['theme', o.theme, 'dark'],
     ['chart', CHART_DEFAULT[kind] ? o.chart : null, CHART_DEFAULT[kind]],
     ['mode', HAS_MODE.includes(kind) ? o.mode : null, 'daily'],
+    ['scale', kind === 'heatmap' ? o.scale : null, 'quantile'],
     ['lang', o.lang, 'en'],
     ['tz', needsTz ? String(o.tz) : null, '0'],
   ])}`
