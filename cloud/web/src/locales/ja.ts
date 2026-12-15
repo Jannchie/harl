@@ -9,6 +9,7 @@ export default {
     settings: '設定',
     signIn: 'ログイン',
     language: '言語',
+    sidebarWidth: 'サイドバーの幅',
   },
   common: {
     cancel: 'キャンセル',

@@ -166,17 +166,3 @@ html[data-scheme='dark'] .chat-prose :not(pre) > code {
 .reasoning-prose * {
   font-size: inherit;
 }
-
-.fade-enter-active {
-  transition: opacity 150ms ease;
-}
-
-.fade-enter-from {
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fade-enter-active {
-    transition: none;
-  }
-}

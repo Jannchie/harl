@@ -41,8 +41,6 @@ export default defineConfig({
     colors: {
       // 页面面板
       ground: 'var(--surface)',
-      // 外壳的底色：侧栏
-      rail: 'var(--bg)',
       elevated: 'var(--pop)',
       line: 'var(--line)',
       // 图形里的蓝（pfh 的标识色、链接）。界面本身的强调是中性的，见 --accent

@@ -66,7 +66,7 @@ const trendBlock = ref<HTMLElement | null>(null)
 /** 图最高、最矮多少（rem） */
 const TREND_MAX = 18
 const TREND_MIN = 10
-/** 页面在里面滚的那个元素（App.vue 的 .frame__main） */
+/** 页面在里面滚的那个元素（App.vue 里带 data-scroll-root 的面板） */
 let scroller: HTMLElement | null = null
 
 function fit() {
@@ -94,7 +94,7 @@ function observe() {
 }
 
 onMounted(() => {
-  scroller = root.value?.closest<HTMLElement>('.frame__main') ?? null
+  scroller = root.value?.closest<HTMLElement>('[data-scroll-root]') ?? null
   observe()
   fit()
   void document.fonts.ready.then(fit)

@@ -15,7 +15,7 @@ import AgentList from './AgentList.vue'
 import SearchResults from './SearchResults.vue'
 import SessionRow from './SessionRow.vue'
 import MultiSelect from './MultiSelect.vue'
-import { RSegmented } from '@roku-ui/vue'
+import { RSegmented, RSidebar } from '@roku-ui/vue'
 import AtomSpinner from './AtomSpinner.vue'
 import UpdateBadge from './UpdateBadge.vue'
 import LocaleMenu from './LocaleMenu.vue'
@@ -313,10 +313,9 @@ const statusLine = computed(() => {
 </script>
 
 <template>
-  <!-- 侧栏直接在外壳的底色上；正文是旁边浅一档的面板 -->
-  <aside class="h-full w-72 shrink-0 flex flex-col bg-rail">
+  <RSidebar :label="t('common.app.sidebar')" :close-label="t('common.app.closeSidebar')">
     <!-- 标题，旁边是版本：平时一个小小的版本号，有新版本时右边多一个更新按钮 -->
-    <div class="flex h-13 shrink-0 items-center gap-2 pl-3.5 pr-2.5">
+    <template #header>
       <RouterLink to="/" class="-ml-1 flex shrink-0 items-center gap-2.5 rounded-lg px-1 py-0.5 kbd-ring">
         <span class="h-7 w-7 flex items-center justify-center rounded-lg bg-[var(--fill-hover)]" aria-hidden="true">
           <i class="i-jannchie-layers h-4 w-4" />
@@ -324,9 +323,10 @@ const statusLine = computed(() => {
         <span class="text-[15px] font-medium tracking-tight">harl</span>
       </RouterLink>
       <UpdateBadge />
-    </div>
+    </template>
 
-    <nav :aria-label="t('common.nav.label')" class="flex flex-col gap-px px-2 pb-4">
+    <!-- 只有会话列表在滚，上面这两块不动 -->
+    <nav :aria-label="t('common.nav.label')" class="flex shrink-0 flex-col gap-px pb-3">
       <RouterLink
         v-for="item in NAV"
         :key="item.name"
@@ -340,11 +340,11 @@ const statusLine = computed(() => {
       </RouterLink>
     </nav>
 
-    <div class="flex flex-col gap-2 px-2 pb-2">
-      <div class="flex items-center justify-between gap-2 px-2">
+    <div class="flex shrink-0 flex-col gap-2 pb-1">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-2">
         <h2 class="shrink-0 whitespace-nowrap text-xs font-medium ink-soft">{{ t('common.metric.sessions') }}</h2>
-        <div class="flex items-center gap-1.5">
-          <RSegmented size="sm" v-model="groupBy" :options="groupByOptions" :label="t('common.sidebar.groupBy')" />
+        <div class="ml-auto flex items-center gap-1.5">
+          <RSegmented class="shrink-0" size="sm" v-model="groupBy" :options="groupByOptions" :label="t('common.sidebar.groupBy')" />
           <MultiSelect v-if="providers.length > 1" v-model="providerSel" label="Agent" :options="providerOptions" align="right" />
         </div>
       </div>
@@ -354,8 +354,8 @@ const statusLine = computed(() => {
       </label>
     </div>
 
-    <!-- px-2 也给整行的焦点环留了位置：滚动容器会裁掉画在盒子外面的 outline -->
-    <nav :aria-label="t('common.sidebar.listLabel')" class="min-h-0 flex-1 flex flex-col gap-3 overflow-x-hidden overflow-y-auto px-2 pb-3 pt-1">
+    <!-- 往外撑到侧栏的边，再用 px-2 缩回来：滚动容器会裁掉画在盒子外面的 outline，要给整行的焦点环留位置 -->
+    <nav :aria-label="t('common.sidebar.listLabel')" class="min-h-0 flex-1 flex flex-col gap-3 overflow-x-hidden overflow-y-auto -mx-2 -mb-2 px-2 pb-3 pt-1">
       <p v-if="sessionsError" class="px-2 py-4 text-xs ink-danger">{{ t('common.sidebar.loadFailed', { error: sessionsError }) }}</p>
       <p v-else-if="!sessions" class="flex items-center gap-2 px-2 py-4 text-xs ink-soft">
         <AtomSpinner class="h-3.5 w-3.5" /> {{ t('common.sidebar.loading') }}
@@ -434,8 +434,8 @@ const statusLine = computed(() => {
       </section>
     </nav>
 
-    <div class="shrink-0 px-2 pb-2">
-      <div class="flex items-center gap-1 border-t border-line border-t-solid pt-2 pl-2 text-xs ink-soft">
+    <template #footer>
+      <div class="min-w-0 flex flex-1 items-center gap-1 border-t border-line border-t-solid pt-2 pl-2 text-xs ink-soft">
         <span class="min-w-0 flex-1 truncate num" :title="statusLine?.title" role="status" aria-live="polite">
           <template v-if="!searching && providerSel.length">{{ tn('common.sidebar.matched', matched) }}</template>
           <template v-else>{{ statusLine?.text ?? '' }}</template>
@@ -449,6 +449,6 @@ const statusLine = computed(() => {
         </button>
         <LocaleMenu />
       </div>
-    </div>
-  </aside>
+    </template>
+  </RSidebar>
 </template>

@@ -3,6 +3,8 @@ export default {
     skipToMain: '跳到主要内容',
     sidebar: '侧栏',
     openSidebar: '打开侧栏',
+    closeSidebar: '关闭侧栏',
+    sidebarWidth: '侧栏宽度',
   },
   nav: {
     label: '页面',

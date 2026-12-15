@@ -9,6 +9,7 @@ export default {
     settings: 'Settings',
     signIn: 'Sign in',
     language: 'Language',
+    sidebarWidth: 'Sidebar width',
   },
   common: {
     cancel: 'Cancel',
