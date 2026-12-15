@@ -49,10 +49,10 @@ const RUST = [
       head: [],
       // 本地 JSON API 里不属于聚合的形状：存储总览、会话列表
       api: ['head', 'repo', 'search'],
-      // MCP 的协议和工具，serve（HTTP）和 main（stdio）共用
       // 搜索：全文索引（search.db）、分词、打分、片段；候选会话和元数据由调用方给
       search: [],
-      mcp: ['api', 'derived', 'repo', 'search', 'summary', 'events'],
+      // MCP 的协议和工具，serve（HTTP）和 main（stdio）共用
+      mcp: ['api', 'derived', 'events', 'repo', 'search', 'summary'],
       derived: ['head'],
       summary: ['derived'],
       cloud: ['derived'],

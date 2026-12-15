@@ -4,8 +4,9 @@ import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import type { SessionInfo } from '../api'
 import { sessionTitle } from '../lib/agents'
-import { fmtAgo, fmtDateTime, fmtInt, tn } from '../lib/format'
-import { providerDot, providerName } from '../lib/providers'
+import { fmtAgo, fmtInt, tn } from '../lib/format'
+import { providerDot } from '../lib/providers'
+import { sessionTip } from '../lib/sessionRows'
 
 /** 侧栏里的一个会话。选中是整行；子 agent 的展开按钮是行上面的另一个按钮（按钮不能嵌套） */
 const props = defineProps<{
@@ -27,12 +28,7 @@ const emit = defineEmits<{ toggle: [] }>()
 const { t } = useI18n()
 
 const name = computed(() => sessionTitle(props.session))
-const tip = computed(() => {
-  const s = props.session
-  const head = s.label && s.title ? `${s.label}\n${s.title}` : (name.value ?? s.session)
-  const where = props.project ? `\n${props.project}` : ''
-  return `${head}${where}\n${providerName(s.provider)} · ${fmtDateTime(s.mtime)}`
-})
+const tip = computed(() => sessionTip(props.session, props.project))
 const badgeLabel = computed(() => {
   const n = tn('session.sessionRow.agents', props.childCount ?? 0)
   return props.childRunning ? `${n} · ${tn('session.sessionRow.running', props.childRunning)}` : n

@@ -12,7 +12,7 @@ use harl_core::store::{self, Record, Store};
 
 use crate::head;
 use crate::repo::Repos;
-use crate::search::{self, Part};
+use crate::search;
 
 #[derive(Serialize)]
 pub struct Status {
@@ -84,12 +84,10 @@ pub struct SearchHit {
     pub id: String,
     /// harness 的会话 id（同 `Session::session`）
     pub session: String,
-    pub score: f32,
     /// 命中在哪个元数据字段（`title`、`cwd`……）；在内容里就是 `content`
     pub field: &'static str,
-    /// 内容里的命中是哪个事件、谁说的
+    /// 内容里的命中是哪个事件
     pub seq: Option<u32>,
-    pub part: Option<Part>,
     /// 命中处的片段，普通文字和命中的字交替（下标是奇数的是命中的）
     pub snippet: Vec<String>,
 }
@@ -145,9 +143,9 @@ pub fn search(
             .hits
             .into_iter()
             .map(|h| {
-                let (s, (field, seq, part)) = (sessions[h.i], h.at.parts());
+                let (s, (field, seq, _)) = (sessions[h.i], h.at.parts());
                 let (id, session) = (s.id.clone(), s.session.clone());
-                SearchHit { id, session, score: h.score, field, seq, part, snippet: h.snippet }
+                SearchHit { id, session, field, seq, snippet: h.snippet }
             })
             .collect(),
         total: found.total,

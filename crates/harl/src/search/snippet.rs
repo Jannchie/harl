@@ -59,9 +59,10 @@ fn content(store: &Store, reader: &mut Reader<'_>, id: &str, seq: u32, part: Par
         && let Some(provider) = normalize::by_name(&rec.provider)
         && let Some(line) = reader.line(&rec, seq)?
     {
-        index::events_from(provider, &rec.source, seq, &[line], |ev| {
+        normalize::normalize_from(provider, &rec.source, seq, &[line], |ev| {
             out = index::texts(&ev).into_iter().filter(|(p, _)| *p == part).flat_map(|(_, t)| t).collect();
-        });
+            Ok(())
+        })?;
     }
     Ok(out)
 }
@@ -81,7 +82,7 @@ fn best(texts: &[String], needles: &[String]) -> Vec<String> {
 fn window(text: &str, needles: &[String]) -> (usize, Vec<String>) {
     let text: Vec<char> = text.chars().collect();
     // 一个字符折成一个，下标才对得上原文
-    let low: Vec<char> = text.iter().map(|c| tokens::lower(&c.to_string()).chars().next().unwrap_or(*c)).collect();
+    let low: Vec<char> = text.iter().map(|c| tokens::fold(*c).next().unwrap_or(*c)).collect();
     let mut marks: Vec<(usize, usize, usize)> = Vec::new();
     for (n, needle) in needles.iter().enumerate() {
         let needle: Vec<char> = needle.chars().collect();

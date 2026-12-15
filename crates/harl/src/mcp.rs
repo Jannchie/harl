@@ -943,8 +943,7 @@ mod tests {
         // 没建索引时只搜得到元数据，建好了内容也搜得到
         let found = tool(&ctx, "search_sessions", json!({ "query": "npm" }));
         assert_eq!((&found["total"], &found["not_indexed"]), (&json!(0), &json!(2)));
-        let recs: Vec<Record> = store.latest().unwrap().into_values().collect();
-        search::update(&store, &recs, true).unwrap();
+        search::Indexer::default().round(&store, true).unwrap();
         let found = tool(&ctx, "search_sessions", json!({ "query": "NPM TEST" }));
         assert_eq!(found["not_indexed"], 0);
         assert_eq!(found["total"], 1);

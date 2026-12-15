@@ -5,7 +5,6 @@
 //! 读的一方（HTTP 请求、预热）从读句柄池借（`serve::Pool`）。
 //! 后台线程监听会话目录，有变化就增量 capture：扫盘不拿锁，只有写快照时拿锁（增量时很快）。
 
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -97,31 +96,16 @@ fn warm(pool: &Pool, recs: Vec<Record>) {
     pool.put(store);
 }
 
-/// 没有新 capture 时也隔这么久补一次搜索索引：同步拉来的、别的进程 capture 的没人通知
-const INDEX_EVERY: Duration = Duration::from_secs(300);
-
-/// 把搜索索引补到最新一次。读不出来的快照记在 `bad` 里，不再反复试
-fn index_round(store: &Store, bad: &mut HashSet<String>, wait: bool) -> Result<Option<search::Built>> {
-    let mut recs = normalize::live(store.latest()?.into_values());
-    recs.retain(|r| !bad.contains(&r.tree));
-    let built = search::update(store, &recs, wait)?;
-    for (source, _) in built.iter().flat_map(|b| &b.failed) {
-        bad.extend(recs.iter().filter(|r| r.source == *source).map(|r| r.tree.clone()));
-    }
-    Ok(built)
-}
-
 /// serve 的后台线程：启动时建一遍搜索索引，之后 capture 写了东西就补
 fn index_loop(store: Store, rx: mpsc::Receiver<()>) {
-    let mut bad = HashSet::new();
+    let mut indexer = search::Indexer::default();
     let mut first = true;
     loop {
         let start = std::time::Instant::now();
-        match index_round(&store, &mut bad, true) {
+        match indexer.round(&store, true) {
             Ok(built) => {
-                let built = built.unwrap_or_default();
-                for (source, e) in built.failed {
-                    warn(t!("serve.index_failed", source = source, error = e : {:#}));
+                for (rec, e) in built.failed {
+                    warn(t!("serve.index_failed", source = rec.source, error = e : {:#}));
                 }
                 if first && built.sources > 0 {
                     let secs = start.elapsed().as_secs();
@@ -132,19 +116,10 @@ fn index_loop(store: Store, rx: mpsc::Receiver<()>) {
             Err(e) => warn(t!("serve.index_failed", source = "search.db", error = e : {:#})),
         }
         // 断开（没有 capture 的线程）就只按时间来
-        if let Err(mpsc::RecvTimeoutError::Disconnected) = rx.recv_timeout(INDEX_EVERY) {
-            std::thread::sleep(INDEX_EVERY);
+        if let Err(mpsc::RecvTimeoutError::Disconnected) = rx.recv_timeout(search::INDEX_EVERY) {
+            std::thread::sleep(search::INDEX_EVERY);
         }
         while rx.try_recv().is_ok() {}
-    }
-}
-
-/// `harl mcp` 的后台线程：serve 没在跑时也让搜索跟得上。serve 正在建就不抢；stdout 是协议，什么都不打印
-pub fn keep_indexed_quietly(store: &Store) {
-    let mut bad = HashSet::new();
-    loop {
-        let _ = index_round(store, &mut bad, false);
-        std::thread::sleep(INDEX_EVERY);
     }
 }
 

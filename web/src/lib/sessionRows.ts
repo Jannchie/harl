@@ -3,7 +3,15 @@ import type { SessionInfo } from '../api'
 import { ancestryOf, isRunning, RUNNING_MS, sessionTitle } from './agents'
 import type { PricedSessionRow } from './pricing'
 import { projectOf, type Project } from './project'
+import { fmtDateTime } from './format'
+import { providerName } from './providers'
 import { totalTokens } from './tokens'
+
+/** 会话的悬停说明：显示名（是 agent 的 label 时另起一行给完整标题）、项目路径、harness 和时间 */
+export function sessionTip(s: SessionInfo, path?: string | null): string {
+  const head = s.label && s.title ? `${s.label}\n${s.title}` : (sessionTitle(s) ?? s.session)
+  return `${head}${path ? `\n${path}` : ''}\n${providerName(s.provider)} · ${fmtDateTime(s.mtime)}`
+}
 
 export interface Family {
   /** 家族在当前范围里的会话数（含自己） */

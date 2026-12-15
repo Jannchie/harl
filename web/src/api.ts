@@ -503,12 +503,10 @@ export interface SearchHit {
   id: string
   /** 会话 id（同 SessionInfo.session） */
   session: string
-  score: number
   /** 命中在哪个元数据字段；在对话里是 `content` */
   field: string
   /** 对话里的命中是哪个事件 */
   seq: number | null
-  part: 'user' | 'assistant' | 'work' | null
   /** 命中处的片段：普通文字和命中的字交替，下标是奇数的是命中的 */
   snippet: string[]
 }

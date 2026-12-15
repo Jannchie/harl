@@ -22,7 +22,7 @@ use serde_json::{Map, Value};
 
 use crate::event::{Event, Prov, Usage};
 use crate::hash::{Hash, hex};
-use crate::store::Record;
+use crate::store::{Line, Record};
 
 #[derive(Clone, Copy)]
 pub struct Provider {
@@ -293,15 +293,23 @@ fn first_line(s: &str) -> Option<String> {
 }
 
 /// 把一个快照的每一行变成事件，交给 sink。不丢行：空行和解析不了的半行也各是一个 Meta 事件。
-pub fn normalize(
+pub fn normalize(provider: &Provider, path: &str, lines: &[Line], sink: impl FnMut(Event) -> Result<()>) -> Result<()> {
+    normalize_from(provider, path, 0, lines, sink)
+}
+
+/// 从文件中间读起：`lines` 的第一行是第 `from` 行，normalizer 在这里新开。
+/// 前面的行留下的状态没有了，所以 turn / step 归属、用量、Codex 的重放标记不可信；写在行里的文字和工具调用照旧。
+/// 只要文字的（搜索）才用它
+pub fn normalize_from(
     provider: &Provider,
     path: &str,
-    lines: &[(Hash, Vec<u8>)],
+    from: u32,
+    lines: &[Line],
     mut sink: impl FnMut(Event) -> Result<()>,
 ) -> Result<()> {
     let mut ctx = provider.normalizer(path);
     for (i, (h, line)) in lines.iter().enumerate() {
-        sink(line_event(ctx.as_mut(), i as u32, h, line))?;
+        sink(line_event(ctx.as_mut(), from + i as u32, h, line))?;
     }
     Ok(())
 }

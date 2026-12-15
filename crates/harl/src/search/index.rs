@@ -2,11 +2,11 @@
 //!
 //! 和 index.db 分开放：建索引的写事务不挡 capture，口径变了（`VERSION`）整个重来也不碰别的数据。
 //! 表 `docs` 是不存原文的 FTS5（`content=''`），也不存词的位置（`detail=none`），只回答"哪些事件里有这个词"，
-//! 打分在 `super`，片段从快照现读。rowid 编码了位置：`sid << 33 | seq << 2 | Part`。
+//! 打分在 `super`，片段从快照现读。rowid 编码了位置，见 `DocId`。
 //!
 //! 按源文件记索引到了哪个 tree。新快照是追加时只加新行（活跃会话每次 capture 都会来一遍），否则整个会话重来。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -18,8 +18,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use harl_core::event::{Event, Kind, Role};
-use harl_core::hash::Hash;
-use harl_core::normalize::{self, Provider};
+use harl_core::normalize;
 use harl_core::store::{Reader, Record, Store};
 
 use super::tokens;
@@ -56,12 +55,26 @@ impl Part {
 
 pub type Sid = i64;
 
-pub fn unpack(rowid: i64) -> (Sid, u32, Part) {
-    (rowid >> 33, (rowid >> 2) as u32 & 0x7fff_ffff, Part::of(rowid))
-}
+/// 索引里的一条：哪个会话的哪个事件的哪一份文字。按会话、事件排序
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DocId(i64);
 
-fn rowid(sid: Sid, seq: u32, part: Part) -> i64 {
-    sid << 33 | i64::from(seq & 0x7fff_ffff) << 2 | part as i64
+impl DocId {
+    fn new(sid: Sid, seq: u32, part: Part) -> Self {
+        Self(sid << 33 | i64::from(seq & 0x7fff_ffff) << 2 | part as i64)
+    }
+
+    pub fn sid(self) -> Sid {
+        self.0 >> 33
+    }
+
+    pub fn seq(self) -> u32 {
+        (self.0 >> 2) as u32 & 0x7fff_ffff
+    }
+
+    pub fn part(self) -> Part {
+        Part::of(self.0)
+    }
 }
 
 // ---- 收哪些文字 ----
@@ -103,17 +116,16 @@ pub fn texts(ev: &Event) -> Vec<(Part, Vec<String>)> {
     {
         return Vec::new();
     }
-    let mut out = Vec::new();
+    let (mut out, mut work) = (Vec::new(), Vec::new());
     if let Some(t) = &ev.text {
-        let part = match ev.role {
-            _ if ev.compact_summary() => Part::Work,
-            Some(Role::Assistant) => Part::Assistant,
-            Some(Role::Tool) => Part::Work,
-            Some(Role::User) | None => Part::User,
-        };
-        out.push((part, vec![clip(t, TEXT_MAX).to_string()]));
+        let text = clip(t, TEXT_MAX).to_string();
+        match ev.role {
+            _ if ev.compact_summary() => work.push(text),
+            Some(Role::Tool) => work.push(text),
+            Some(Role::Assistant) => out.push((Part::Assistant, vec![text])),
+            Some(Role::User) | None => out.push((Part::User, vec![text])),
+        }
     }
-    let mut work = Vec::new();
     if let Some(r) = &ev.reasoning {
         work.push(clip(r, TEXT_MAX).to_string());
     }
@@ -124,20 +136,9 @@ pub fn texts(ev: &Event) -> Vec<(Part, Vec<String>)> {
         }
     }
     if !work.is_empty() {
-        match out.iter_mut().find(|(p, _)| *p == Part::Work) {
-            Some((_, v)) => v.extend(work),
-            None => out.push((Part::Work, work)),
-        }
+        out.push((Part::Work, work));
     }
     out
-}
-
-/// 从某一行起的事件流。normalizer 从这一行新开：状态只影响 turn / step 归属和用量，文字都写在行里
-pub fn events_from(provider: &Provider, source: &str, from: u32, lines: &[(Hash, Vec<u8>)], mut f: impl FnMut(Event)) {
-    let mut norm = provider.normalizer(source);
-    for (i, (h, line)) in lines.iter().enumerate() {
-        f(normalize::line_event(norm.as_mut(), from + i as u32, h, line));
-    }
 }
 
 // ---- 读写 ----
@@ -186,12 +187,12 @@ impl Index {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// 含这个词（`prefix` 时是以它开头的词）的全部 rowid，升序
-    pub fn postings(&self, term: &str, prefix: bool, mut f: impl FnMut(i64)) -> Result<()> {
+    /// 含这个词（`prefix` 时是以它开头的词）的全部条目，升序
+    pub fn postings(&self, term: &str, prefix: bool, mut f: impl FnMut(DocId)) -> Result<()> {
         let mut q = self.db.prepare_cached("SELECT rowid FROM docs WHERE docs MATCH ?1")?;
         let mut rows = q.query([format!("\"{term}\"{}", if prefix { " *" } else { "" })])?;
         while let Some(r) = rows.next()? {
-            f(r.get(0)?);
+            f(DocId(r.get(0)?));
         }
         Ok(())
     }
@@ -204,10 +205,11 @@ impl Index {
         let mut q = self.db.prepare_cached("SELECT term, doc FROM terms WHERE term >= ?1 AND term < ?2")?;
         let mut rows = q.query(params![first.to_string(), end])?;
         let mut out: Vec<(usize, i64, String)> = Vec::new();
+        let chars: Vec<char> = term.chars().collect();
         while let Some(r) = rows.next()? {
             let t = r.get_ref(0)?.as_str()?;
             if t.len().abs_diff(term.len()) <= max
-                && let Some(d) = tokens::distance(term, t, max)
+                && let Some(d) = tokens::distance(&chars, t, max)
                 && d > 0
             {
                 out.push((d, -r.get::<_, i64>(1)?, t.to_string()));
@@ -227,8 +229,10 @@ impl Index {
         let sid = match have {
             Some(sid) => {
                 if !item.append {
-                    let (from, to) = (rowid(sid, 0, Part::User), rowid(sid + 1, 0, Part::User));
-                    self.db.prepare_cached("DELETE FROM docs WHERE rowid >= ?1 AND rowid < ?2")?.execute([from, to])?;
+                    let (from, to) = (DocId::new(sid, 0, Part::User), DocId::new(sid + 1, 0, Part::User));
+                    self.db
+                        .prepare_cached("DELETE FROM docs WHERE rowid >= ?1 AND rowid < ?2")?
+                        .execute([from.0, to.0])?;
                 }
                 self.db.prepare_cached("UPDATE sources SET tree=?2 WHERE sid=?1")?.execute(params![sid, r.tree])?;
                 sid
@@ -242,7 +246,7 @@ impl Index {
         };
         let mut ins = self.db.prepare_cached("INSERT INTO docs(rowid, t) VALUES(?1, ?2)")?;
         for (seq, part, t) in &item.docs {
-            ins.execute(params![rowid(sid, *seq, *part), t])?;
+            ins.execute(params![DocId::new(sid, *seq, *part).0, t])?;
         }
         Ok(())
     }
@@ -261,7 +265,7 @@ fn fresh<'r>(reader: &mut Reader<'_>, old: Option<&Record>, rec: &'r Record) -> 
         None => (0, reader.lines(rec)?),
     };
     let mut docs = Vec::new();
-    events_from(provider, &rec.source, from, &lines, |ev| {
+    normalize::normalize_from(provider, &rec.source, from, &lines, |ev| {
         for (part, texts) in texts(&ev) {
             let mut t = String::new();
             texts.iter().for_each(|s| tokens::index(s, &mut t));
@@ -269,7 +273,8 @@ fn fresh<'r>(reader: &mut Reader<'_>, old: Option<&Record>, rec: &'r Record) -> 
                 docs.push((ev.seq, part, t));
             }
         }
-    });
+        Ok(())
+    })?;
     Ok(Fresh { rec, append, docs })
 }
 
@@ -281,12 +286,40 @@ fn lock(root: &Path) -> Result<File> {
 #[derive(Debug, Default)]
 pub struct Built {
     pub sources: usize,
-    /// 读不出来的：源文件和原因
-    pub failed: Vec<(String, anyhow::Error)>,
+    /// 读不出来的快照和原因
+    pub failed: Vec<(Record, anyhow::Error)>,
+}
+
+/// 没有人通知时也隔这么久补一次：同步拉来的、别的进程 capture 的
+pub const INDEX_EVERY: Duration = Duration::from_secs(300);
+
+/// 让索引跟上归档，隔一阵调一次 `round`
+#[derive(Default)]
+pub struct Indexer {
+    /// 上次补齐时 manifest 的版本，没变就什么都不用做
+    seen: Option<u64>,
+    /// 读不出来的 tree，不再反复试
+    bad: HashSet<String>,
+}
+
+impl Indexer {
+    /// 补到最新一次。别的进程正在建时，`wait` 就等它，否则这次不做
+    pub fn round(&mut self, store: &Store, wait: bool) -> Result<Built> {
+        let manifest = store.manifest()?;
+        if self.seen == Some(manifest.generation) {
+            return Ok(Built::default());
+        }
+        let mut recs = normalize::live(manifest.latest.values().cloned());
+        recs.retain(|r| !self.bad.contains(&r.tree));
+        let Some(built) = update(store, &recs, wait)? else { return Ok(Built::default()) };
+        self.bad.extend(built.failed.iter().map(|(r, _)| r.tree.clone()));
+        self.seen = Some(manifest.generation);
+        Ok(built)
+    }
 }
 
 /// 把索引补到这些快照：已经是最新的跳过。别的进程正在建时，`wait` 就等它，否则返回 None
-pub fn update(store: &Store, recs: &[Record], wait: bool) -> Result<Option<Built>> {
+fn update(store: &Store, recs: &[Record], wait: bool) -> Result<Option<Built>> {
     let guard = lock(store.root())?;
     if wait {
         guard.lock()?;
@@ -320,7 +353,7 @@ pub fn update(store: &Store, recs: &[Record], wait: bool) -> Result<Option<Built
                 let mut reader = store.reader();
                 while let Some((rec, tree)) = todo.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let old = tree.and_then(|t| store.record_by_tree(t).ok().flatten());
-                    let done = fresh(&mut reader, old.as_ref(), rec).map_err(|e| (rec.source.clone(), e));
+                    let done = fresh(&mut reader, old.as_ref(), rec).map_err(|e| ((*rec).clone(), e));
                     // 写的一方出错走了
                     if tx.send(done).is_err() {
                         return;

@@ -6,6 +6,8 @@
 //!
 //! FTS5 只负责按空格断开：交给它的文字已经是切好的词。
 
+use std::collections::HashSet;
+
 /// 再长的基本是 base64、哈希拼接，没人搜，只会把词表撑大
 const MAX_TERM: usize = 40;
 
@@ -18,7 +20,7 @@ pub fn is_cjk(c: char) -> bool {
 }
 
 /// 全角 ASCII 当半角，再转小写
-fn fold(c: char) -> impl Iterator<Item = char> {
+pub fn fold(c: char) -> impl Iterator<Item = char> {
     let c = match c {
         '\u{ff01}'..='\u{ff5e}' => char::from_u32(c as u32 - 0xfee0).unwrap_or(c),
         c => c,
@@ -27,6 +29,9 @@ fn fold(c: char) -> impl Iterator<Item = char> {
 }
 
 pub fn lower(s: &str) -> String {
+    if s.is_ascii() {
+        return s.to_ascii_lowercase();
+    }
     s.chars().flat_map(fold).collect()
 }
 
@@ -109,19 +114,14 @@ pub fn index(text: &str, out: &mut String) {
     });
 }
 
-/// 查询里空格隔开的一个词，切成索引里的词
-#[derive(Debug, Clone, PartialEq)]
-pub struct Word {
-    pub text: String,
-    pub terms: Vec<String>,
-}
-
 /// 一次查询最多这么多个词、每个词最多切成这么多段：贴一大段文字进来时只看开头
 const MAX_WORDS: usize = 12;
 const MAX_TERMS: usize = 16;
 
-pub fn query(q: &str) -> Vec<Word> {
-    let mut out: Vec<Word> = Vec::new();
+/// 查询 → 空格隔开的各个词，每个词切成索引里的几段
+pub fn query(q: &str) -> Vec<Vec<String>> {
+    let mut out: Vec<Vec<String>> = Vec::new();
+    let mut words = HashSet::new();
     for part in q.split_whitespace() {
         let mut terms: Vec<String> = Vec::new();
         runs(part, |run| match run {
@@ -131,12 +131,11 @@ pub fn query(q: &str) -> Vec<Word> {
             Run::Word(w) if w.chars().count() <= MAX_TERM => terms.push(lower(w)),
             Run::Word(_) => {}
         });
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         terms.retain(|t| seen.insert(t.clone()));
         terms.truncate(MAX_TERMS);
-        let text = lower(part);
-        if !terms.is_empty() && out.iter().all(|w| w.text != text) {
-            out.push(Word { text, terms });
+        if !terms.is_empty() && words.insert(lower(part)) {
+            out.push(terms);
         }
     }
     out.truncate(MAX_WORDS);
@@ -144,11 +143,11 @@ pub fn query(q: &str) -> Vec<Word> {
 }
 
 /// 编辑距离（相邻两个字母对调算一次），超过 max 给 None
-pub fn distance(a: &str, b: &str, max: usize) -> Option<usize> {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    if a.len().abs_diff(b.len()) > max {
+pub fn distance(a: &[char], b: &str, max: usize) -> Option<usize> {
+    if a.len().abs_diff(b.chars().count()) > max {
         return None;
     }
+    let b: Vec<char> = b.chars().collect();
     let mut before: Vec<usize> = Vec::new();
     let mut prev: Vec<usize> = (0..=b.len()).collect();
     for i in 1..=a.len() {
@@ -205,13 +204,14 @@ mod tests {
     fn query_words() {
         let q = query("  Harl搜索功能 sessionRows harl搜索功能 ");
         assert_eq!(q.len(), 2);
-        assert_eq!(q[0].terms, ["harl", "搜索", "索功", "功能"]);
-        assert_eq!(q[1].terms, ["sessionrows"]);
+        assert_eq!(q[0], ["harl", "搜索", "索功", "功能"]);
+        assert_eq!(q[1], ["sessionrows"]);
         assert!(query(" —— ").is_empty());
     }
 
     #[test]
     fn typo_distance() {
+        let distance = |a: &str, b, max| distance(&a.chars().collect::<Vec<_>>(), b, max);
         assert_eq!(distance("serach", "search", 1), Some(1));
         assert_eq!(distance("sesion", "session", 1), Some(1));
         assert_eq!(distance("abc", "xyz", 1), None);

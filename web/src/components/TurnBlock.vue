@@ -33,9 +33,9 @@ const openSteps = ref(new Set<string>())
 const focusSeq = inject(FOCUS_SEQ, ref(null))
 const isFocus = (it: Item) => focusSeq.value != null && (it.ev.seq === focusSeq.value || it.result?.seq === focusSeq.value)
 watch(
-  [focusSeq, clusters],
-  () => {
-    const c = focusSeq.value == null ? undefined : clusters.value.find((c) => c.type === 'steps' && c.items.some(isFocus))
+  // 没有要看的就不去算 clusters：折起来的轮次不用它
+  () => (focusSeq.value == null ? null : clusters.value.find((c) => c.type === 'steps' && c.items.some(isFocus))),
+  (c) => {
     if (c?.type !== 'steps') return
     collapsed.value = false
     openSteps.value = new Set(openSteps.value).add(c.key)

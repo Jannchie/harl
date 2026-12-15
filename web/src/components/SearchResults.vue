@@ -5,10 +5,11 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import type { SearchHit, SessionInfo } from '../api'
 import { sessionTitle } from '../lib/agents'
-import { fmtAgo, fmtDateTime, fmtInt, tn } from '../lib/format'
+import { fmtAgo, fmtInt, tn } from '../lib/format'
 import { projectOf } from '../lib/project'
-import { providerDot, providerName } from '../lib/providers'
+import { providerDot } from '../lib/providers'
 import { useSearch } from '../lib/search'
+import { sessionTip } from '../lib/sessionRows'
 import { bySession } from '../lib/sessions'
 import AtomSpinner from './AtomSpinner.vue'
 
@@ -37,8 +38,6 @@ const to = (hit: SearchHit, s: SessionInfo) => ({
   params: { id: s.id },
   query: hit.seq == null ? {} : { at: String(hit.seq) },
 })
-const tip = (s: SessionInfo) =>
-  `${sessionTitle(s) ?? s.session}\n${projectOf(s).path ?? ''}\n${providerName(s.provider)} · ${fmtDateTime(s.mtime)}`
 </script>
 
 <template>
@@ -58,7 +57,7 @@ const tip = (s: SessionInfo) =>
         :to="to(hit, s)"
         class="flex flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left kbd-ring transition-colors duration-150"
         :class="s.id === activeId ? 'row-selected' : 'rail-item-idle'"
-        :title="tip(s)"
+        :title="sessionTip(s, projectOf(s).path)"
       >
         <span class="flex items-center gap-2 text-[13px]">
           <i v-if="s.parent_session" class="i-jannchie-robot h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden="true" />

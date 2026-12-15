@@ -17,7 +17,8 @@ use chrono::{DateTime, Utc};
 
 use harl_core::store::Store;
 
-pub use index::{Built, Part, update};
+use index::{DocId, Index, Sid};
+pub use index::{INDEX_EVERY, Indexer, Part};
 
 /// 一个可以被搜到的会话
 pub struct Candidate<'a> {
@@ -98,11 +99,67 @@ fn enough(n: usize, got: usize, q: f32) -> f32 {
 /// 查询切出来的一段，连同它在索引里的各种写法
 struct Term {
     text: String,
-    /// 片段里要标出来的写法：自己和拼写相近的
-    needles: Vec<String>,
     /// 拼写相近的写法和质量
     similar: Vec<(String, f32)>,
     idf: f32,
+}
+
+/// 一段在一条里的一次命中：(哪条, 第几段, 质量)
+type Post = (DocId, u16, f32);
+
+/// 查各段命中了哪些条目，顺带找拼写相近的写法、定轻重。只要 `by_sid` 里的会话
+fn postings(index: &Index, terms: &mut [Term], by_sid: &HashMap<Sid, usize>) -> Result<Vec<Post>> {
+    let mut posts: Vec<Post> = Vec::new();
+    for (ti, term) in terms.iter_mut().enumerate() {
+        let from = posts.len();
+        let add = |posts: &mut Vec<Post>, t: &str, prefix: bool, q: f32| {
+            index.postings(t, prefix, |doc| {
+                if by_sid.contains_key(&doc.sid()) {
+                    posts.push((doc, ti as u16, q));
+                }
+            })
+        };
+        add(&mut posts, &term.text, false, 1.0)?;
+        // 中文两字组不做前缀（本来就是定长的）；单字和三个字母以上的才做
+        let (n, cjk) = (term.text.chars().count(), term.text.chars().any(tokens::is_cjk));
+        if if cjk { n == 1 } else { n >= 3 } {
+            add(&mut posts, &term.text, true, PREFIX)?;
+        }
+        let max = tokens::typos(&term.text);
+        if max > 0 && posts.len() - from < RARE * 2 {
+            for (t, d) in index.similar(&term.text, max, SIMILAR)? {
+                let q = if d == 1 { 0.6 } else { 0.45 };
+                add(&mut posts, &t, false, q)?;
+                term.similar.push((t, q));
+            }
+        }
+        // 会话里的事件数作总量的近似就够了，只用来分轻重
+        term.idf = (1.0 + 2_000_000.0 / (1 + posts.len() - from) as f32).ln();
+    }
+    // 每段的命中本来就是升序的，稳定排序直接归并这几串
+    posts.sort_by_key(|&(doc, ..)| doc);
+    Ok(posts)
+}
+
+/// 查询的各个词：由哪几段组成、多重
+struct Words {
+    shape: Vec<Vec<usize>>,
+    idf: Vec<f32>,
+}
+
+impl Words {
+    /// 把一条消息（或一个元数据字段）里各段的质量 `got` 折成各个词的，记进 `best`；返回这一条合计的分
+    fn absorb(&self, got: &[f32], weight: f32, best: &mut Vec<f32>) -> f32 {
+        best.resize(self.shape.len(), 0.0);
+        let mut sum = 0.0;
+        for ((terms, idf), best) in self.shape.iter().zip(&self.idf).zip(best) {
+            let hit = terms.iter().filter(|&&t| got[t] > 0.0).count();
+            let q = enough(terms.len(), hit, terms.iter().map(|&t| got[t]).sum()) * weight;
+            *best = best.max(q);
+            sum += q * idf;
+        }
+        sum
+    }
 }
 
 #[derive(Default)]
@@ -116,12 +173,12 @@ struct Tally {
 /// 在这些候选会话里找。索引只读；打不开、还没建时只剩元数据能搜
 pub fn search(store: &Store, candidates: &[Candidate], query: &str, page: &Page) -> Result<Found> {
     let words = tokens::query(query);
-    let index = index::Index::open(store.root())?;
+    let index = Index::open(store.root())?;
     // sid → 候选。同样内容的几个副本 tree 相同，命中都算到同一个候选上
     let by_tree: HashMap<&str, usize> = candidates.iter().enumerate().map(|(i, c)| (c.id, i)).collect();
     let manifest = store.manifest()?;
     let have = index.sources()?;
-    let mut by_sid: HashMap<index::Sid, usize> = HashMap::new();
+    let mut by_sid: HashMap<Sid, usize> = HashMap::new();
     let mut indexed = vec![false; candidates.len()];
     for (key, rec) in manifest.latest.iter() {
         if let Some(&i) = by_tree.get(rec.tree.as_str())
@@ -142,80 +199,35 @@ pub fn search(store: &Store, candidates: &[Candidate], query: &str, page: &Page)
     let shape: Vec<Vec<usize>> = words
         .iter()
         .map(|w| {
-            w.terms
-                .iter()
+            w.iter()
                 .map(|t| {
                     *ids.entry(t).or_insert_with(|| {
-                        terms.push(Term { text: t.clone(), needles: vec![t.clone()], similar: Vec::new(), idf: 0.0 });
+                        terms.push(Term { text: t.clone(), similar: Vec::new(), idf: 0.0 });
                         terms.len() - 1
                     })
                 })
                 .collect()
         })
         .collect();
-    let mut posts: Vec<(i64, u16, f32)> = Vec::new();
-    for (ti, term) in terms.iter_mut().enumerate() {
-        let from = posts.len();
-        let mut add = |t: &str, prefix: bool, q: f32| {
-            index.postings(t, prefix, |row| {
-                if by_sid.contains_key(&(row >> 33)) {
-                    posts.push((row, ti as u16, q));
-                }
-            })
-        };
-        add(&term.text, false, 1.0)?;
-        // 中文两字组不做前缀（本来就是定长的）；单字和三个字母以上的才做
-        let (n, cjk) = (term.text.chars().count(), term.text.chars().any(tokens::is_cjk));
-        if if cjk { n == 1 } else { n >= 3 } {
-            add(&term.text, true, PREFIX)?;
-        }
-        let max = tokens::typos(&term.text);
-        if max > 0 && posts.len() - from < RARE * 2 {
-            for (t, d) in index.similar(&term.text, max, SIMILAR)? {
-                let q = if d == 1 { 0.6 } else { 0.45 };
-                let mut add = |row| {
-                    if by_sid.contains_key(&(row >> 33)) {
-                        posts.push((row, ti as u16, q));
-                    }
-                };
-                index.postings(&t, false, &mut add)?;
-                term.needles.push(t.clone());
-                term.similar.push((t, q));
-            }
-        }
-        // 会话里的事件数作总量的近似就够了，只用来分轻重
-        term.idf = (1.0 + 2_000_000.0 / (1 + posts.len() - from) as f32).ln();
-    }
+    let posts = postings(&index, &mut terms, &by_sid)?;
     let idf: Vec<f32> =
         shape.iter().map(|ts| ts.iter().map(|&t| terms[t].idf).sum::<f32>() / ts.len() as f32).collect();
     let idf_sum: f32 = idf.iter().sum();
+    let shape = Words { shape, idf };
 
     // 按事件扫一遍：先得出每个词在这条里的质量，再并到会话上
-    posts.sort_unstable_by_key(|&(row, t, _)| (row, t));
     let mut tallies: HashMap<usize, Tally> = HashMap::new();
     let mut got = vec![0f32; terms.len()];
-    // 一组词段各自的质量 → 每个词的质量
-    let word_quality = |got: &[f32], w: usize| {
-        let ts = &shape[w];
-        let hit = ts.iter().filter(|&&t| got[t] > 0.0).count();
-        enough(ts.len(), hit, ts.iter().map(|&t| got[t]).sum())
-    };
-    for doc in posts.chunk_by(|a, b| a.0 == b.0) {
+    for same in posts.chunk_by(|a, b| a.0 == b.0) {
         got.fill(0.0);
-        for &(_, t, q) in doc {
+        for &(_, t, q) in same {
             got[t as usize] = got[t as usize].max(q);
         }
-        let (sid, seq, part) = index::unpack(doc[0].0);
-        let tally = tallies.entry(by_sid[&sid]).or_default();
-        tally.best.resize(words.len(), 0.0);
-        let mut sum = 0.0;
-        for (w, idf) in idf.iter().enumerate() {
-            let q = word_quality(&got, w) * weight(part);
-            tally.best[w] = tally.best[w].max(q);
-            sum += q * idf;
-        }
+        let doc = same[0].0;
+        let tally = tallies.entry(by_sid[&doc.sid()]).or_default();
+        let sum = shape.absorb(&got, weight(doc.part()), &mut tally.best);
         if sum > 0.0 && tally.doc.is_none_or(|(s, ..)| sum > s) {
-            tally.doc = Some((sum, seq, part));
+            tally.doc = Some((sum, doc.seq(), doc.part()));
         }
     }
 
@@ -224,7 +236,6 @@ pub fn search(store: &Store, candidates: &[Candidate], query: &str, page: &Page)
     let mut hits: Vec<(bool, Hit)> = Vec::new();
     for (i, c) in candidates.iter().enumerate() {
         let mut t = tallies.remove(&i).unwrap_or_default();
-        t.best.resize(words.len(), 0.0);
         let mut field: Option<(f32, &'static str)> = None;
         for (name, text) in &c.fields {
             let text = tokens::lower(text);
@@ -235,12 +246,7 @@ pub fn search(store: &Store, candidates: &[Candidate], query: &str, page: &Page)
                     term.similar.iter().find(|(s, _)| text.contains(s.as_str())).map_or(0.0, |(_, q)| *q)
                 };
             }
-            let mut sum = 0.0;
-            for (w, idf) in idf.iter().enumerate() {
-                let q = word_quality(&got, w);
-                t.best[w] = t.best[w].max(q);
-                sum += q * idf;
-            }
+            let sum = shape.absorb(&got, 1.0, &mut t.best);
             if sum > 0.0 && field.is_none_or(|(s, _)| sum > s) {
                 field = Some((sum, name));
             }
@@ -249,7 +255,7 @@ pub fn search(store: &Store, candidates: &[Candidate], query: &str, page: &Page)
         if enough(words.len(), matched, 1.0) == 0.0 {
             continue;
         }
-        let spread: f32 = t.best.iter().zip(&idf).map(|(q, i)| q * i).sum();
+        let spread: f32 = t.best.iter().zip(&shape.idf).map(|(q, i)| q * i).sum();
         // 元数据里命中得一样多时报内容：能跳到具体那一条
         let (together, at) = match (field, t.doc) {
             (Some((f, name)), Some((d, ..))) if f > d => (f, At::Field(name)),
@@ -272,7 +278,8 @@ pub fn search(store: &Store, candidates: &[Candidate], query: &str, page: &Page)
     let total = hits.len();
     let mut hits: Vec<Hit> = hits.into_iter().skip(page.offset).take(page.limit).collect();
     if page.snippets {
-        let needles: Vec<String> = terms.into_iter().flat_map(|t| t.needles).collect();
+        let needles: Vec<String> =
+            terms.into_iter().flat_map(|t| std::iter::once(t.text).chain(t.similar.into_iter().map(|s| s.0))).collect();
         snippet::fill(store, candidates, &needles, &mut hits)?;
     }
     Ok(Found { hits, total, pending })
@@ -324,7 +331,7 @@ mod tests {
             "en",
             &[("user", "fix the kubernetes login timeout"), ("assistant", "The normalizer was wrong")],
         );
-        update(&store, &live(&store), true).unwrap();
+        Indexer::default().round(&store, true).unwrap();
 
         assert_eq!(names(&store, "模糊搜索"), ["zh"]);
         // 字序不同、中间隔着别的字
@@ -347,9 +354,10 @@ mod tests {
     fn follows_appends_and_rewrites() {
         let (dir, mut store) = testkit::two_sessions();
         put(&mut store, "s", &[("user", "alpha")]);
-        update(&store, &live(&store), true).unwrap();
+        let mut indexer = Indexer::default();
+        indexer.round(&store, true).unwrap();
         put(&mut store, "s", &[("user", "alpha"), ("assistant", "bravo")]);
-        let built = update(&store, &live(&store), true).unwrap().unwrap();
+        let built = indexer.round(&store, true).unwrap();
         assert_eq!(built.sources, 1);
         assert_eq!((names(&store, "alpha").len(), names(&store, "bravo").len()), (1, 1));
         // 追加的行的 seq 接着原来的
@@ -361,10 +369,10 @@ mod tests {
         assert_eq!(hit.snippet, ["", "bravo"]);
         // 改写：原来的词不该还在
         put(&mut store, "s", &[("user", "charlie")]);
-        update(&store, &live(&store), true).unwrap();
+        indexer.round(&store, true).unwrap();
         assert!(names(&store, "alpha").is_empty() && names(&store, "bravo").is_empty());
         assert_eq!(names(&store, "charlie"), ["s"]);
-        assert_eq!(update(&store, &live(&store), true).unwrap().unwrap().sources, 0);
+        assert_eq!(Indexer::default().round(&store, true).unwrap().sources, 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
