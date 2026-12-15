@@ -27,7 +27,7 @@ export interface ChartTheme {
   other: string
   /** 7 步顺序渐变，近零 → 最大 */
   seq: string[]
-  /** 热力图的 4 档，由弱到强 */
+  /** 热力图的渐变，由弱到强 */
   heat: string[]
   fontFamily: string
 }

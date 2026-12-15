@@ -1,6 +1,6 @@
 /*
  * 热力图的 4 档颜色：同一条蓝色渐变上按 OKLab 亮度等距取，小方块隔开摆着也分得出相邻两档。没有数据是 --groove。
- * 分档在 levels.ts。只有 harl 用得到，所以不在 roku-ui 里。
+ * 云端分 4 档用（cloud/web/src/lib/levels.ts），本地日历当连续渐变用（web/src/lib/heatScale.ts）。只有 harl 用得到，所以不在 roku-ui 里。
  */
 :root {
   --heat-1: #184f95;
