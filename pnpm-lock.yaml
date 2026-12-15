@@ -11,8 +11,8 @@ importers:
   cloud:
     dependencies:
       '@roku-ui/vue':
-        specifier: 1.0.0-alpha.7
-        version: 1.0.0-alpha.7(@jannchie/iconify-json@0.21.3)(unocss@66.10.5(cac@7.0.0)(rollup@4.63.3)(srvx@1.0.5)(vite@7.3.6(@types/node@24.19.4)(jiti@2.7.0)))(vue@3.5.43(typescript@5.9.3))
+        specifier: 1.0.0-alpha.8
+        version: 1.0.0-alpha.8(@jannchie/iconify-json@0.21.3)(unocss@66.10.5(cac@7.0.0)(rollup@4.63.3)(srvx@1.0.5)(vite@7.3.6(@types/node@24.19.4)(jiti@2.7.0)))(vue@3.5.43(typescript@5.9.3))
       '@simplewebauthn/browser':
         specifier: ^14.0.0
         version: 14.0.0
@@ -65,8 +65,8 @@ importers:
   web:
     dependencies:
       '@roku-ui/vue':
-        specifier: 1.0.0-alpha.7
-        version: 1.0.0-alpha.7(@jannchie/iconify-json@0.21.3)(unocss@66.10.5(cac@7.0.0)(rollup@4.63.3)(srvx@1.0.5)(vite@7.3.6(@types/node@24.19.4)(jiti@2.7.0)))(vue@3.5.43(typescript@5.9.3))
+        specifier: 1.0.0-alpha.8
+        version: 1.0.0-alpha.8(@jannchie/iconify-json@0.21.3)(unocss@66.10.5(cac@7.0.0)(rollup@4.63.3)(srvx@1.0.5)(vite@7.3.6(@types/node@24.19.4)(jiti@2.7.0)))(vue@3.5.43(typescript@5.9.3))
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
@@ -763,8 +763,8 @@ packages:
   '@quansync/fs@1.1.0':
     resolution: {integrity: sha512-qAPG/t3HqML1TlN7sY/pTbEjzFVAKsMjNNMGheyDosro+kT4iw2KCUoHcVdmliwWjorm4elZbgNQyU2eD97eDg==}
 
-  '@roku-ui/vue@1.0.0-alpha.7':
-    resolution: {integrity: sha512-GyR3v0Z/qVXs3aFPRG+A9dAcEiYCN3cmlr7eY9icB4eY9MYFeeD4yuxwf46nLOtTVfc4G57ykYqowNn2SEYlnA==}
+  '@roku-ui/vue@1.0.0-alpha.8':
+    resolution: {integrity: sha512-aHVRz9XeiINMNzr94gbVxkuKvpeDnWT0/XVvii5cDFHcK8aJG1tmdQN16DveSFDUXC+i7H+RpS7I+H81gS6nXQ==}
     hasBin: true
     peerDependencies:
       '@jannchie/iconify-json': '>=0.21.0'
@@ -2198,7 +2198,7 @@ snapshots:
     dependencies:
       quansync: 1.0.0
 
-  '@roku-ui/vue@1.0.0-alpha.7(@jannchie/iconify-json@0.21.3)(unocss@66.10.5(cac@7.0.0)(rollup@4.63.3)(srvx@1.0.5)(vite@7.3.6(@types/node@24.19.4)(jiti@2.7.0)))(vue@3.5.43(typescript@5.9.3))':
+  '@roku-ui/vue@1.0.0-alpha.8(@jannchie/iconify-json@0.21.3)(unocss@66.10.5(cac@7.0.0)(rollup@4.63.3)(srvx@1.0.5)(vite@7.3.6(@types/node@24.19.4)(jiti@2.7.0)))(vue@3.5.43(typescript@5.9.3))':
     dependencies:
       vue: 3.5.43(typescript@5.9.3)
     optionalDependencies:

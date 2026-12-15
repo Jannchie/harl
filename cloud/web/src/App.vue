@@ -1,7 +1,9 @@
 <script setup lang="ts">
-// 应用外壳，照 audoria：宽屏是底色上的侧栏加一块嵌进去的页面面板，手机上没有侧栏、底部是标签栏。
+// 应用外壳：roku-ui 的 .shell。宽屏是侧栏加一块嵌进去的页面面板，中间能拖；窗口窄了侧栏收成图标栏；
+// 手机上没有侧栏，底部是标签栏（.shell__bottom）。页面只有五个，所以不用抽屉。
 // 三种情形：登录页和命令行授权是单独一页（bare），不带外壳；登录后是完整的外壳；
 // 没登录的人看别人的主页时只有一条顶栏。
+import { RResizeHandle, useMediaQuery } from '@roku-ui/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -26,6 +28,10 @@ const items = computed(() => {
 })
 const footer = computed(() => [{ to: '/settings', label: t('nav.settings'), icon: 'i-jannchie-settings' }])
 const current = (to: string) => route.path === to
+
+/** 窗口窄：侧栏只剩图标，宽度是定的，不能拖 */
+const rail = useMediaQuery('(max-width: 1023.98px)')
+const sidebarWidth = ref(232)
 </script>
 
 <template>
@@ -35,8 +41,8 @@ const current = (to: string) => route.path === to
 
   <RouterView v-else-if="route.meta.bare" />
 
-  <div v-else-if="me" class="frame">
-    <aside class="sidebar">
+  <div v-else-if="me" class="shell" :style="{ '--sidebar-w': `${sidebarWidth}px` }">
+    <aside class="shell__side" :class="{ 'shell__side--rail': rail }">
       <RouterLink to="/overview" class="brand" aria-label="harl">
         <span class="brand__mark"><span class="i-jannchie-layers" aria-hidden="true" /></span>
         <span class="brand__name">harl</span>
@@ -54,12 +60,13 @@ const current = (to: string) => route.path === to
         </RouterLink>
       </nav>
     </aside>
+    <RResizeHandle v-show="!rail" v-model="sidebarWidth" :label="t('nav.sidebarWidth')" :min="180" :max="360" storage-key="harl:sidebar" />
 
-    <main class="frame__main">
+    <main class="shell__panel main" data-scroll-root>
       <RouterView />
     </main>
 
-    <nav class="tabbar">
+    <nav class="shell__bottom tabbar">
       <RouterLink v-for="item in [...items, ...footer]" :key="item.to" :to="item.to" class="tab" :class="{ 'is-active': current(item.to) }" :aria-current="current(item.to) ? 'page' : undefined">
         <span class="tab__icon"><span :class="item.icon" aria-hidden="true" /></span>
         <span class="tab__label">{{ item.label }}</span>
@@ -68,7 +75,7 @@ const current = (to: string) => route.path === to
   </div>
 
   <!-- 没登录的人：只有一条顶栏 -->
-  <div v-else class="frame frame--guest">
+  <div v-else class="guest">
     <header class="guest-bar">
       <RouterLink to="/" class="brand" aria-label="harl">
         <span class="brand__mark"><span class="i-jannchie-layers" aria-hidden="true" /></span>
@@ -76,7 +83,7 @@ const current = (to: string) => route.path === to
       </RouterLink>
       <RouterLink :to="{ name: 'login', query: { next: route.fullPath } }" class="btn btn--sm">{{ t('nav.signIn') }}</RouterLink>
     </header>
-    <main class="frame__main">
+    <main class="shell__panel main" data-scroll-root>
       <RouterView />
     </main>
   </div>
@@ -92,12 +99,16 @@ const current = (to: string) => route.path === to
   color: var(--text-3);
 }
 
-/* ---- 外壳：页面在上，标签栏在下；宽屏时侧栏在左 ---- */
-.frame {
-  display: grid;
-  grid-template:
-    'main' minmax(0, 1fr)
-    'bottom' auto / minmax(0, 1fr);
+/* 滚动条的位置一直留着：内容列是居中的，不留的话要滚的页和不用滚的页标题会差出半条滚动条 */
+.main {
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+/* ---- 没登录：顶栏在上，面板在下 ---- */
+.guest {
+  display: flex;
+  flex-direction: column;
   height: 100dvh;
   padding-top: env(safe-area-inset-top, 0px);
   overflow: hidden;
@@ -105,46 +116,9 @@ const current = (to: string) => route.path === to
   background: var(--surface);
 }
 
-.frame__main {
-  grid-area: main;
-  min-width: 0;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  /* 滚动条的位置一直留着：内容列是居中的，不留的话要滚的页和不用滚的页标题会差出半条滚动条 */
-  scrollbar-gutter: stable;
-  background: var(--surface);
-}
-
-@media (min-width: 768px) {
-  .frame {
-    grid-template: 'side main' minmax(0, 1fr) / var(--sidebar-rail-w) minmax(0, 1fr);
-    background: var(--bg);
-  }
-
-  .frame__main {
-    margin: 0.5rem 0.5rem 0.5rem 0;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-  }
-}
-
-@media (min-width: 1024px) {
-  .frame {
-    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
-  }
-}
-
-/* ---- 没登录：顶栏在上，面板在下 ---- */
-.frame--guest {
-  grid-template:
-    'bar' auto
-    'main' minmax(0, 1fr) / minmax(0, 1fr);
-}
-
 .guest-bar {
-  grid-area: bar;
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -152,13 +126,11 @@ const current = (to: string) => route.path === to
 }
 
 @media (min-width: 768px) {
-  .frame--guest {
-    grid-template:
-      'bar' auto
-      'main' minmax(0, 1fr) / minmax(0, 1fr);
+  .guest {
+    background: var(--bg);
   }
 
-  .frame--guest .frame__main {
+  .guest > .main {
     margin: 0 0.5rem 0.5rem;
   }
 
@@ -190,19 +162,13 @@ const current = (to: string) => route.path === to
 }
 
 /* ---- 侧栏 ---- */
-.sidebar {
-  display: none;
+.shell__side {
+  gap: 0.75rem;
 }
 
-@media (min-width: 768px) {
-  .sidebar {
-    grid-area: side;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    min-height: 0;
-    padding: 0.5rem;
-  }
+/* 图标栏里每一行也铺满整列 */
+.shell__side--rail {
+  align-items: stretch;
 }
 
 .brand {
@@ -321,10 +287,10 @@ const current = (to: string) => route.path === to
 
 /* ---- 标签栏：只在手机上 ---- */
 .tabbar {
-  grid-area: bottom;
   display: flex;
   height: calc(3.5rem + env(safe-area-inset-bottom, 0px));
-  padding: 0 0.5rem env(safe-area-inset-bottom, 0px);
+  padding-inline: 0.5rem;
+  border-top: 0;
   border-radius: 14px 14px 0 0;
   background: var(--pop);
 }

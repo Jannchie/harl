@@ -5,6 +5,8 @@ export default {
     skipToMain: 'Skip to main content',
     sidebar: 'Sidebar',
     openSidebar: 'Open sidebar',
+    closeSidebar: 'Close sidebar',
+    sidebarWidth: 'Sidebar width',
   },
   nav: {
     label: 'Pages',

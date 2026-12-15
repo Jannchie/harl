@@ -1,46 +1,19 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+// 应用外壳：roku-ui 的 .shell。宽屏是一列侧栏加旁边的页面面板，中间能拖；窄屏侧栏是抽屉（RSidebar 管开关、焦点和 Esc）
+import { RButton, RResizeHandle, useSidebar } from '@roku-ui/vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterView, useRoute } from 'vue-router'
+import { RouterView } from 'vue-router'
 import AppSidebar from './components/AppSidebar.vue'
-import { NARROW, useMediaQuery } from './lib/media'
 
 const { t } = useI18n()
-const route = useRoute()
-/** 窄屏下侧栏是抽屉；换页就收起 */
-const asideOpen = ref(false)
-watch(
-  () => route.fullPath,
-  () => (asideOpen.value = false),
-)
-
-// 窄屏（< md）时侧栏是抽屉：收起时整个 inert（不然移出屏幕的链接还在 Tab 序列里），
-// 打开时它是模态对话框，主区 inert，Esc 关、焦点回到菜单按钮
-const narrow = useMediaQuery(NARROW)
-
-const drawer = ref<HTMLElement | null>(null)
-const menuButton = ref<HTMLButtonElement | null>(null)
-
-watch(asideOpen, async (open) => {
-  if (!narrow.value) return
-  await nextTick()
-  if (open) drawer.value?.querySelector<HTMLElement>('input, a, button')?.focus()
-  else if (drawer.value?.contains(document.activeElement) || document.activeElement === document.body) menuButton.value?.focus()
-})
-// 变宽了抽屉就不存在了
-watch(narrow, (n) => !n && (asideOpen.value = false))
-
-function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && asideOpen.value && narrow.value) {
-    e.preventDefault()
-    asideOpen.value = false
-  }
-}
+const sidebar = useSidebar()
+const sidebarWidth = ref(288)
 </script>
 
 <template>
-  <!-- 底色是侧栏的；页面是嵌在里面浅一档的面板（窄屏没有侧栏，面板铺满） -->
-  <div class="h-dvh flex overflow-hidden bg-rail text-ink" @keydown="onKey">
+  <!-- 窗口窄时侧栏最多占一半，免得拖宽过之后正文没地方；18rem 是给抽屉留的底 -->
+  <div class="shell" :style="{ '--sidebar-w': `min(${sidebarWidth}px, max(50vw, 18rem))` }">
     <a
       href="#main"
       class="fixed left-2 top-2 z-60 rounded-lg px-3 py-1.5 text-sm page-ground shadow-lg kbd-ring -translate-y-20 focus:translate-y-0"
@@ -48,41 +21,12 @@ function onKey(e: KeyboardEvent) {
       {{ t('common.app.skipToMain') }}
     </a>
 
-    <Transition name="fade">
-      <div v-if="asideOpen" class="fixed inset-0 z-40 bg-[var(--scrim)] md:hidden" aria-hidden="true" @click="asideOpen = false" />
-    </Transition>
+    <AppSidebar />
+    <RResizeHandle v-model="sidebarWidth" :label="t('common.app.sidebarWidth')" :min="240" :max="480" storage-key="harl:sidebar" />
 
-    <!-- 宽屏是一列，窄屏是盖在上面的抽屉：同一个实例，滚动位置和展开状态不丢 -->
-    <div
-      id="app-drawer"
-      ref="drawer"
-      class="shrink-0 flex max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:shadow-xl max-md:transition-transform max-md:duration-150"
-      :class="asideOpen ? '' : 'max-md:-translate-x-full'"
-      :role="narrow && asideOpen ? 'dialog' : undefined"
-      :aria-modal="narrow && asideOpen ? 'true' : undefined"
-      :aria-label="narrow ? t('common.app.sidebar') : undefined"
-      :inert="(narrow && !asideOpen) || undefined"
-    >
-      <AppSidebar />
-    </div>
-
-    <main
-      id="main"
-      tabindex="-1"
-      class="relative min-w-0 flex-1 overflow-y-auto focus-visible:outline-none page-ground md:my-2 md:mr-2 md:border md:border-line md:rounded-xl md:border-solid"
-      data-scroll-root
-      :inert="(narrow && asideOpen) || undefined">
-      <button
-        ref="menuButton"
-        type="button"
-        class="icon-button fixed left-2 top-2 z-30 md:hidden page-ground"
-        :aria-label="t('common.app.openSidebar')"
-        aria-controls="app-drawer"
-        :aria-expanded="asideOpen"
-        @click="asideOpen = true"
-      >
-        <i class="i-jannchie-menu h-4 w-4" aria-hidden="true" />
-      </button>
+    <main id="main" tabindex="-1" class="shell__panel focus-visible:outline-none" data-scroll-root>
+      <!-- 按中心定位：触屏上按钮是 44px，鼠标下是 32px。各页的标题从 48px 开始，给它让位 -->
+      <RButton class="shell__menu fixed left-6 top-6 z-30 -translate-x-1/2 -translate-y-1/2 page-ground" icon="i-jannchie-menu" :label="t('common.app.openSidebar')" @click="sidebar.show" />
       <RouterView />
     </main>
   </div>

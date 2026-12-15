@@ -8,6 +8,7 @@ export default {
     settings: '设置',
     signIn: '登录',
     language: '语言',
+    sidebarWidth: '侧栏宽度',
   },
   common: {
     cancel: '取消',

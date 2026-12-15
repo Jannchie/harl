@@ -5,6 +5,8 @@ export default {
     skipToMain: 'メインコンテンツへスキップ',
     sidebar: 'サイドバー',
     openSidebar: 'サイドバーを開く',
+    closeSidebar: 'サイドバーを閉じる',
+    sidebarWidth: 'サイドバーの幅',
   },
   nav: {
     label: 'ページ',

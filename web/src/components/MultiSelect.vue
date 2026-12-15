@@ -302,7 +302,7 @@ onUnmounted(() => {
       <i class="i-jannchie-chevron-down select-trigger__chevron" aria-hidden="true" />
     </button>
 
-    <div v-if="open" class="popover absolute z-50 p-1 top-full mt-1 w-64 flex flex-col" :class="align === 'right' ? 'right-0' : 'left-0'" @keydown="onMenuKey">
+    <div v-if="open" class="popover absolute z-50 p-1 top-full mt-1 flex flex-col" :class="align === 'right' ? 'right-0 w-56' : 'left-0 w-64'" @keydown="onMenuKey">
       <div v-if="searchable" class="relative mb-1">
         <i class="i-jannchie-search pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ink-soft" aria-hidden="true" />
         <input
