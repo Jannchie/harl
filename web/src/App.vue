@@ -69,7 +69,7 @@ function onKey(e: KeyboardEvent) {
     <main
       id="main"
       tabindex="-1"
-      class="relative min-w-0 flex-1 overflow-y-auto outline-none page-ground md:my-2 md:mr-2 md:border md:border-line md:rounded-xl md:border-solid"
+      class="relative min-w-0 flex-1 overflow-y-auto focus-visible:outline-none page-ground md:my-2 md:mr-2 md:border md:border-line md:rounded-xl md:border-solid"
       data-scroll-root
       :inert="(narrow && asideOpen) || undefined">
       <button
