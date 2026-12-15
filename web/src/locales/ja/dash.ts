@@ -95,6 +95,9 @@ export default {
   },
   calendarHeat: {
     metric: 'カレンダーの指標',
+    scale: '色の濃さの基準',
+    quantile: '分位',
+    value: '数値',
     ariaHead: 'カレンダー · {metric}',
     modelToolWall: 'モデル / ツール / 実時間',
   },

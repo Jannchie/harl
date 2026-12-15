@@ -5,6 +5,6 @@
   "type": "module",
   "exports": {
     "./heat.css": "./src/heat.css",
-    "./levels": "./src/levels.ts"
+    "./heat-scale": "./src/heatScale.ts"
   }
 }

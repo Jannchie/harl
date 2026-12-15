@@ -4,7 +4,7 @@
 // 左下角常驻写着最忙的是哪一格。
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { heatLevels } from 'harl-ui/levels'
+import { heatLevels } from '../lib/levels'
 import type { HeatCell } from '../lib/api'
 import { plain } from '../lib/format'
 

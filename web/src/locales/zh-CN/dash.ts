@@ -93,6 +93,9 @@ export default {
   },
   calendarHeat: {
     metric: '日历指标',
+    scale: '深浅按什么算',
+    quantile: '分位',
+    value: '数值',
     ariaHead: '日历 · {metric}',
     modelToolWall: '模型 / 工具 / 墙钟',
   },

@@ -302,30 +302,38 @@ test('卡片：每种都画得出来；看不到的是一张写着 private 的�
   assert.equal((await get('/card/alice/trend.svg')).match(/<path class="bar"/g)?.length, 2)
   // 指标卡：大数拆成数字和单位；30 天比上一期（10 月那 400 万）少了 10%；时长按天是柱子
   const tokens = await get('/card/alice/tokens.svg')
-  for (const piece of ['>3.6<tspan', '>M</tspan>', '↓</tspan> 10%', 'Peak 2.5M on 11-30']) assert.ok(tokens.includes(piece), piece)
+  for (const piece of ['>3.6<tspan', '>M</tspan>', '↓</tspan> 10%', '>2.5M<']) assert.ok(tokens.includes(piece), piece)
   assert.ok((await get('/card/alice/cost.svg?lang=ja')).includes('>相当費用<'))
   assert.equal((await get('/card/alice/time.svg')).match(/<path class="bar"/g)?.length, 2)
-  // 图的样子可以换：chart 换折线或柱子，mode 换累计（第一天有数据之后每根柱子都在，不画均值）；不认识的值当没写
+  // 图的样子可以换：chart 换折线或柱子，mode 换累计（第一天有数据之后每根柱子都在，不标峰值）；不认识的值当没写
   const bars = (svg: string) => svg.match(/<path class="bar"/g)?.length ?? 0
   assert.equal(bars(await get('/card/alice/time.svg?chart=line')), 0)
   assert.equal(bars(await get('/card/alice/tokens.svg?chart=bar')), 2)
   const cumulative = await get('/card/alice/time.svg?mode=cumulative')
   assert.ok(bars(cumulative) > 2)
-  assert.ok(!cumulative.includes('>avg<'))
+  assert.ok(!cumulative.includes('font-weight="600"'))
   assert.equal(await get('/card/alice/tokens.svg?chart=pie&mode=weekly'), tokens)
   assert.ok(bars(await get('/card/alice/lines.svg?mode=cumulative')) > 4)
-  // 会话数：4 个会话、10 轮、360 万 tokens；上一期 1 个会话
+  // 会话数：4 个会话，上一期 1 个
   const sessions = await get('/card/alice/sessions.svg')
-  for (const piece of ['>4</text>', '↑</tspan> 300%', '3 turns · 900K tokens per session']) assert.ok(sessions.includes(piece), piece)
-  // 改动：+1.2K −700，比上一期的 500 行多了 280%；净增 500，两天有改动；新增两根朝上、删除两根朝下
+  for (const piece of ['>4</text>', '↑</tspan> 300%']) assert.ok(sessions.includes(piece), piece)
+  // 改动：+1.2K −700，比上一期的 500 行多了 280%；新增两根朝上、删除两根朝下
   const lines = await get('/card/alice/lines.svg')
-  for (const piece of ['>1.2<tspan', '>K</tspan>', '>700</tspan>', '↑</tspan> 280%', 'Net +500 · 2 days with edits']) assert.ok(lines.includes(piece), piece)
+  for (const piece of ['>1.2<tspan', '>K</tspan>', '>700</tspan>', '↑</tspan> 280%']) assert.ok(lines.includes(piece), piece)
   assert.equal(lines.match(/<path class="bar"/g)?.length, 4)
   const chars = await get('/card/alice/chars.svg?lang=zh-CN')
-  for (const piece of ['>改动字符数<', '>48.0<tspan', '>28.0K</tspan>', '净增 +20.0K · 2 天有改动']) assert.ok(chars.includes(piece), piece)
+  for (const piece of ['>改动字符数<', '>48.0<tspan', '>28.0K</tspan>']) assert.ok(chars.includes(piece), piece)
   const heat = await get('/card/alice/heatmap.svg')
   assert.equal(heat.match(/<rect /g)?.length, 1 + 365 + 5)
   assert.ok(heat.includes('<title>2026-11-30  2.5M</title>'))
+  // 深浅默认按排名：最多的那天最深、最少的最浅；按数值时最少的那天不落在最浅的一端。不认识的值当没写
+  const colors = (svg: string) => [...svg.matchAll(/fill="(#[0-9a-f]{6})"><title>[^<]*  [^0]/g)].map(m => m[1]!)
+  const [ranked, valued] = [colors(heat), colors(await get('/card/alice/heatmap.svg?scale=value'))]
+  assert.ok(ranked.includes('#184f95') && ranked.includes('#cde2fb'))
+  assert.ok(!valued.includes('#184f95') && valued.includes('#cde2fb'))
+  assert.equal(await get('/card/alice/heatmap.svg?scale=log'), heat)
+  // 除了年历，一行放得下两张：GitHub 仓库 README 的正文宽 838px
+  for (const kind of cards.filter(k => k !== 'heatmap')) assert.ok(Number(/width="(\d+)"/.exec(await get(`/card/alice/${kind}.svg`))![1]) * 2 + 5 <= 838, kind)
   assert.equal((await svc.raw('/card/alice/pie.svg')).status, 404)
   // 不认识的主题、语言退回默认；没有这个用户也是一张图
   assert.ok((await get('/card/alice/summary.svg?theme=neon&lang=xx')).includes('>Tokens<'))
