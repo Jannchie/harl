@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 项目筛选：空值是整个账号。列出来的只有这个访问者能单独打开的项目；
 // 地址里写着一个不在列表里的名字时也把它列出来，不然看不出现在选的是什么
-import SelectMenu from 'harl-ui/SelectMenu.vue'
+import { RSelect } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -22,7 +22,7 @@ const options = computed(() => {
 </script>
 
 <template>
-  <SelectMenu v-model="selected" class="project-picker" icon="i-jannchie-folder" :options="options" :label="t('projects.label')" :set="!!selected" />
+  <RSelect v-model="selected" class="project-picker" icon="i-jannchie-folder" :options="options" :label="t('projects.label')" :set="!!selected" />
 </template>
 
 <style scoped>

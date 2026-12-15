@@ -35,7 +35,7 @@ const current = (to: string) => route.path === to
 
   <RouterView v-else-if="route.meta.bare" />
 
-  <div v-else-if="me" class="shell">
+  <div v-else-if="me" class="frame">
     <aside class="sidebar">
       <RouterLink to="/overview" class="brand" aria-label="harl">
         <span class="brand__mark"><span class="i-jannchie-layers" aria-hidden="true" /></span>
@@ -55,11 +55,11 @@ const current = (to: string) => route.path === to
       </nav>
     </aside>
 
-    <main class="shell-main">
+    <main class="frame__main">
       <RouterView />
     </main>
 
-    <nav class="tabs">
+    <nav class="tabbar">
       <RouterLink v-for="item in [...items, ...footer]" :key="item.to" :to="item.to" class="tab" :class="{ 'is-active': current(item.to) }" :aria-current="current(item.to) ? 'page' : undefined">
         <span class="tab__icon"><span :class="item.icon" aria-hidden="true" /></span>
         <span class="tab__label">{{ item.label }}</span>
@@ -68,7 +68,7 @@ const current = (to: string) => route.path === to
   </div>
 
   <!-- 没登录的人：只有一条顶栏 -->
-  <div v-else class="shell shell--guest">
+  <div v-else class="frame frame--guest">
     <header class="guest-bar">
       <RouterLink to="/" class="brand" aria-label="harl">
         <span class="brand__mark"><span class="i-jannchie-layers" aria-hidden="true" /></span>
@@ -76,7 +76,7 @@ const current = (to: string) => route.path === to
       </RouterLink>
       <RouterLink :to="{ name: 'login', query: { next: route.fullPath } }" class="btn btn--sm">{{ t('nav.signIn') }}</RouterLink>
     </header>
-    <main class="shell-main">
+    <main class="frame__main">
       <RouterView />
     </main>
   </div>
@@ -93,7 +93,7 @@ const current = (to: string) => route.path === to
 }
 
 /* ---- 外壳：页面在上，标签栏在下；宽屏时侧栏在左 ---- */
-.shell {
+.frame {
   display: grid;
   grid-template:
     'main' minmax(0, 1fr)
@@ -105,7 +105,7 @@ const current = (to: string) => route.path === to
   background: var(--surface);
 }
 
-.shell-main {
+.frame__main {
   grid-area: main;
   min-width: 0;
   min-height: 0;
@@ -117,12 +117,12 @@ const current = (to: string) => route.path === to
 }
 
 @media (min-width: 768px) {
-  .shell {
+  .frame {
     grid-template: 'side main' minmax(0, 1fr) / var(--sidebar-rail-w) minmax(0, 1fr);
     background: var(--bg);
   }
 
-  .shell-main {
+  .frame__main {
     margin: 0.5rem 0.5rem 0.5rem 0;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
@@ -130,13 +130,13 @@ const current = (to: string) => route.path === to
 }
 
 @media (min-width: 1024px) {
-  .shell {
+  .frame {
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   }
 }
 
 /* ---- 没登录：顶栏在上，面板在下 ---- */
-.shell--guest {
+.frame--guest {
   grid-template:
     'bar' auto
     'main' minmax(0, 1fr) / minmax(0, 1fr);
@@ -152,13 +152,13 @@ const current = (to: string) => route.path === to
 }
 
 @media (min-width: 768px) {
-  .shell--guest {
+  .frame--guest {
     grid-template:
       'bar' auto
       'main' minmax(0, 1fr) / minmax(0, 1fr);
   }
 
-  .shell--guest .shell-main {
+  .frame--guest .frame__main {
     margin: 0 0.5rem 0.5rem;
   }
 
@@ -320,7 +320,7 @@ const current = (to: string) => route.path === to
 }
 
 /* ---- 标签栏：只在手机上 ---- */
-.tabs {
+.tabbar {
   grid-area: bottom;
   display: flex;
   height: calc(3.5rem + env(safe-area-inset-bottom, 0px));
@@ -330,7 +330,7 @@ const current = (to: string) => route.path === to
 }
 
 @media (min-width: 768px) {
-  .tabs {
+  .tabbar {
     display: none;
   }
 }

@@ -3,7 +3,7 @@
 // 概览页（本人看全部）和个人主页（按可见性裁剪过）用的是同一个：没有的面那一块就不画。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 import { locale } from '../i18n'
 import type { Summary } from '../lib/api'
 import { compact, delta, duration, plain, usd } from '../lib/format'
@@ -66,7 +66,7 @@ const trendBlock = ref<HTMLElement | null>(null)
 /** 图最高、最矮多少（rem） */
 const TREND_MAX = 18
 const TREND_MIN = 10
-/** 页面在里面滚的那个元素（App.vue 的 .shell-main） */
+/** 页面在里面滚的那个元素（App.vue 的 .frame__main） */
 let scroller: HTMLElement | null = null
 
 function fit() {
@@ -94,7 +94,7 @@ function observe() {
 }
 
 onMounted(() => {
-  scroller = root.value?.closest<HTMLElement>('.shell-main') ?? null
+  scroller = root.value?.closest<HTMLElement>('.frame__main') ?? null
   observe()
   fit()
   void document.fonts.ready.then(fit)
@@ -127,7 +127,7 @@ onBeforeUnmount(() => resized.disconnect())
     <section v-if="trend" ref="trendBlock" class="panel block">
       <div class="block__head">
         <h2 class="section-title">{{ trend.weekly ? t('stats.weekly') : t('stats.daily') }}</h2>
-        <Segmented v-model="metric" small :options="metrics" :label="t('stats.metric')" />
+        <RSegmented v-model="metric" size="sm" :options="metrics" :label="t('stats.metric')" />
       </div>
       <TrendChart :points="trend.points" :weekly="trend.weekly" :metric="metric" />
     </section>

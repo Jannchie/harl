@@ -7,7 +7,7 @@ import { useChartTheme } from '../../../lib/chartTheme'
 import { lineageColor, taskTouches, type FleetModel, type FleetTask } from '../../../lib/fleet'
 import { fmtInt, tn } from '../../../lib/format'
 import { truncate } from '../../../lib/text'
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 import TimeStamp from '../../TimeStamp.vue'
 
 const props = defineProps<{ model: FleetModel; selected: string | null; task: string | null }>()
@@ -82,7 +82,7 @@ watch(
       </h3>
       <span class="text-xs ink-soft num">{{ t('ctxFleet.tasks.sub', { shown: fmtInt(list.length), total: fmtInt(total) }) }}</span>
       <span class="flex-1" />
-      <Segmented small v-model="bucket" :options="OPTIONS" :label="t('ctxFleet.tasks.filterLabel')" />
+      <RSegmented size="sm" v-model="bucket" :options="OPTIONS" :label="t('ctxFleet.tasks.filterLabel')" />
       <input v-model="query" type="search" class="input input--sm max-w-52 py-1 text-xs" :placeholder="t('ctxFleet.tasks.search')" :aria-label="t('ctxFleet.tasks.search')" />
     </header>
     <p v-if="!total" class="m-0 py-4 text-center text-xs ink-soft">{{ t('ctxFleet.tasks.none') }}</p>

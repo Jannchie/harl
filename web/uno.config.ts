@@ -1,6 +1,6 @@
-// 工具类这一层。设计 token 和共用的组件类（.input、.popover、.segmented……）在 harl-ui（../ui），和云端是同一份；
+// 工具类这一层。设计 token 和共用的组件类（.input、.popover、.segmented……）在 roku-ui（@roku-ui/vue），和云端是同一份；
 // 这里的 shortcut 是本地页面上反复出现的组合，颜色全部读那一套 token，不写死色值。
-import { icons } from 'harl-ui/uno'
+import { presetRoku } from '@roku-ui/vue/uno'
 import { defineConfig, presetTypography, presetWind4 } from 'unocss'
 
 /**
@@ -32,7 +32,7 @@ export default defineConfig({
   ],
   theme: {
     container: CONTAINER,
-    // 字体栈只在 harl-ui 的 tokens.css 定义
+    // 字体栈只在 roku-ui 的 tokens.css 定义
     font: {
       sans: 'var(--font-sans)',
       mono: 'var(--font-mono)',
@@ -89,7 +89,7 @@ export default defineConfig({
     'kbd-ring': 'focus-visible:outline-offset-1',
     'kbd-ring-flush': 'focus-visible:-outline-offset-2',
     'transition-quick': 'transition-all duration-150',
-    // 小块的按钮（筛选、计数）。几个互斥的选项用 harl-ui 的 Segmented
+    // 小块的按钮（筛选、计数）。几个互斥的选项用 roku-ui 的 RSegmented
     segment: 'flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-xs kbd-ring transition-quick',
     // 浮层（.popover）里的一行；浮层上控件的填充色自己会高两档
     'menu-item':
@@ -128,7 +128,7 @@ export default defineConfig({
         light: '[data-scheme="light"]',
       },
     }),
-    icons(),
+    presetRoku(),
     // preset 自带的灰（序号、图注、引文是 neutral-400/500）对比度不够，文字类的颜色指到 token。
     // token 自己会随深浅色切换，所以 invert 那一半填同一个值
     presetTypography({

@@ -3,8 +3,8 @@
 // 右边的三张卡片就是公开的卡片地址，和别人嵌在 README 里的是同一张图。
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import SelectMenu from 'harl-ui/SelectMenu.vue'
-import { cycleScheme, scheme, schemeMode } from 'harl-ui/scheme'
+import { RSelect } from '@roku-ui/vue'
+import { cycleScheme, scheme, schemeMode } from '../lib/scheme'
 import { LOCALES, locale, setLocale } from '../i18n'
 import type { Locale } from '../i18n'
 import { me } from '../lib/account'
@@ -69,7 +69,7 @@ const steps = computed(() => [
         <span>harl</span>
       </RouterLink>
       <div class="landing__actions">
-        <SelectMenu v-model="lang" small :options="langOptions" :label="t('nav.language')" />
+        <RSelect v-model="lang" size="sm" :options="langOptions" :label="t('nav.language')" />
         <button type="button" class="icon-btn" :aria-label="schemeLabel" :title="schemeLabel" @click="cycleScheme">
           <span :class="schemeIcon" aria-hidden="true" />
         </button>
@@ -122,20 +122,20 @@ const steps = computed(() => [
         </article>
       </section>
 
-      <section class="steps" :aria-label="t('landing.start')">
+      <section class="start" :aria-label="t('landing.start')">
         <h2 class="section-title">{{ t('landing.start') }}</h2>
-        <ol class="steps__list">
-          <li v-for="(s, i) in steps" :key="s.title" class="step">
-            <span class="step__n">{{ i + 1 }}</span>
-            <div class="step__body">
-              <h3 class="step__title">{{ s.title }}</h3>
+        <ol class="start__list">
+          <li v-for="(s, i) in steps" :key="s.title" class="start__step">
+            <span class="start__n">{{ i + 1 }}</span>
+            <div class="start__body">
+              <h3 class="start__title">{{ s.title }}</h3>
               <div class="cmd">
                 <code class="cmd__text">{{ s.code }}</code>
                 <button type="button" class="icon-btn" :aria-label="t('common.copy')" :title="t('common.copy')" @click="copy(s.code)">
                   <span :class="copied === s.code ? 'i-jannchie-check' : 'i-jannchie-copy'" aria-hidden="true" />
                 </button>
               </div>
-              <p v-if="s.note" class="step__note">{{ s.note }}</p>
+              <p v-if="s.note" class="start__note">{{ s.note }}</p>
             </div>
           </li>
         </ol>
@@ -358,7 +358,7 @@ const steps = computed(() => [
   font-weight: 600;
 }
 
-.steps__list {
+.start__list {
   display: grid;
   gap: 1.25rem;
   margin: 0;
@@ -366,14 +366,14 @@ const steps = computed(() => [
   list-style: none;
 }
 
-.step {
+.start__step {
   display: grid;
   grid-template-columns: 2rem minmax(0, 1fr);
   gap: 1rem;
   max-width: 44rem;
 }
 
-.step__n {
+.start__n {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -387,20 +387,20 @@ const steps = computed(() => [
   color: var(--text-2);
 }
 
-.step__body {
+.start__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
 
-.step__title {
+.start__title {
   margin: 0;
   padding-top: 0.3rem;
   font-size: 0.9375rem;
   font-weight: 600;
 }
 
-.step__note {
+.start__note {
   margin: 0;
   font-size: 0.8125rem;
   color: var(--text-3);
@@ -409,17 +409,17 @@ const steps = computed(() => [
 /* 宽屏：标题在左、三步在右，和上面三张卡同一组栏线（标题对第一张，三步占后两张）；
    不然三步是一条窄栏贴在左边，右边半页是空的 */
 @media (min-width: 1024px) {
-  .steps {
+  .start {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
   }
 
-  .steps__list {
+  .start__list {
     grid-column: 2 / -1;
   }
 
-  .step {
+  .start__step {
     max-width: none;
   }
 }

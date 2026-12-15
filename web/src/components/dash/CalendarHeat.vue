@@ -12,7 +12,7 @@ import { addDays, chartSummary, type DateRange, localDate, monthEnd, monthStart 
 import { totalTokens } from '../../lib/tokens'
 import DashCard from './DashCard.vue'
 import { heatLevels } from 'harl-ui/levels'
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 
 const props = defineProps<{
   daily: DailyAgg[]
@@ -233,7 +233,7 @@ const option = computed<EChartsOption>(() => {
     :title-hint="metric === 'sessions' ? t('dashMore.calendar.sessionsHint') : undefined"
   >
     <template #controls>
-      <Segmented small v-model="metric" :label="t('dash.calendarHeat.metric')" :options="METRIC_OPTIONS" />
+      <RSegmented size="sm" v-model="metric" :label="t('dash.calendarHeat.metric')" :options="METRIC_OPTIONS" />
     </template>
     <div ref="wrap" class="overflow-x-auto"><EChart :style="{ minWidth: `${chartWidth}px` }" :option="option" :height="CAL_TOP + CAL_BOTTOM + cell * 7" :label="ariaLabel" @click="onClick" /></div>
   </DashCard>

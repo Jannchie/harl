@@ -2,7 +2,7 @@
 // 时间范围：几个预设，或者挑一个月。值就是接口的 range 参数（7d / all / 2026-11）。
 // 月份只有看得到"活动"面的人能问（服务端的规则，见 cloud/src/read/range.ts）：`months` 为假时不给这个按钮。
 // 月份是自己画的浮层（一年十二格，上面换年），不用原生的 <input type="month">：那个控件的文字、弹出层都是系统画的。
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { locale } from '../i18n'
@@ -98,7 +98,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true)
 
 <template>
   <div class="range">
-    <Segmented v-model="preset" class="num" :options="presets" :label="t('range.label')" />
+    <RSegmented v-model="preset" class="num" :options="presets" :label="t('range.label')" />
     <div v-if="months" ref="root" class="month" @keydown.esc.stop="open && hide(true)">
       <button ref="trigger" type="button" class="select-trigger num" :class="{ 'is-set': picked }" aria-haspopup="dialog" :aria-expanded="open" @click="open ? hide() : show()">
         <span class="i-jannchie-calendar select-trigger__icon" aria-hidden="true" />

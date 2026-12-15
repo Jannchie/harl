@@ -11,6 +11,7 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
+    "@roku-ui/vue": "1.0.0-alpha.7",
     "echarts": "^6.1.0",
     "harl-ui": "workspace:*",
     "llm-pricing": "^0.18.0",
@@ -20,6 +21,7 @@
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
+    "@jannchie/iconify-json": "^0.21.3",
     "@types/markdown-it": "^14.2.0",
     "@vitejs/plugin-vue": "^6.0.9",
     "typescript": "~5.9.3",

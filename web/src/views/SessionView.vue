@@ -19,7 +19,7 @@ import ProviderTag from '../components/ProviderTag.vue'
 import TimeStamp from '../components/TimeStamp.vue'
 import TurnBlock from '../components/TurnBlock.vue'
 import AtomSpinner from '../components/AtomSpinner.vue'
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 
 // 上下文视图带 ECharts，单独切 chunk：只看对话不用下它
 const ContextView = defineAsyncComponent(() => import('../components/ctx/ContextView.vue'))
@@ -283,7 +283,7 @@ const metaOpen = ref(false)
         </template>
         <h1 class="m-0 min-w-0 flex-1 truncate text-sm font-medium" :title="fullTitle">{{ title }}</h1>
 
-        <Segmented
+        <RSegmented
           v-model="view"
           :label="t('session.sessionView.viewLabel')"
           class="shrink-0"

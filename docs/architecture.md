@@ -57,13 +57,11 @@ web/src     locales ← i18n、api ← lib ← components ← views ← 入口�
             worker    fleet.worker → fleetJob → context / ctxSummary / fleetScan / pricing / tokens / text / group / api：
                       这条链是纯计算，不带 vue、vue-i18n 和文案；界面那一半在 ctxView.ts、fleet.ts、format.ts
 
-ui/src      tokens.css      设计 token（表面、控件的填充、文字、状态、图表色）和元素默认样式；默认深色，
-                            <html data-scheme="light"> 换浅色（本地两种都有，云端只有深色）
-            components.css  共用的组件类：.btn、.input、.segmented、.panel、.popover、.menu、.select-trigger……
-            *.vue           带行为的组件：SelectMenu（下拉）、Segmented（分段选择）
-            uno.ts          UnoCSS 的图标集
-            两套界面长得一样靠的是这一个包：token 和组件只在这里改。它不认识用它的页面，不带文案和路由。
-            web 的模板大多还是工具类的 shortcut（web/uno.config.ts），颜色全部读这里的 token
+roku-ui     两套界面共用的设计语言：npm 包 @roku-ui/vue（token、组件类、R* 控件、UnoCSS 预设），仓库 roku-ui/roku-ui-vue。
+            通用的控件和样式在那边改，不在这里另写；用法看 node_modules/@roku-ui/vue/llms.txt
+            默认深色，<html data-scheme="light"> 换浅色。web 的模板大多还是工具类的 shortcut（web/uno.config.ts），颜色读它的 token
+
+ui/src      只有 harl 用、两套界面又共用的：热力图的颜色（heat.css）和分档（levels.ts）。它不认识用它的页面，不带文案和路由
 ```
 
 本地按仓库归项目：会话列表（`/api/sessions`）和汇总（`/api/summary`）的每个会话带 `repo`（`crates/harl/src/repo.rs` 认的远端地址），

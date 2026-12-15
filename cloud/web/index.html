@@ -6,12 +6,12 @@
     <meta name="theme-color" content="#161618" />
     <meta name="color-scheme" content="dark" />
     <title>harl</title>
-    <!-- Inter 只管拉丁字母；中日文落到系统字体（见 src/style.css 的 --font-sans） -->
+    <!-- Inter 只管拉丁字母；中日文落到系统字体（见 roku-ui 的 --font-sans） -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet" />
     <script>
-      // 首帧前定好配色，避免闪一下；和 harl-ui 的 scheme.ts 用同一个 key。
+      // 首帧前定好配色，避免闪一下；和 src/lib/scheme.ts 用同一个 key。
       // 两个 meta 跟着改：样式表到之前的底色、手机浏览器地址栏的颜色（之后的切换见 src/main.ts）
       ;(function () {
         var mode = 'system'

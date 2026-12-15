@@ -1,18 +1,10 @@
 <script setup lang="ts">
 // 一段要抄走的文字（地址、Markdown、key）和它的复制按钮
-import { ref } from 'vue'
+import { RButton, useCopy } from '@roku-ui/vue'
 
-const props = defineProps<{ label: string; value: string }>()
+defineProps<{ label: string; value: string }>()
 
-const copied = ref(false)
-let timer: ReturnType<typeof setTimeout> | undefined
-
-async function copy() {
-  await navigator.clipboard.writeText(props.value)
-  copied.value = true
-  clearTimeout(timer)
-  timer = setTimeout(() => (copied.value = false), 1600)
-}
+const { copied, copy } = useCopy()
 </script>
 
 <template>
@@ -20,10 +12,10 @@ async function copy() {
     <span class="field__label">{{ label }}</span>
     <div class="copy">
       <code class="copy__value">{{ value }}</code>
-      <button type="button" class="btn btn--sm" @click="copy">
-        <span :class="copied ? 'i-jannchie-check' : 'i-jannchie-copy'" aria-hidden="true" />
+      <!-- 不用 RButton 的 copy：它只换图标，这里文字也要变成「已复制」，读屏也念 -->
+      <RButton size="sm" :icon="copied ? 'i-jannchie-check' : 'i-jannchie-copy'" @click="copy(value)">
         <span aria-live="polite">{{ copied ? $t('common.copied') : $t('common.copy') }}</span>
-      </button>
+      </RButton>
     </div>
   </div>
 </template>

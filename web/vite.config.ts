@@ -8,7 +8,7 @@ import UnoCSS from 'unocss/vite'
 // 手头没有真实会话、或者不想动自己的数据时用根目录 `pnpm dev:sample`：后端换成一份现造的样例数据（scripts/sample.mjs）。
 export default defineConfig({
   plugins: [vue(), UnoCSS()],
-  // harl-ui 是工作区里直接引源码的包：保证它和页面用的是同一份 vue
+  // roku-ui 的组件和页面要用同一份 vue
   resolve: { dedupe: ['vue'] },
   server: {
     port: 7462,

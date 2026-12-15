@@ -9,13 +9,13 @@ import { RECENCY, recencyOf, startOfDay, useNow } from '../lib/now'
 import { usePref } from '../lib/prefs'
 import { projectOf } from '../lib/project'
 import { providerDot, providerName } from '../lib/providers'
-import { cycleScheme, schemeMode } from 'harl-ui/scheme'
+import { cycleScheme, schemeMode } from '../lib/scheme'
 import { bySession, loadSessions, loading, machineName, sessions, sessionsError, status } from '../lib/sessions'
 import AgentList from './AgentList.vue'
 import SearchResults from './SearchResults.vue'
 import SessionRow from './SessionRow.vue'
 import MultiSelect from './MultiSelect.vue'
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 import AtomSpinner from './AtomSpinner.vue'
 import UpdateBadge from './UpdateBadge.vue'
 import LocaleMenu from './LocaleMenu.vue'
@@ -344,7 +344,7 @@ const statusLine = computed(() => {
       <div class="flex items-center justify-between gap-2 px-2">
         <h2 class="shrink-0 whitespace-nowrap text-xs font-medium ink-soft">{{ t('common.metric.sessions') }}</h2>
         <div class="flex items-center gap-1.5">
-          <Segmented small v-model="groupBy" :options="groupByOptions" :label="t('common.sidebar.groupBy')" />
+          <RSegmented size="sm" v-model="groupBy" :options="groupByOptions" :label="t('common.sidebar.groupBy')" />
           <MultiSelect v-if="providers.length > 1" v-model="providerSel" label="Agent" :options="providerOptions" align="right" />
         </div>
       </div>

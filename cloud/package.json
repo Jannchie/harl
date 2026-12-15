@@ -14,6 +14,7 @@
     "prices": "node scripts/prices.ts"
   },
   "dependencies": {
+    "@roku-ui/vue": "1.0.0-alpha.7",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
     "harl-ui": "workspace:*",
@@ -22,8 +23,8 @@
     "vue-i18n": "11.4.14"
   },
   "devDependencies": {
+    "@jannchie/iconify-json": "^0.21.3",
     "@types/node": "^24.0.0",
-    "@unocss/reset": "^66.13.0",
     "@vitejs/plugin-vue": "^6.0.9",
     "typescript": "~5.9.3",
     "unocss": "^66.10.5",

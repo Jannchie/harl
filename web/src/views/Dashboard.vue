@@ -31,7 +31,7 @@ import CompositionCard from '../components/dash/CompositionCard.vue'
 import SkillLoads from '../components/dash/SkillLoads.vue'
 import ProgramRank from '../components/dash/ProgramRank.vue'
 import { PICK_QUERY, type PickKind, type Picks } from '../lib/picks'
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 import DashCard from '../components/dash/DashCard.vue'
 import AtomSpinner from '../components/AtomSpinner.vue'
 
@@ -429,7 +429,7 @@ const tzLabel = computed(() => {
         "
       >
         <template #controls>
-          <Segmented small v-model="toolView" :label="t('dash.dashboard.toolView')" :options="TOOL_VIEWS" />
+          <RSegmented size="sm" v-model="toolView" :label="t('dash.dashboard.toolView')" :options="TOOL_VIEWS" />
         </template>
         <CategoryBars v-if="toolView === 'category'" :by-category="summary.by_category" />
         <ToolRank v-else :by-tool="summary.by_tool" :selected="picks.tool" @pick="(n) => togglePick('tool', n)" />

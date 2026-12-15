@@ -18,7 +18,7 @@ import type { ECharts, EChartsOption } from '../../lib/echarts'
 import { fmtBig, fmtInt, fmtMs, fmtSigned } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
 import EChart from '../EChart.vue'
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 
 const props = defineProps<{ fold: CtxFold; selected: number }>()
 const emit = defineEmits<{
@@ -995,8 +995,8 @@ const chartLabel = computed(() => {
   <DashCard icon="i-jannchie-chart-stacked" :title="t('ctx.trend.title')" :title-hint="t('ctx.trend.titleHint')">
     <template #controls>
       <div class="flex flex-wrap items-center justify-end gap-2">
-        <Segmented small v-model="gran" :label="t('ctx.trend.granularity')" :options="GRAN_OPTIONS" />
-        <Segmented small v-model="mode" :label="t('ctx.trend.mode')" :options="MODE_OPTIONS" />
+        <RSegmented size="sm" v-model="gran" :label="t('ctx.trend.granularity')" :options="GRAN_OPTIONS" />
+        <RSegmented size="sm" v-model="mode" :label="t('ctx.trend.mode')" :options="MODE_OPTIONS" />
         <div class="flex flex-wrap items-center gap-1" role="group" :aria-label="t('ctxTrend.view')">
           <button
             v-for="b in toggles"
