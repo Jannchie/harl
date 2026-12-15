@@ -25,13 +25,13 @@ const aria = computed(() => t('dashMore.composition.aria', { items: mixAria(segs
 <template>
   <DashCard icon="i-jannchie-layers" :title="t('dashMore.composition.title')" :title-hint="t('dashMore.composition.titleHint')">
     <div v-if="total <= 0" class="py-8 text-center text-sm ink-soft">{{ t('dashMore.composition.empty') }}</div>
-    <div v-else class="flex flex-wrap items-center gap-x-8 gap-y-4 max-sm:justify-center">
+    <div v-else class="flex flex-wrap items-center gap-x-8 gap-y-4 @max-sm:justify-center">
       <Donut :segs="segs" :size="168" :thickness="20" :active="active" :label="aria" @hover="active = $event">
         <span class="text-xs ink-soft">{{ t('dashMore.composition.total') }}</span>
         <span class="text-lg font-semibold leading-tight num ink-strong" :title="`${fmtInt(total)} tokens`">{{ fmtBig(total) }}</span>
         <span class="text-xs ink-soft">tokens</span>
       </Donut>
-      <ul class="m-0 grid min-w-0 flex-1 list-none grid-cols-1 gap-x-6 gap-y-0.5 p-0 sm:grid-cols-2">
+      <ul class="m-0 grid min-w-0 flex-1 list-none grid-cols-1 gap-x-6 gap-y-0.5 p-0 @max-sm:basis-full @lg:grid-cols-2">
         <li
           v-for="s in legend"
           :key="s.key"

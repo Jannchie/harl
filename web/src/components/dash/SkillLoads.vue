@@ -95,8 +95,8 @@ onBeforeUnmount(() => clearTimeout(copyTimer))
         <tr class="whitespace-nowrap text-xs ink-soft">
           <SortTh :sort="sort" k="name" align="left" class="w-1/2">Skill</SortTh>
           <SortTh :sort="sort" k="n" align="left">{{ t('dashMore.skills.loads') }}</SortTh>
-          <SortTh :sort="sort" k="sessions" class="w-16 max-sm:hidden">{{ t('dashMore.rank.sessions') }}</SortTh>
-          <SortTh :sort="sort" k="last" class="w-18 max-md:hidden">{{ t('dashMore.rank.last') }}</SortTh>
+          <SortTh :sort="sort" k="sessions" class="w-20 @max-sm:hidden">{{ t('dashMore.rank.sessions') }}</SortTh>
+          <SortTh :sort="sort" k="last" class="w-18 @max-md:hidden">{{ t('dashMore.rank.last') }}</SortTh>
         </tr>
       </thead>
       <tbody>
@@ -141,8 +141,8 @@ onBeforeUnmount(() => clearTimeout(copyTimer))
               <span class="w-10 text-right text-xs num">{{ fmtBig(r.n) }}</span>
             </div>
           </td>
-          <td class="py-1 text-right text-xs num max-sm:hidden max-md:rounded-r-lg max-md:pr-1">{{ fmtInt(r.sessions) }}</td>
-          <td class="rounded-r-lg py-1 pr-1 text-right text-xs num ink-soft max-md:hidden">{{ fmtAgo(r.last) }}</td>
+          <td class="py-1 text-right text-xs num @max-sm:hidden @max-md:rounded-r-lg @max-md:pr-1">{{ fmtInt(r.sessions) }}</td>
+          <td class="rounded-r-lg py-1 pr-1 text-right text-xs num ink-soft @max-md:hidden">{{ fmtAgo(r.last) }}</td>
         </tr>
       </tbody>
     </table>

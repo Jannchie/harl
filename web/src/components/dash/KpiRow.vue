@@ -107,7 +107,7 @@ const kpis = computed<Kpi[]>(() => {
 </script>
 
 <template>
-  <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+  <div class="grid grid-cols-2 gap-3 @md:grid-cols-3 @xl:grid-cols-6">
     <div v-for="k in kpis" :key="k.key" class="card flex flex-col gap-1" :title="k.title">
       <div class="flex items-center gap-1.5 text-xs ink-soft"><i class="h-3.5 w-3.5" :class="k.icon" />{{ k.label }}</div>
       <div class="text-2xl font-semibold leading-tight num text-ink">{{ k.value }}</div>

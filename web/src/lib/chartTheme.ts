@@ -27,6 +27,8 @@ export interface ChartTheme {
   other: string
   /** 7 步顺序渐变，近零 → 最大 */
   seq: string[]
+  /** 热力图的 4 档，由弱到强 */
+  heat: string[]
   fontFamily: string
 }
 
@@ -55,6 +57,7 @@ function readTheme(): ChartTheme {
     cat6Soft: v('--chart-6-soft'),
     other: v('--chart-other'),
     seq: [1, 2, 3, 4, 5, 6, 7].map((i) => v(`--seq-${i}`)),
+    heat: [1, 2, 3, 4].map((i) => v(`--heat-${i}`)),
     fontFamily: v('--font-ui') || getComputedStyle(document.body).fontFamily,
   }
 }

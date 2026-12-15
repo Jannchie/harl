@@ -16,7 +16,8 @@
  *   Accent    --accent (the strongest fill) with --accent-hover / --accent-contrast
  *   Status    --danger / --success / --warning / --info, each with a -soft fill
  *   Charts    --chart-1…8 (categorical, fixed order), --chart-other,
- *             --seq-1…7 (one hue, near zero → large), --chart-grid / --chart-axis
+ *             --seq-1…7 (one hue, near zero → large), --heat-1…4 (the same
+ *             hue in even steps, for heatmap cells), --chart-grid / --chart-axis
  *   Shape     --radius-sm 6 / --radius-md 8 / --radius-lg 12 / --radius-full
  *   Motion    --duration-fast 120ms / --duration-base 160ms, --ease
  *   Layout    --page-pad, --page-narrow, --sidebar-w
@@ -158,6 +159,11 @@
   --seq-5: #6da7ec;
   --seq-6: #9ec5f4;
   --seq-7: #cde2fb;
+  /* 热力图的 4 档：同一条渐变上按 OKLab 亮度等距取，小方块隔开摆着也分得出相邻两档 */
+  --heat-1: #184f95;
+  --heat-2: #327dd8;
+  --heat-3: #7db1ef;
+  --heat-4: #cde2fb;
   /* 网格线和轴：退到后面的细线，在卡片上也看得见 */
   --chart-grid: #323238;
   --chart-axis: #48484f;
@@ -263,6 +269,10 @@
   --seq-5: #256abf;
   --seq-6: #184f95;
   --seq-7: #0d366b;
+  --heat-1: #9ec5f4;
+  --heat-2: #4c92e8;
+  --heat-3: #2161b1;
+  --heat-4: #0d366b;
   --chart-grid: #e6e6ea;
   --chart-axis: #c8c8cf;
 

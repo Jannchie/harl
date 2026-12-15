@@ -289,10 +289,11 @@ const tzLabel = computed(() => {
 <template>
   <div class="mx-auto w-full max-w-1200px px-6 pb-16 max-sm:px-4">
     <header class="sticky top-0 z-10 page-ground flex flex-wrap items-center gap-x-3 gap-y-2 py-4">
-      <div class="min-w-0 flex flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 class="m-0 text-base font-semibold">{{ t('common.nav.dashboard') }}</h1>
-        <span v-if="spanLabel" class="text-xs ink-soft num">{{ rangeName ? `${rangeName} · ` : '' }}{{ spanLabel }}</span>
-        <span class="text-xs ink-soft num" :title="t('dash.dashboard.tzTitle')">{{ tzLabel }}</span>
+      <!-- 手机上标题和按钮一行，日期跨度另起一行 -->
+      <div class="min-w-0 flex flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 max-sm:contents">
+        <h1 class="m-0 whitespace-nowrap text-base font-semibold max-sm:flex-1 max-md:pl-7">{{ t('common.nav.dashboard') }}</h1>
+        <span v-if="spanLabel" class="text-xs ink-soft num max-sm:order-1">{{ rangeName ? `${rangeName} · ` : '' }}{{ spanLabel }}</span>
+        <span class="text-xs ink-soft num max-sm:order-1" :title="t('dash.dashboard.tzTitle')">{{ tzLabel }}</span>
       </div>
       <RangePicker :model-value="range" :min="bounds.min" :max="bounds.max" :disabled="empty" @update:model-value="setRange" />
       <button
@@ -312,7 +313,7 @@ const tzLabel = computed(() => {
         <AtomSpinner v-if="loading" class="h-4 w-4" />
         <i v-else class="i-jannchie-refresh h-4 w-4" />
       </button>
-      <div class="w-full flex flex-wrap items-center gap-2">
+      <div class="order-2 w-full flex flex-wrap items-center gap-2">
         <MultiSelect v-model="providerSel" label="Agent" :options="providerOptions" :disabled="!summary" />
         <MultiSelect v-model="modelSel" :label="t('common.metric.model')" :options="modelOptions" :disabled="!summary" />
         <MultiSelect v-model="projectSel" :label="t('common.metric.project')" :options="projectOptions" :disabled="!summary" />
@@ -389,7 +390,8 @@ const tzLabel = computed(() => {
       </template>
     </div>
 
-    <div v-else-if="summary" class="flex flex-col gap-3 transition-opacity" :class="{ 'opacity-55 pointer-events-none': loading }">
+    <!-- 卡片里的断点看这一栏的宽度（uno.config.ts 的 CONTAINER） -->
+    <div v-else-if="summary" class="@container flex flex-col gap-3 transition-opacity" :class="{ 'opacity-55 pointer-events-none': loading }">
       <KpiRow :totals="summary.totals" :user-wait-ms="summary.by_category.user?.ms" :pricing="summary.pricing" />
 
       <CalendarHeat

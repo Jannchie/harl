@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SessionRow } from '../../api'
 import type { PricedDailyAgg as DailyAgg } from '../../lib/pricing'
 import EChart from '../EChart.vue'
 import type { EChartsOption } from '../../lib/echarts'
+import { useElementWidth } from '../../lib/media'
 import { tooltipBase, ttRow, ttTitle, useChartTheme } from '../../lib/chartTheme'
 import { fmtBig, fmtInt, fmtMoney, fmtMoneyExact, fmtMs, monthNames as monthNamesOf, weekdayNames } from '../../lib/format'
 import { addDays, chartSummary, type DateRange, localDate, monthEnd, monthStart } from '../../lib/summaryModel'
 import { totalTokens } from '../../lib/tokens'
 import DashCard from './DashCard.vue'
+import { heatLevels } from 'harl-ui/levels'
 import Segmented from 'harl-ui/Segmented.vue'
 
 const props = defineProps<{
@@ -34,16 +36,10 @@ const CAL_RIGHT = 12
 const CAL_TOP = 22
 const CAL_BOTTOM = 4
 const CELL_MAX = 24
+/** 再小就看不出深浅了：放不下时横着滚，不再缩 */
+const CELL_MIN = 12
 const wrap = ref<HTMLDivElement | null>(null)
-const wrapWidth = ref(0)
-let ro: ResizeObserver | null = null
-onMounted(() => {
-  if (!wrap.value) return
-  wrapWidth.value = wrap.value.clientWidth
-  ro = new ResizeObserver(([e]) => (wrapWidth.value = e?.contentRect.width ?? 0))
-  ro.observe(wrap.value)
-})
-onBeforeUnmount(() => ro?.disconnect())
+const wrapWidth = useElementWidth(wrap)
 
 /**
  * 每天的活跃会话：首尾时间（本地日期）覆盖这一天就算，跨天的会话每天都记一次。
@@ -119,8 +115,21 @@ const calWeeks = computed(() => Math.ceil(daysBetween(...calRange.value) / 7) + 
 /** 正方形格子的边长：铺满可用宽度，但不超过 CELL_MAX；容器还没量到时先按最大值 */
 const cell = computed(() => {
   const avail = wrapWidth.value - CAL_LEFT - CAL_RIGHT
-  return avail > 0 ? Math.max(8, Math.min(CELL_MAX, Math.floor(avail / calWeeks.value))) : CELL_MAX
+  return avail > 0 ? Math.max(CELL_MIN, Math.min(CELL_MAX, Math.floor(avail / calWeeks.value))) : CELL_MAX
 })
+/** 格子之间的缝（画成描边，算在 cell 里）：格子小时跟着变窄，不然缝比格子还显眼 */
+const gap = computed(() => (cell.value < 16 ? 2 : 3))
+/** 整张图要多宽；比容器宽就横着滚 */
+const chartWidth = computed(() => CAL_LEFT + CAL_RIGHT + cell.value * calWeeks.value)
+// 滚动时停在最近的日子
+watch(
+  [wrapWidth, chartWidth],
+  async () => {
+    await nextTick()
+    if (wrap.value) wrap.value.scrollLeft = wrap.value.scrollWidth
+  },
+  { immediate: true },
+)
 
 /** 月份、星期的短名跟着界面语言 */
 const monthNames = computed(() => monthNamesOf('short'))
@@ -130,11 +139,23 @@ const dayNames = computed(() => {
   return [w[6]!, ...w.slice(0, 6)]
 })
 
+/** 浮层放在指针右下，窗口右边、下边放不下就翻到另一侧。给出的坐标相对于图的左上角 */
+function tipPosition([x, y]: [number, number], _p: unknown, _el: unknown, _r: unknown, size: { contentSize: [number, number] }): [number, number] {
+  const box = wrap.value?.firstElementChild?.getBoundingClientRect()
+  if (!box) return [x, y]
+  const place = (at: number, len: number, max: number) => Math.max(8, at + 16 + len > max - 8 ? at - 16 - len : at + 16)
+  const [w, h] = size.contentSize
+  return [place(box.left + x, w, window.innerWidth) - box.left, place(box.top + y, h, window.innerHeight) - box.top]
+}
+
 const option = computed<EChartsOption>(() => {
   const th = theme.value
   const m = cur.value
-  const data = props.daily.map((d) => [d.date, m.pick(d)] as [string, number])
-  const max = Math.max(1e-9, ...data.map((x) => x[1]))
+  // 只按显示出来的日子分档：「全部」时更早的日子不在图上
+  const [from, to] = calRange.value
+  const days = props.daily.filter((d) => d.date >= from && d.date <= to)
+  const level = heatLevels(days.map(m.pick))
+  const data = days.map((d) => [d.date, level(m.pick(d))] as [string, number])
   const sel = props.selected ?? null
   // 选中的那天描一圈前景色；其余天在选了某天时变淡，一眼看出现在只看哪天
   const items = data.map((v) =>
@@ -147,14 +168,18 @@ const option = computed<EChartsOption>(() => {
   return {
     tooltip: {
       ...tooltipBase(th),
+      // 图在横着滚的盒子里，浮层放在里面会被裁掉
+      appendTo: 'body',
+      confine: false,
+      position: tipPosition,
       formatter: (p: unknown) => {
-        const v = (p as { value: [string, number] }).value
-        const d = byDate.value.get(v[0])
-        if (!d) return ttTitle(v[0])
+        const [date] = (p as { value: [string, number] }).value
+        const d = byDate.value.get(date)
+        if (!d) return ttTitle(date)
         return (
-          ttTitle(v[0]) +
-          ttRow(null, metricLabel(m), m.fmt(v[1])) +
-          (m.key === 'sessions' ? '' : ttRow(null, t('dashMore.calendar.activeSessions'), fmtInt(sessionsByDate.value.get(v[0]) ?? 0), true)) +
+          ttTitle(date) +
+          ttRow(null, metricLabel(m), m.fmt(m.pick(d))) +
+          (m.key === 'sessions' ? '' : ttRow(null, t('dashMore.calendar.activeSessions'), fmtInt(sessionsByDate.value.get(date) ?? 0), true)) +
           `<hr style="border:0;border-top:1px solid ${th.line};margin:4px 0">` +
           ttRow(null, 'turns / steps', `${fmtInt(d.turns)} / ${fmtInt(d.steps)}`, true) +
           ttRow(null, t('common.metric.toolCalls'), fmtInt(d.tool_calls), true) +
@@ -165,15 +190,15 @@ const option = computed<EChartsOption>(() => {
         )
       },
     },
-    // 只负责上色，不显示图例：深浅本身就够看，具体数值看 tooltip
-    visualMap: { type: 'continuous', min: 0, max, show: false, inRange: { color: th.seq } },
+    // 值是档位（0–4），正好落在五个颜色上。不显示图例：深浅本身就够看，具体数值看 tooltip
+    visualMap: { type: 'continuous', min: 0, max: 4, show: false, inRange: { color: [th.empty, ...th.heat] } },
     calendar: {
       top: CAL_TOP,
       left: CAL_LEFT,
       bottom: CAL_BOTTOM,
       cellSize: [cell.value, cell.value],
       range: calRange.value,
-      itemStyle: { color: th.empty, borderColor: th.surface, borderWidth: 3, borderRadius: 3 },
+      itemStyle: { color: th.empty, borderColor: th.surface, borderWidth: gap.value, borderRadius: gap.value },
       splitLine: { show: false },
       yearLabel: { show: false },
       monthLabel: { color: th.fg2, fontSize: 10, fontFamily: th.fontFamily, nameMap: monthNames.value, margin: 6 },
@@ -192,7 +217,7 @@ const option = computed<EChartsOption>(() => {
         coordinateSystem: 'calendar',
         data: items,
         cursor: 'pointer',
-        itemStyle: { borderColor: th.surface, borderWidth: 3, borderRadius: 3 },
+        itemStyle: { borderColor: th.surface, borderWidth: gap.value, borderRadius: gap.value },
         emphasis: { itemStyle: { borderColor: th.fg2, borderWidth: 1 } },
       },
     ],
@@ -210,6 +235,6 @@ const option = computed<EChartsOption>(() => {
     <template #controls>
       <Segmented small v-model="metric" :label="t('dash.calendarHeat.metric')" :options="METRIC_OPTIONS" />
     </template>
-    <div ref="wrap"><EChart :option="option" :height="CAL_TOP + CAL_BOTTOM + cell * 7" :label="ariaLabel" @click="onClick" /></div>
+    <div ref="wrap" class="overflow-x-auto"><EChart :style="{ minWidth: `${chartWidth}px` }" :option="option" :height="CAL_TOP + CAL_BOTTOM + cell * 7" :label="ariaLabel" @click="onClick" /></div>
   </DashCard>
 </template>

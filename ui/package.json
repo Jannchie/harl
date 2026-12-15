@@ -8,6 +8,7 @@
     "./components.css": "./src/components.css",
     "./uno": "./src/uno.ts",
     "./scheme": "./src/scheme.ts",
+    "./levels": "./src/levels.ts",
     "./*.vue": "./src/*.vue"
   },
   "dependencies": {

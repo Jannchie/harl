@@ -56,11 +56,11 @@ const td = 'py-1.5 pl-4 text-right num'
             <SortTh :sort="sort" k="title" align="left">{{ t('common.metric.sessions') }}</SortTh>
             <SortTh :sort="sort" k="cost" class="w-24 pl-4">{{ t('common.metric.cost') }}</SortTh>
             <SortTh :sort="sort" k="turns" class="w-18 pl-4">turns</SortTh>
-            <SortTh :sort="sort" k="tokens" class="w-20 pl-4 max-md:hidden">tokens</SortTh>
-            <SortTh :sort="sort" k="tools" class="w-22 pl-4 max-lg:hidden">{{ t('common.metric.toolCalls') }}</SortTh>
+            <SortTh :sort="sort" k="tokens" class="w-20 pl-4 @max-md:hidden">tokens</SortTh>
+            <SortTh :sort="sort" k="tools" class="w-22 pl-4 @max-lg:hidden">{{ t('common.metric.toolCalls') }}</SortTh>
             <SortTh :sort="sort" k="wall" class="w-22 pl-4">{{ t('common.metric.wall') }}</SortTh>
-            <SortTh :sort="sort" k="ctx" class="w-22 pl-4 max-xl:hidden" :title="t('cards.sessionTable.peakCtxHint')">{{ t('cards.sessionTable.peakCtx') }}</SortTh>
-            <SortTh :sort="sort" k="last" class="w-22 pl-4 max-sm:hidden">{{ t('cards.common.last') }}</SortTh>
+            <SortTh :sort="sort" k="ctx" class="w-22 pl-4 @max-xl:hidden" :title="t('cards.sessionTable.peakCtxHint')">{{ t('cards.sessionTable.peakCtx') }}</SortTh>
+            <SortTh :sort="sort" k="last" class="w-22 pl-4 @max-sm:hidden">{{ t('cards.common.last') }}</SortTh>
           </tr>
         </thead>
         <tbody>
@@ -80,22 +80,22 @@ const td = 'py-1.5 pl-4 text-right num'
                 >
                   {{ r.title ?? t('cards.common.untitled') }}
                 </a>
-                <span class="shrink-0 text-xs ink-soft max-md:hidden" :title="r.project.path">{{ r.project.label }}</span>
+                <span class="shrink-0 text-xs ink-soft @max-md:hidden" :title="r.project.path">{{ r.project.label }}</span>
               </div>
             </td>
             <td :class="[td, 'font-medium']">{{ fmtMoneyExact(r.s.cost_usd) }}</td>
             <td :class="td">{{ fmtInt(r.s.turns) }}</td>
-            <td :class="[td, 'max-md:hidden']" :title="fmtInt(r.tokens)">{{ fmtBig(r.tokens) }}</td>
-            <td :class="[td, 'max-lg:hidden']">{{ fmtInt(r.s.tool_calls) }}</td>
+            <td :class="[td, '@max-md:hidden']" :title="fmtInt(r.tokens)">{{ fmtBig(r.tokens) }}</td>
+            <td :class="[td, '@max-lg:hidden']">{{ fmtInt(r.s.tool_calls) }}</td>
             <td :class="td">{{ fmtMs(r.s.wall_ms) }}</td>
             <td
-              :class="[td, 'max-xl:hidden']"
+              :class="[td, '@max-xl:hidden']"
               :title="`${fmtInt(r.s.peak_ctx)} tokens${r.s.compactions ? `
 ${tn('cards.sessionTable.compactions', r.s.compactions)}` : ''}`"
             >
               {{ fmtBig(r.s.peak_ctx) }}<span v-if="r.s.compactions" class="ml-1 ink-soft" :aria-label="t('cards.sessionTable.compacted')">↻{{ r.s.compactions }}</span>
             </td>
-            <td :class="[td, 'rounded-r-lg pr-1 ink-soft max-sm:hidden']">{{ fmtAgo(r.s.last_ts) }}</td>
+            <td :class="[td, 'rounded-r-lg pr-1 ink-soft @max-sm:hidden']">{{ fmtAgo(r.s.last_ts) }}</td>
           </tr>
         </tbody>
       </table>

@@ -44,8 +44,8 @@ const stats = computed(() => [
     :title-hint="t('cards.turnDurations.titleHint')"
     :caption="tn('common.metric.turnsN', total)"
   >
-    <div class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-4 max-md:grid-cols-1">
-      <div class="flex flex-col gap-3 max-md:flex-row max-md:gap-6">
+    <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-4 @max-md:grid-cols-1">
+      <div class="flex flex-col gap-3 @max-md:flex-row @max-md:gap-6">
         <div v-for="s in stats" :key="s.key" :title="s.title">
           <div class="text-xs ink-soft">{{ s.label }}</div>
           <div class="text-xl font-semibold leading-tight num">{{ s.value }}</div>
@@ -84,17 +84,17 @@ const stats = computed(() => [
                 <span class="min-w-0 truncate">{{ truncate(row.title ?? t('cards.common.untitled'), 80) }}</span>
               </RouterLink>
             </td>
-            <td class="w-28 py-1 text-right text-xs ink-soft num max-sm:hidden">{{ fmtDateTime(row.ts).slice(0, 16) }}</td>
-            <td class="w-24 py-1 text-right text-xs num max-sm:hidden" :title="`${tn('common.metric.stepsN', row.steps)} · ${tn('common.metric.toolCallsN', row.tool_calls)}`">
+            <td class="w-28 py-1 text-right text-xs ink-soft num @max-sm:hidden">{{ fmtDateTime(row.ts).slice(0, 16) }}</td>
+            <td class="w-24 py-1 text-right text-xs num @max-sm:hidden" :title="`${tn('common.metric.stepsN', row.steps)} · ${tn('common.metric.toolCallsN', row.tool_calls)}`">
               {{ tn('common.metric.stepsN', row.steps) }}
             </td>
             <td class="w-16 whitespace-nowrap py-1 text-right text-xs num" :class="{ 'ink-soft': row.unpriced }">{{ fmtMoney(row.cost_usd) }}</td>
             <td
-              class="w-44 whitespace-nowrap rounded-r-lg py-1 pl-3 pr-1 text-right text-xs num"
+              class="w-20 @md:w-52 whitespace-nowrap rounded-r-lg py-1 pl-3 pr-1 text-right text-xs num"
               :title="t('cards.turnDurations.wallHint', { wall: fmtMs(row.wall_ms), active: fmtMs(row.active_ms) })"
             >
               <span class="font-semibold">{{ fmtMs(row.wall_ms) }}</span>
-              <span class="ink-soft max-sm:hidden"> · {{ t('cards.turnDurations.active', { ms: fmtMs(row.active_ms) }) }}</span>
+              <span class="ink-soft @max-md:hidden"> · {{ t('cards.turnDurations.active', { ms: fmtMs(row.active_ms) }) }}</span>
             </td>
           </tr>
         </tbody>

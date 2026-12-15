@@ -80,8 +80,8 @@ function tip(r: Row): string {
           <SortTh :sort="sort" k="name" align="left" class="w-2/5">{{ t('dashMore.programs.program') }}</SortTh>
           <SortTh :sort="sort" k="n" align="left">{{ t('dashMore.programs.runs') }}</SortTh>
           <SortTh :sort="sort" k="failRate" class="w-16">{{ t('dashMore.programs.failRate') }}</SortTh>
-          <SortTh :sort="sort" k="sessions" class="w-16 max-sm:hidden">{{ t('dashMore.rank.sessions') }}</SortTh>
-          <SortTh :sort="sort" k="last" class="w-18 max-md:hidden">{{ t('dashMore.rank.last') }}</SortTh>
+          <SortTh :sort="sort" k="sessions" class="w-20 @max-sm:hidden">{{ t('dashMore.rank.sessions') }}</SortTh>
+          <SortTh :sort="sort" k="last" class="w-18 @max-md:hidden">{{ t('dashMore.rank.last') }}</SortTh>
         </tr>
       </thead>
       <tbody>
@@ -112,11 +112,11 @@ function tip(r: Row): string {
               <span class="w-12 text-right text-xs num">{{ fmtBig(r.n) }}</span>
             </div>
           </td>
-          <td class="py-1 text-right text-xs num max-sm:rounded-r-lg max-sm:pr-1" :class="r.failRate > 0.05 ? 'ink-danger' : 'ink-soft'">
+          <td class="py-1 text-right text-xs num @max-sm:rounded-r-lg @max-sm:pr-1" :class="r.failRate > 0.05 ? 'ink-danger' : 'ink-soft'">
             {{ fmtPct(r.failRate, 1) }}
           </td>
-          <td class="py-1 text-right text-xs num max-sm:hidden max-md:rounded-r-lg max-md:pr-1">{{ fmtInt(r.sessions) }}</td>
-          <td class="rounded-r-lg py-1 pr-1 text-right text-xs num ink-soft max-md:hidden">{{ fmtAgo(r.last) }}</td>
+          <td class="py-1 text-right text-xs num @max-sm:hidden @max-md:rounded-r-lg @max-md:pr-1">{{ fmtInt(r.sessions) }}</td>
+          <td class="rounded-r-lg py-1 pr-1 text-right text-xs num ink-soft @max-md:hidden">{{ fmtAgo(r.last) }}</td>
         </tr>
       </tbody>
     </table>

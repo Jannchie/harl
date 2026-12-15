@@ -4,6 +4,7 @@
 // 左下角常驻写着最忙的是哪一格。
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { heatLevels } from 'harl-ui/levels'
 import type { HeatCell } from '../lib/api'
 import { plain } from '../lib/format'
 
@@ -16,13 +17,8 @@ const grid = computed(() => {
   for (const c of props.cells) g[c.weekday]![c.hour] = c.turns
   return g
 })
-const cuts = computed(() => {
-  const values = props.cells.map((c) => c.turns).filter((v) => v > 0).sort((a, b) => a - b)
-  const at = (q: number) => values[Math.min(values.length - 1, Math.floor(q * values.length))] ?? 0
-  return [at(0.25), at(0.5), at(0.75)]
-})
 /** 0 没有数据，1–4 由弱到强 */
-const level = (v: number) => (v <= 0 ? 0 : cuts.value.filter((c) => v > c).length + 1)
+const level = computed(() => heatLevels(props.cells.map((c) => c.turns)))
 
 const hour = (h: number) => `${String(h).padStart(2, '0')}:00`
 const when = (weekday: number, h: number) => `${weekdays.value[weekday]} ${hour(h)}`
@@ -131,16 +127,16 @@ function enter(e: PointerEvent, weekday: number, h: number) {
 }
 
 .heat__cell.l1 {
-  background: var(--seq-2);
+  background: var(--heat-1);
 }
 .heat__cell.l2 {
-  background: var(--seq-3);
+  background: var(--heat-2);
 }
 .heat__cell.l3 {
-  background: var(--seq-4);
+  background: var(--heat-3);
 }
 .heat__cell.l4 {
-  background: var(--seq-6);
+  background: var(--heat-4);
 }
 
 .heat__cell.is-hover {

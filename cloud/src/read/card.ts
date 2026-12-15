@@ -71,7 +71,7 @@ interface Palette {
   /** 分类色，按这个顺序发，不循环：第 6 个起并进"其他" */
   series: string[]
   other: string
-  /** 同一个色相由浅到深（深色主题是由暗到亮），4 档 */
+  /** 同一个色相由浅到深（深色主题是由暗到亮），4 档，和 ui/src/tokens.css 的 --heat-1…4 相同 */
   ramp: string[]
 }
 
@@ -91,7 +91,7 @@ const PALETTE: Record<Theme, Palette> = {
     removed: '#f87171',
     series: ['#4f8fe6', '#ae4e22', '#1cab93', '#bb8b1c', '#cf6f96'],
     other: '#6b6b70',
-    ramp: ['#184f95', '#256abf', '#3987e5', '#9ec5f4'],
+    ramp: ['#184f95', '#327dd8', '#7db1ef', '#cde2fb'],
   },
   light: {
     bg: '#ffffff',
@@ -108,7 +108,7 @@ const PALETTE: Record<Theme, Palette> = {
     removed: '#d94848',
     series: ['#2a78d6', '#c45920', '#12a594', '#d6960a', '#d9709a'],
     other: '#8f8f94',
-    ramp: ['#9ec5f4', '#6da7ec', '#3987e5', '#184f95'],
+    ramp: ['#9ec5f4', '#4c92e8', '#2161b1', '#0d366b'],
   },
 }
 

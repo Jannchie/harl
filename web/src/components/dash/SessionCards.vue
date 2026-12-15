@@ -39,7 +39,7 @@ function ctxTip(r: ListRow): string {
 </script>
 
 <template>
-  <ul class="m-0 grid list-none grid-cols-1 gap-2 p-0 md:grid-cols-2 xl:grid-cols-3">
+  <ul class="m-0 grid list-none grid-cols-1 gap-2 p-0 @md:grid-cols-2 @xl:grid-cols-3">
     <li v-for="c in cards" :key="c.r.s.id" class="min-w-0">
       <RouterLink
         :to="{ name: 'session', params: { id: c.r.s.id } }"
