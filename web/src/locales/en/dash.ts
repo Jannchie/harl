@@ -95,6 +95,9 @@ export default {
   },
   calendarHeat: {
     metric: 'Calendar metric',
+    scale: 'Color scale',
+    quantile: 'Quantile',
+    value: 'Value',
     ariaHead: 'Calendar · {metric}',
     modelToolWall: 'Model / tools / wall',
   },

@@ -4,6 +4,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RSegmented, RSelect } from '@roku-ui/vue'
+import type { HeatScale } from 'harl-ui/heat-scale'
 import { scheme } from '../lib/scheme'
 import CopyField from '../components/CopyField.vue'
 import { locale } from '../i18n'
@@ -30,6 +31,7 @@ const theme = ref<'dark' | 'light'>(scheme.value)
 const chart = ref<Chart>('line')
 watch(card, (c) => (chart.value = CHART_DEFAULT[c] ?? 'line'), { immediate: true })
 const mode = ref<Mode>('daily')
+const scale = ref<HeatScale>('quantile')
 const lang = ref<string>(locale.value)
 const error = ref('')
 // 没画出来的那个地址：徽章是别的服务画的，它够不着这里（本地开发）或者挂了的时候，给一句话而不是一个破图标
@@ -52,6 +54,10 @@ const chartOptions = computed(() => [
 const modeOptions = computed(() => [
   { value: 'daily' as const, label: t('embeds.daily') },
   { value: 'cumulative' as const, label: t('embeds.cumulative') },
+])
+const scaleOptions = computed(() => [
+  { value: 'quantile' as const, label: t('embeds.quantile') },
+  { value: 'value' as const, label: t('embeds.value') },
 ])
 const projectOptions = computed(() => [{ value: '', label: t('projects.all') }, ...projects.value.map((p) => ({ value: p.name, label: p.name }))])
 const metricOptions = computed(() => METRICS.map((m) => ({ value: m, label: t(`embeds.metrics.${m}`) })))
@@ -79,7 +85,7 @@ const effectiveRange = computed(() => range.value || defaultRange.value)
 const key = computed(() => (level.value === 'link' ? me.value!.read_key : null))
 
 const url = computed(() => {
-  const o = { username: me.value!.user.username, project: project.value || null, range: effectiveRange.value, key: key.value, style: style.value, theme: theme.value, chart: chart.value, mode: mode.value, lang: lang.value, tz: TZ }
+  const o = { username: me.value!.user.username, project: project.value || null, range: effectiveRange.value, key: key.value, style: style.value, theme: theme.value, chart: chart.value, mode: mode.value, scale: scale.value, lang: lang.value, tz: TZ }
   return kind.value === 'badge' ? badgeUrl(metric.value, o) : cardUrl(card.value, o)
 })
 // 替代文字跟着图里的语言走，不跟着页面的语言
@@ -142,6 +148,10 @@ async function makeKey() {
         <div v-if="kind === 'card' && HAS_MODE.includes(card)" class="field">
           <span class="field__label">{{ t('embeds.values') }}</span>
           <RSegmented v-model="mode" wide :options="modeOptions" :label="t('embeds.values')" />
+        </div>
+        <div v-if="kind === 'card' && card === 'heatmap'" class="field">
+          <span class="field__label">{{ t('embeds.scale') }}</span>
+          <RSegmented v-model="scale" wide :options="scaleOptions" :label="t('embeds.scale')" />
         </div>
         <div class="field">
           <span class="field__label">{{ t('nav.language') }}</span>

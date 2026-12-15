@@ -11,7 +11,8 @@ import { fmtBig, fmtInt, fmtMoney, fmtMoneyExact, fmtMs, monthNames as monthName
 import { addDays, chartSummary, type DateRange, localDate, monthEnd, monthStart } from '../../lib/summaryModel'
 import { totalTokens } from '../../lib/tokens'
 import DashCard from './DashCard.vue'
-import { heatLevels } from 'harl-ui/levels'
+import { heatScale, type HeatScale } from 'harl-ui/heat-scale'
+import { usePref } from '../../lib/prefs'
 import { RSegmented } from '@roku-ui/vue'
 
 const props = defineProps<{
@@ -69,6 +70,13 @@ const METRICS: { key: Metric; labelKey: string | null; pick: (d: DailyAgg) => nu
 const metricLabel = (m: (typeof METRICS)[number]) => (m.labelKey ? t(m.labelKey) : m.key)
 const METRIC_OPTIONS = computed(() => METRICS.map((m) => ({ value: m.key, label: metricLabel(m) })))
 const cur = computed(() => METRICS.find((m) => m.key === metric.value) ?? METRICS[0]!)
+
+/** 深浅按什么算：排名还是数值 */
+const scale = usePref<HeatScale>('calendarScale', 'quantile')
+const SCALE_OPTIONS = computed(() => [
+  { value: 'quantile' as const, label: t('dash.calendarHeat.quantile') },
+  { value: 'value' as const, label: t('dash.calendarHeat.value') },
+])
 
 const byDate = computed(() => new Map(props.daily.map((d) => [d.date, d])))
 
@@ -151,11 +159,13 @@ function tipPosition([x, y]: [number, number], _p: unknown, _el: unknown, _r: un
 const option = computed<EChartsOption>(() => {
   const th = theme.value
   const m = cur.value
-  // 只按显示出来的日子分档：「全部」时更早的日子不在图上
+  // 只和显示出来的日子比：「全部」时更早的日子不在图上
   const [from, to] = calRange.value
   const days = props.daily.filter((d) => d.date >= from && d.date <= to)
-  const level = heatLevels(days.map(m.pick))
-  const data = days.map((d) => [d.date, level(m.pick(d))] as [string, number])
+  const at = heatScale(scale.value, days.map(m.pick))
+  // 0 是没有数据；有数据的从 1 起，落在 --heat-1…4 那段渐变上
+  const shade = (v: number) => (v > 0 ? 1 + at(v) * (th.heat.length - 1) : 0)
+  const data = days.map((d) => [d.date, shade(m.pick(d))] as [string, number])
   const sel = props.selected ?? null
   // 选中的那天描一圈前景色；其余天在选了某天时变淡，一眼看出现在只看哪天
   const items = data.map((v) =>
@@ -190,8 +200,8 @@ const option = computed<EChartsOption>(() => {
         )
       },
     },
-    // 值是档位（0–4），正好落在五个颜色上。不显示图例：深浅本身就够看，具体数值看 tooltip
-    visualMap: { type: 'continuous', min: 0, max: 4, show: false, inRange: { color: [th.empty, ...th.heat] } },
+    // 值是 shade 算出来的位置。不显示图例：深浅本身就够看，具体数值看 tooltip
+    visualMap: { type: 'continuous', min: 0, max: th.heat.length, show: false, inRange: { color: [th.empty, ...th.heat] } },
     calendar: {
       top: CAL_TOP,
       left: CAL_LEFT,
@@ -233,7 +243,10 @@ const option = computed<EChartsOption>(() => {
     :title-hint="metric === 'sessions' ? t('dashMore.calendar.sessionsHint') : undefined"
   >
     <template #controls>
-      <RSegmented size="sm" v-model="metric" :label="t('dash.calendarHeat.metric')" :options="METRIC_OPTIONS" />
+      <div class="flex flex-wrap gap-2">
+        <RSegmented size="sm" v-model="scale" :label="t('dash.calendarHeat.scale')" :options="SCALE_OPTIONS" />
+        <RSegmented size="sm" v-model="metric" :label="t('dash.calendarHeat.metric')" :options="METRIC_OPTIONS" />
+      </div>
     </template>
     <div ref="wrap" class="overflow-x-auto"><EChart :style="{ minWidth: `${chartWidth}px` }" :option="option" :height="CAL_TOP + CAL_BOTTOM + cell * 7" :label="ariaLabel" @click="onClick" /></div>
   </DashCard>
