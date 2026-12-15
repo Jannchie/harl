@@ -1,7 +1,7 @@
 //! 本地 JSON API 里不属于统计聚合的两个形状：存储总览（`/api/status`，`harl status` 和 MCP 的 `storage_status`
 //! 也从这里取）和会话列表（`/api/sessions`）。
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;
 use chrono::{DateTime, Utc};
@@ -12,6 +12,7 @@ use harl_core::store::{self, Record, Store};
 
 use crate::head;
 use crate::repo::Repos;
+use crate::search::{self, Part};
 
 #[derive(Serialize)]
 pub struct Status {
@@ -75,6 +76,83 @@ pub struct Session {
     pub lines: u32,
     pub mtime: DateTime<Utc>,
     pub captured_at: DateTime<Utc>,
+}
+
+/// 搜索命中的一个会话
+#[derive(Serialize)]
+pub struct SearchHit {
+    pub id: String,
+    /// harness 的会话 id（同 `Session::session`）
+    pub session: String,
+    pub score: f32,
+    /// 命中在哪个元数据字段（`title`、`cwd`……）；在内容里就是 `content`
+    pub field: &'static str,
+    /// 内容里的命中是哪个事件、谁说的
+    pub seq: Option<u32>,
+    pub part: Option<Part>,
+    /// 命中处的片段，普通文字和命中的字交替（下标是奇数的是命中的）
+    pub snippet: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct SearchResult {
+    /// 最相关的在前
+    pub hits: Vec<SearchHit>,
+    pub total: usize,
+    /// 内容还没进索引的会话数，大于 0 时结果可能不全
+    pub pending: usize,
+}
+
+/// 在会话列表里搜（`crate::search`）。`providers` 空就是不限；同一个会话的几份副本（多机器、ssh 镜像）
+/// 只搜写得最新的那份，和 web 列表显示的是同一份（`lib/sessions.ts` 的 bySession）
+pub fn search(
+    store: &Store,
+    sessions: &[Session],
+    providers: &BTreeSet<String>,
+    query: &str,
+    page: &search::Page,
+) -> Result<SearchResult> {
+    let mut newest: HashMap<&str, &Session> = HashMap::new();
+    for s in sessions.iter().filter(|s| providers.is_empty() || providers.contains(&s.provider)) {
+        let had = newest.entry(&s.session).or_insert(s);
+        if (s.mtime, s.size, s.captured_at) > (had.mtime, had.size, had.captured_at) {
+            *had = s;
+        }
+    }
+    let sessions: Vec<&Session> = newest.into_values().collect();
+    let candidates: Vec<search::Candidate> = sessions
+        .iter()
+        .map(|s| search::Candidate {
+            id: &s.id,
+            last: Some(s.mtime),
+            child: s.parent_session.is_some(),
+            fields: [
+                ("title", s.title.as_deref()),
+                ("label", s.label.as_deref()),
+                ("run_title", s.run_title.as_deref()),
+                ("repo", s.repo.as_deref()),
+                ("cwd", s.cwd.as_deref()),
+                ("session", Some(s.session.as_str())),
+            ]
+            .into_iter()
+            .filter_map(|(name, v)| Some((name, v?)))
+            .collect(),
+        })
+        .collect();
+    let found = search::search(store, &candidates, query, page)?;
+    Ok(SearchResult {
+        hits: found
+            .hits
+            .into_iter()
+            .map(|h| {
+                let (s, (field, seq, part)) = (sessions[h.i], h.at.parts());
+                let (id, session) = (s.id.clone(), s.session.clone());
+                SearchHit { id, session, score: h.score, field, seq, part, snippet: h.snippet }
+            })
+            .collect(),
+        total: found.total,
+        pending: found.pending,
+    })
 }
 
 /// 每个源文件的最新快照，最近 capture 的在前

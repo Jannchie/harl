@@ -498,7 +498,44 @@ export interface SummaryParams {
   filter?: SummaryFilter
 }
 
+/** /api/search 的一个命中。同一个会话的几份副本只给最新的那份 */
+export interface SearchHit {
+  id: string
+  /** 会话 id（同 SessionInfo.session） */
+  session: string
+  score: number
+  /** 命中在哪个元数据字段；在对话里是 `content` */
+  field: string
+  /** 对话里的命中是哪个事件 */
+  seq: number | null
+  part: 'user' | 'assistant' | 'work' | null
+  /** 命中处的片段：普通文字和命中的字交替，下标是奇数的是命中的 */
+  snippet: string[]
+}
+
+export interface SearchResult {
+  /** 最相关的在前 */
+  hits: SearchHit[]
+  total: number
+  /** 内容还没进索引的会话数 */
+  pending: number
+}
+
+export interface SearchParams {
+  q: string
+  providers?: string[]
+  limit: number
+  /** 只要命中了哪些会话，不要片段 */
+  idsOnly?: boolean
+}
+
 export const api = {
+  search: ({ q, providers, limit, idsOnly }: SearchParams, signal?: AbortSignal) => {
+    const p = new URLSearchParams({ q, limit: String(limit) })
+    if (providers?.length) p.set('provider', providers.join(','))
+    if (idsOnly) p.set('snippets', '0')
+    return getJson<SearchResult>(`/api/search?${p}`, signal)
+  },
   status: (signal?: AbortSignal) => getJson<Status>('/api/status', signal),
   sessions: (signal?: AbortSignal) => getJson<SessionInfo[]>('/api/sessions', signal),
   /**

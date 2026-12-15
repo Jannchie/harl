@@ -10,8 +10,11 @@ export default {
     archive: '归档',
   },
   sidebar: {
-    searchPlaceholder: '搜索标题、目录…',
+    searchPlaceholder: '搜索会话内容、标题…',
     searchLabel: '搜索会话',
+    searching: '搜索中…',
+    searchFailed: '搜索失败：{error}',
+    indexing: '还有 {n} 个会话在建索引，暂时只搜得到标题',
     listLabel: '会话列表',
     loadFailed: '会话列表加载失败：{error}',
     loading: '加载会话…',

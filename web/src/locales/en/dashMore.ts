@@ -62,7 +62,7 @@ export default {
     view: 'Session view',
     cards: 'Cards',
     table: 'Table',
-    search: 'Search title / path / last message…',
+    search: 'Search messages / title / path…',
     sortLabel: 'Sort',
     sort: {
       recent: 'Last active',

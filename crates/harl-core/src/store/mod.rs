@@ -433,6 +433,9 @@ impl Store {
 /// 按 tree 顺序读时相邻 chunk 多在同一 frame；跨文件去重的行会跳到别的 frame，多缓存几个避免来回解压。
 const FRAME_CACHE: usize = 16;
 
+/// 一行和它的 chunk hash
+pub type Line = (Hash, Vec<u8>);
+
 pub struct Reader<'a> {
     store: &'a Store,
     frames: VecDeque<(String, u64, Vec<u8>)>,
@@ -636,6 +639,52 @@ impl Reader<'_> {
         let mut lines: Vec<Vec<u8>> = vec![Vec::new(); hashes.len()];
         self.fetch(&hashes, &located, |i, b| lines[i] = b.to_vec())?;
         Ok(hashes.into_iter().zip(lines).collect())
+    }
+
+    /// `new` 是 `old` 的追加时，返回多出来的那些行（接在 `old.lines` 后面）；不是追加、或判断不了（v≤2 没有块）给 None。
+    /// 只读变了的块。判断办法见 `resume` 模块注释
+    pub fn appended(&mut self, old: &Record, new: &Record) -> Result<Option<Vec<Line>>> {
+        if old.flat_tree() || new.flat_tree() {
+            return Ok(None);
+        }
+        let (was, now) = (self.blocks(old)?, self.blocks(new)?);
+        let (block, skip) = match was.split_last() {
+            None => (0, 0),
+            Some((last, full)) => {
+                if now.len() < was.len() || now[..full.len()] != *full {
+                    return Ok(None);
+                }
+                let had = self.block_lines(last)?;
+                if !self.block_lines(&now[full.len()])?.starts_with(&had) {
+                    return Ok(None);
+                }
+                (full.len(), had.len())
+            }
+        };
+        let mut out = Vec::new();
+        self.lines_from(&now, block, skip, |h, l| {
+            out.push((*h, l.to_vec()));
+            Ok(())
+        })?;
+        Ok(Some(out))
+    }
+
+    /// 第 `seq` 行（从 0 数）；超出末尾给 None
+    pub fn line(&mut self, rec: &Record, seq: u32) -> Result<Option<Line>> {
+        let mut at = 0;
+        let mut found = None;
+        self.walk(rec, |_, h| {
+            if at == seq {
+                found = Some(h);
+                return Ok(Break(()));
+            }
+            at += 1;
+            Ok(Continue(()))
+        })?;
+        let Some(h) = found else { return Ok(None) };
+        let mut line = Vec::new();
+        self.chunk_into(&h, &mut line)?;
+        Ok(Some((h, line)))
     }
 
     /// 开头至多 max 行

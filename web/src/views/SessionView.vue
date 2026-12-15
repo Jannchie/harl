@@ -7,6 +7,7 @@ import { sessionTitle } from '../lib/agents'
 import { usePageTitle } from '../lib/title'
 import { SNAPSHOT_ID } from '../lib/elided'
 import { groupEvents, turnAnchorOf, type Grouped } from '../lib/group'
+import { FOCUS_SEQ } from '../lib/search'
 import { fmtBytes, fmtDuration, tn } from '../lib/format'
 import { truncate } from '../lib/text'
 import { projectOf } from '../lib/project'
@@ -88,6 +89,10 @@ const VIEW_OPTIONS = computed(() => [
 
 type View = 'chat' | 'context' | 'events'
 
+/** 搜索结果带来的 ?at=<seq>：要看的那个事件 */
+const focusSeq = computed(() => (typeof route.query.at === 'string' && /^\d+$/.test(route.query.at) ? Number(route.query.at) : null))
+provide(FOCUS_SEQ, focusSeq)
+
 /** 对话 / 上下文 / 事件，记在 query 里，刷新和分享都保留 */
 const view = computed({
   get: (): View => (route.query.view === 'events' || route.query.view === 'context' ? route.query.view : 'chat'),
@@ -97,6 +102,7 @@ const view = computed({
     else delete q.view
     // 「在上下文视图里看这一轮」带的定位只用一次：自己切视图就不再带着
     delete q.ctxTurn
+    delete q.at
     void router.replace({ query: q })
   },
 })
@@ -198,6 +204,27 @@ watch(
   () => [route.hash, grouped.value] as const,
   ([hash, g]) => {
     if (g) void revealHash(hash)
+  },
+  { flush: 'post' },
+)
+
+/** 滚到 ?at= 的事件：先渲染到它所在的那一块；自己没画出来的（提问在轮次头上、被略过的）就停在那一轮的开头 */
+async function revealSeq(seq: number) {
+  const blocks = grouped.value?.blocks ?? []
+  let at = blocks.length - 1
+  const firstSeq = (b: (typeof blocks)[number]) => (b.type === 'turn' ? b.turn.firstSeq : b.firstSeq)
+  while (at > 0 && firstSeq(blocks[at]!) > seq) at--
+  const b = blocks[at]
+  if (!b || view.value !== 'chat') return
+  filled.value = Math.max(filled.value, at + 1)
+  await nextTick()
+  const el = document.getElementById('at') ?? (b.type === 'turn' ? document.getElementById(turnAnchorOf(b.turn.key)) : null)
+  el?.scrollIntoView({ block: 'start' })
+}
+watch(
+  [focusSeq, grouped],
+  ([seq, g]) => {
+    if (g && seq != null) void revealSeq(seq)
   },
   { flush: 'post' },
 )

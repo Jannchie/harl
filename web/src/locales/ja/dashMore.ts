@@ -62,7 +62,7 @@ export default {
     view: 'セッションの表示',
     cards: 'カード',
     table: '表',
-    search: 'タイトル / パス / 最後のメッセージを検索…',
+    search: '会話 / タイトル / パスを検索…',
     sortLabel: '並べ替え',
     sort: {
       recent: '最終活動',

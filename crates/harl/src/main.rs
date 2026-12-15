@@ -12,6 +12,7 @@ mod head;
 mod i18n;
 mod mcp;
 mod repo;
+mod search;
 mod serve;
 mod service;
 mod summary;
@@ -658,6 +659,8 @@ fn main() -> Result<()> {
         Cmd::Events { needle } => print_events(&store, needle),
         Cmd::Mcp => {
             let repos = repo::Repos::open(store.root());
+            let indexer = store.reopen()?;
+            std::thread::spawn(move || daemon::keep_indexed_quietly(&indexer));
             mcp::stdio(&mcp::Ctx { store: &store, repos: &repos })
         }
         Cmd::Serve { host, port, open, no_watch, roots } => {

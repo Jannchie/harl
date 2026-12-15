@@ -9,7 +9,6 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{BufRead, Write};
-use std::ops::ControlFlow;
 
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
@@ -27,6 +26,7 @@ use crate::api;
 use crate::derived;
 use crate::events;
 use crate::repo::{self, Repos};
+use crate::search;
 use crate::summary::{self, SessionRow, Summary};
 
 /// 支持的协议版本，新的在前；客户端要的不在其中就回第一个
@@ -190,10 +190,9 @@ fn tools() -> Vec<Value> {
         json!({
             "name": "search_sessions",
             "title": "Search sessions",
-            "description": "Find sessions by keyword (case-insensitive) in the title, last user message, working directory or repository; with in_content, also in messages, reasoning and tool calls (slower). Accepts the same filters as list_sessions.",
+            "description": "Fuzzy full-text search, best match first, over messages, reasoning, tool calls (command, path, start and end of long inputs / outputs) and the title, last user message, repository and working directory. Case-insensitive, matches word prefixes and tolerates small typos and, with 3+ words, a missing word; words may be spread over a session. match gives where (field, seq) and a snippet; pass seq to read_session as around_seq to read there. Accepts the same filters as list_sessions.",
             "inputSchema": schema(&[page_props(SEARCH_PAGE), json!({
-                "query": { "type": "string", "minLength": 1, "description": "Text to look for" },
-                "in_content": { "type": "boolean", "description": "Also search the conversation itself (default false)" },
+                "query": { "type": "string", "minLength": 1, "description": "A few distinctive words, space-separated; any language" },
                 "include_subagents": { "type": "boolean", "description": "Also search subagent sessions (default false)" },
             })], &["query"], true),
             "annotations": annotations("Search sessions"),
@@ -205,6 +204,7 @@ fn tools() -> Vec<Value> {
             "inputSchema": schema(&[page_props(READ_PAGE), json!({
                 "id": { "type": "string", "minLength": 1, "description": "Session id from the other tools (a snapshot tree hash or a unique prefix of one), or the harness session id" },
                 "mode": { "type": "string", "enum": ["conversation", "events"], "description": "What to return (default conversation)" },
+                "around_seq": { "type": "integer", "minimum": 0, "description": "Start just before this event seq (e.g. match.seq from search_sessions) instead of at offset" },
                 "max_chars": { "type": "integer", "minimum": 100, "description": "Cut each text field to this many characters (default 2000)" },
                 "include_reasoning": { "type": "boolean", "description": "Include model reasoning in conversation mode (default false)" },
             })], &["id"], false),
@@ -482,103 +482,50 @@ fn list_sessions(ctx: &Ctx, a: ListSessions) -> Result<Value> {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct SearchSessions {
+    query: String,
     #[serde(flatten)]
     filters: Filters,
-    query: String,
-    in_content: bool,
-    include_subagents: bool,
     #[serde(flatten)]
     page: Page,
-}
-
-/// 命中处前后各留这么多字符
-const SNIPPET: usize = 80;
-
-/// 不分大小写找 needle（已经小写）；返回命中处附近的一段
-fn snippet(text: &str, needle: &str) -> Option<String> {
-    let lower = text.to_lowercase();
-    let at = lower.find(needle)?;
-    // 小写可能改变字节长度（少数字符），按字符数在原文里定位
-    let start_chars = lower[..at].chars().count();
-    let chars: Vec<char> = text.chars().collect();
-    let from = start_chars.saturating_sub(SNIPPET);
-    let to = (start_chars + needle.chars().count() + SNIPPET).min(chars.len());
-    let mut s: String = chars[from.min(chars.len())..to].iter().collect();
-    s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    Some(format!("{}{s}{}", if from > 0 { "…" } else { "" }, if to < chars.len() { "…" } else { "" }))
-}
-
-/// 事件里能搜的文字：正文、推理、工具名 / 输入 / 输出。字符串借用，只有非字符串的 JSON 才序列化
-fn event_texts(ev: &Event) -> Vec<Cow<'_, str>> {
-    let mut out: Vec<Cow<str>> = ev.text.iter().chain(&ev.reasoning).map(|s| Cow::Borrowed(s.as_str())).collect();
-    if let Some(tool) = &ev.tool {
-        out.push(Cow::Borrowed(&tool.name));
-        for v in [&tool.input, &tool.output].into_iter().flatten() {
-            out.push(match v {
-                Value::String(s) => Cow::Borrowed(s),
-                v => Cow::Owned(v.to_string()),
-            });
-        }
-    }
-    out
-}
-
-/// 在一个会话的内容里找第一处命中：(seq, 片段)，找到就停
-fn search_content(store: &Store, rec: &Record, needle: &str) -> Result<Option<(u32, String)>> {
-    let mut found = None;
-    events::each_until(store, rec, |ev| {
-        found = event_texts(&ev).iter().find_map(|t| snippet(t, needle)).map(|s| (ev.seq, s));
-        if found.is_some() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
-    })?;
-    Ok(found)
+    include_subagents: bool,
 }
 
 fn search_sessions(ctx: &Ctx, a: SearchSessions) -> Result<Value> {
-    let needle = a.query.trim().to_lowercase();
-    if needle.is_empty() {
+    if a.query.trim().is_empty() {
         bail!(t!("mcp.empty_query"));
     }
     let s = build(ctx, &a.filters)?;
-    let offset = a.page.offset;
-    // 要的是第 offset 个起的 limit 个命中；内容搜索慢，凑够就停，总数只在不搜内容时给
-    let want = offset + a.page.limit(SEARCH_PAGE);
-    let mut items: Vec<Value> = Vec::new();
-    let (mut total, mut scanned, mut complete) = (0usize, 0usize, true);
-    for r in s.sessions.iter().filter(|r| a.include_subagents || r.parent_session.is_none()) {
-        let meta = [("title", &r.title), ("last_user", &r.last_user), ("cwd", &r.cwd), ("repo", &r.repo)];
-        let mut hit = meta.iter().find_map(|(field, v)| {
-            v.as_deref().and_then(|v| snippet(v, &needle)).map(|s| (field.to_string(), None, s))
-        });
-        if hit.is_none() && a.in_content {
-            scanned += 1;
-            if let Some(rec) = ctx.store.record_by_tree(&r.id)?
-                && let Some((seq, s)) = search_content(ctx.store, &rec, &needle)?
-            {
-                hit = Some(("content".to_string(), Some(seq), s));
-            }
-        }
-        let Some((field, seq, snip)) = hit else { continue };
-        if total == want && a.in_content {
-            // 搜内容时不再往下数总数
-            complete = false;
-            break;
-        }
-        total += 1;
-        if total > offset && total <= want {
+    let rows: Vec<&SessionRow> =
+        s.sessions.iter().filter(|r| a.include_subagents || r.parent_session.is_none()).collect();
+    let candidates: Vec<search::Candidate> = rows
+        .iter()
+        .map(|r| search::Candidate {
+            id: &r.id,
+            last: r.last_ts,
+            child: r.parent_session.is_some(),
+            fields: [("title", &r.title), ("last_user", &r.last_user), ("repo", &r.repo), ("cwd", &r.cwd)]
+                .into_iter()
+                .filter_map(|(name, v)| Some((name, v.as_deref()?)))
+                .collect(),
+        })
+        .collect();
+    let page = search::Page { offset: a.page.offset, limit: a.page.limit(SEARCH_PAGE), snippets: true };
+    let found = search::search(ctx.store, &candidates, &a.query, &page)?;
+    let items = found
+        .hits
+        .into_iter()
+        .map(|h| {
+            let r = rows[h.i];
+            let (field, seq, part) = h.at.parts();
             let mut v = session_json(r);
-            v["match"] = json!({ "field": field, "seq": seq, "snippet": snip });
-            items.push(v);
-        }
-    }
-    let mut out = paged("sessions", items, total, offset);
-    if a.in_content {
-        out["content_scanned"] = scanned.into();
-        if !complete {
-            // 后面可能还有：total 只是到目前为止的
-            out["total"] = Value::Null;
-            out["next_offset"] = want.into();
-        }
-    }
+            v["match"] = json!({
+                "field": field, "part": part, "seq": seq, "snippet": h.snippet.concat(), "score": h.score,
+            });
+            v
+        })
+        .collect();
+    let mut out = paged("sessions", items, found.total, a.page.offset);
+    out["not_indexed"] = found.pending.into();
     Ok(out)
 }
 
@@ -589,6 +536,8 @@ struct ReadSession {
     mode: Option<String>,
     #[serde(flatten)]
     page: Page,
+    /// 从这个事件附近读起（搜索结果给的 seq），代替 offset
+    around_seq: Option<u32>,
     max_chars: Option<usize>,
     include_reasoning: bool,
 }
@@ -729,10 +678,13 @@ impl Conversation {
     }
 }
 
+/// 按 around_seq 读时，命中的前面带上这么多条
+const BEFORE: usize = 5;
+
 fn read_session(ctx: &Ctx, a: ReadSession) -> Result<Value> {
     let rec = find_session(ctx.store, &a.id)?;
     let max = a.max_chars.unwrap_or(2000).max(100);
-    let (offset, limit) = (a.page.offset, a.page.limit(READ_PAGE));
+    let (mut offset, limit) = (a.page.offset, a.page.limit(READ_PAGE));
     let mode = a.mode.as_deref().unwrap_or("conversation");
     let (items, total) = match mode {
         "conversation" => {
@@ -744,11 +696,18 @@ fn read_session(ctx: &Ctx, a: ReadSession) -> Result<Value> {
                 Ok(())
             })?;
             let total = all.len();
+            if let Some(seq) = a.around_seq {
+                offset = all.partition_point(|v| v["seq"].as_u64() < Some(seq.into())).saturating_sub(BEFORE);
+            }
             (all.into_iter().skip(offset).take(limit).collect(), total)
         }
         "events" => {
             // slim：大块 base64 换成占位。只有这一页转成 JSON，别的只计数
             let (mut page, mut n) = (Vec::new(), 0usize);
+            // 一行一个事件，seq 就是下标
+            if let Some(seq) = a.around_seq {
+                offset = (seq as usize).saturating_sub(BEFORE);
+            }
             events::each_slim(ctx.store, &rec, |ev| {
                 if n >= offset && page.len() < limit {
                     let mut v = serde_json::to_value(&ev)?;
@@ -981,9 +940,13 @@ mod tests {
         let status = tool(&ctx, "storage_status", json!({}));
         assert_eq!(status["sources"], 2);
 
-        // 元数据里搜不到 npm，内容里搜得到
-        assert_eq!(tool(&ctx, "search_sessions", json!({ "query": "npm" }))["total"], 0);
-        let found = tool(&ctx, "search_sessions", json!({ "query": "NPM TEST", "in_content": true }));
+        // 没建索引时只搜得到元数据，建好了内容也搜得到
+        let found = tool(&ctx, "search_sessions", json!({ "query": "npm" }));
+        assert_eq!((&found["total"], &found["not_indexed"]), (&json!(0), &json!(2)));
+        let recs: Vec<Record> = store.latest().unwrap().into_values().collect();
+        search::update(&store, &recs, true).unwrap();
+        let found = tool(&ctx, "search_sessions", json!({ "query": "NPM TEST" }));
+        assert_eq!(found["not_indexed"], 0);
         assert_eq!(found["total"], 1);
         assert_eq!(found["sessions"][0]["match"]["field"], "content");
         assert!(found["sessions"][0]["match"]["snippet"].as_str().unwrap().contains("npm test"));
@@ -1004,16 +967,15 @@ mod tests {
         let ev = tool(&ctx, "read_session", json!({ "id": id, "mode": "events", "limit": 2 }));
         assert_eq!(ev["items"].as_array().unwrap().len(), 2);
         assert_eq!(ev["next_offset"], 2);
+        let seq = found["sessions"][0]["match"]["seq"].clone();
+        let near = tool(&ctx, "read_session", json!({ "id": "s2", "around_seq": seq }));
+        assert!(near["items"].as_array().unwrap().iter().any(|i| i["seq"] == seq));
         let r = rpc(&ctx, "tools/call", json!({ "name": "read_session", "arguments": { "id": "nope" } }));
         assert_eq!(r["result"]["isError"], true);
     }
 
     #[test]
-    fn snippet_and_cut() {
-        assert_eq!(snippet("Hello World", "world").unwrap(), "Hello World");
-        let long = format!("{}needle{}", "a".repeat(200), "b".repeat(200));
-        let s = snippet(&long, "needle").unwrap();
-        assert!(s.starts_with('…') && s.ends_with('…') && s.contains("needle"));
+    fn cut_and_names() {
         assert_eq!(cut("abcdef", 3), "abc… [6 chars, cut]");
         assert_eq!(project_name("git:github.com/Jannchie/harl"), "harl");
         assert_eq!(project_name(r"E:\p\a"), "a");

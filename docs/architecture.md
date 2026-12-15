@@ -43,6 +43,7 @@ harl        main      只有 clap 定义、分发和各子命令的打印
             serve     HTTP：路由、读句柄池、响应缓存、静态文件
             api       /api/status（serve、mcp、harl status 共用）和 /api/sessions 的形状
             mcp       MCP 的协议和只读工具；HTTP 挂在 serve 的 /mcp，stdio 是 harl mcp
+            search    会话搜索：全文索引（search.db）、分词、打分、片段；/api/search 和 mcp 共用，见下面「搜索」
             capture   扫描、存快照、文件变化信号        events   一个快照的事件流、slim 占位与原文
             derived   stats / head 的缓存、预热、GC     summary  仪表盘聚合（纯计算，不碰存储）
             head      会话头                            cloud    harl cloud 的客户端：要上传的小时桶（纯计算）、
@@ -130,7 +131,7 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 | --- | --- |
 | `list_projects` | `summary::build` 的 `sessions` 按项目键合计（项目键同 `/api/summary`：`git:` 加仓库，或工作目录） |
 | `list_sessions` | 同上的 `sessions`，按项目 / harness / 模型 / 时间过滤，分页；默认不列子 agent |
-| `search_sessions` | 同上，在标题、最后一条用户消息、工作目录、仓库里找；`in_content` 再用 `events::each` 搜正文、推理和工具调用，凑够一页就停 |
+| `search_sessions` | `search`：对话内容加标题、最后一条用户消息、工作目录、仓库，最相关的在前；`match.seq` 交给 `read_session` 的 `around_seq` 就从命中处读起 |
 | `read_session` | `events`：对话视图（消息、工具调用与结果、信号）或 slim 的 canonical 事件，分页，长字符串截断 |
 | `usage_summary` | `summary::build` 的 totals / by_provider / by_model / by_tool，可按天 |
 | `storage_status` | `api::status`（同 `/api/status`、`harl status`） |
@@ -138,6 +139,22 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 费用不在后端算（价格目录只在 web 端，见 `web/src/lib/pricing.ts`），`usage_summary` 只给按模型拆开的 tokens。
 时间参数和 `/api/summary` 同义：`from` / `to` 是本地日期，另有 `since`（RFC 3339）和 `days`（最近 N 天）；时区默认取本机的，`tz_offset_min` 可改。
 项目参数先按项目键精确匹配，对不上再按路径片段匹配，一个都对不上是错误（不当成"不限"）。
+
+## 搜索
+
+`crates/harl/src/search/`。`/api/search?q=&limit=&provider=`（`snippets=0` 不读片段）和 MCP 的 `search_sessions` 走同一个 `search::search`，
+候选会话和元数据由调用方给。web 的侧栏搜索框显示它的结果（点进去带 `?at=<seq>`，会话页展开并滚到那一条），仪表盘的会话列表拿它补内容命中。
+
+- 索引是数据目录下的 `search.db`，从快照推导，随时可以删，会重建；口径变了 `VERSION` +1 整个重来。和 index.db 分开，建索引不挡 capture。
+  用 SQLite FTS5，不存原文也不存词的位置（`content=''`、`detail=none`），只回答「哪些事件里有这个词」；片段从快照现读那一行。
+- 收 turn 的提问、消息、推理、工具名和工具的输入输出；输入输出里每个字符串只留头尾各 400 字符（整份文件内容、几 MB 的输出不收）。
+  system prompt、hook、注入的上下文、Codex fork 重放的历史不收。
+- 分词（`tokens`）：字母数字按标点断开，驼峰再拆，整段也留；中日韩切成相邻两字一组。
+- 模糊：前缀；拼错一两个字母（4–7 个字母错一个，8 个以上错两个，首字母要对），只在这个词自己几乎没有命中时才找；
+  中文两字组、多个词都是命中六成就算，但全部命中的会话够多时不再给部分命中的。
+- 打分：少见的词重；用户说的 > 助手说的 > 推理和工具；几个词落在同一条消息里的加分；新的略微靠前；子 agent 的会话降权。
+- serve 启动时在后台补齐（最近的会话先建），之后每次 capture 补一次，新快照是追加时只索引新行。`harl mcp` 自己也每五分钟补一次，
+  靠 `search.lock` 保证同时只有一个进程在建。没建完时结果里的 `pending`（MCP 是 `not_indexed`）是还只搜得到元数据的会话数。
 
 ## 统计口径
 

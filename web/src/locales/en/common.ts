@@ -12,8 +12,11 @@ export default {
     archive: 'Archive',
   },
   sidebar: {
-    searchPlaceholder: 'Search titles, folders…',
+    searchPlaceholder: 'Search messages, titles…',
     searchLabel: 'Search sessions',
+    searching: 'Searching…',
+    searchFailed: 'Search failed: {error}',
+    indexing: '{n} session still being indexed; only its title is searchable | {n} sessions still being indexed; only their titles are searchable',
     listLabel: 'Session list',
     loadFailed: 'Failed to load sessions: {error}',
     loading: 'Loading sessions…',
