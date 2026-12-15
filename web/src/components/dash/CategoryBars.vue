@@ -66,19 +66,19 @@ function tip(r: Row): string {
         <tr class="whitespace-nowrap text-xs ink-soft">
           <SortTh :sort="sort" k="label" align="left">{{ t('cards.tools.category') }}</SortTh>
           <SortTh :sort="sort" k="calls" align="left">{{ t('cards.tools.calls') }}</SortTh>
-          <SortTh :sort="sort" k="failRate" class="w-16">{{ t('cards.tools.failRate') }}</SortTh>
-          <SortTh :sort="sort" k="avgMs" class="w-20">{{ t('cards.tools.avgMs') }}</SortTh>
-          <SortTh :sort="sort" k="ms" class="w-20 max-sm:hidden">{{ t('cards.tools.totalMs') }}</SortTh>
+          <SortTh :sort="sort" k="failRate" class="w-14">{{ t('cards.tools.failRate') }}</SortTh>
+          <SortTh :sort="sort" k="avgMs" class="w-16 @sm:w-20">{{ t('cards.tools.avgMs') }}</SortTh>
+          <SortTh :sort="sort" k="ms" class="w-20 @max-sm:hidden">{{ t('cards.tools.totalMs') }}</SortTh>
         </tr>
       </thead>
       <tbody>
         <tr v-for="r in sorted" :key="r.key" :title="tip(r)" class="surface-hover">
-          <td class="whitespace-nowrap rounded-l-lg py-1 pl-1 pr-3">
+          <td class="whitespace-nowrap rounded-l-lg py-1 pl-1 pr-1 @sm:pr-3">
             <span class="mr-2 inline-block h-2 w-2 rounded-full align-middle" :style="{ background: r.color }"></span>{{ r.label }}
           </td>
-          <td class="w-2/5 py-1 pr-3">
+          <td class="py-1 pr-1 @sm:w-2/5 @sm:pr-3">
             <div class="flex items-center gap-2">
-              <div class="meter-track h-1.5 flex-1">
+              <div class="meter-track h-1.5 flex-1 @max-sm:hidden">
                 <span class="meter-fill" :style="{ width: `${(r.calls / maxCalls) * 100}%`, background: r.color }"></span>
               </div>
               <span class="w-12 text-right text-xs num">{{ fmtBig(r.calls) }}</span>
@@ -87,8 +87,8 @@ function tip(r: Row): string {
           <td class="py-1 text-right text-xs num" :class="r.failRate > 0.05 ? 'ink-danger' : 'ink-soft'">
             {{ fmtPct(r.failRate, 1) }}
           </td>
-          <td class="py-1 text-right text-xs num max-sm:rounded-r-lg max-sm:pr-1">{{ fmtMs(r.avgMs) }}</td>
-          <td class="rounded-r-lg py-1 pr-1 text-right text-xs num max-sm:hidden">{{ fmtMs(r.ms) }}</td>
+          <td class="py-1 text-right text-xs num @max-sm:rounded-r-lg @max-sm:pr-1">{{ fmtMs(r.avgMs) }}</td>
+          <td class="rounded-r-lg py-1 pr-1 text-right text-xs num @max-sm:hidden">{{ fmtMs(r.ms) }}</td>
         </tr>
       </tbody>
     </table>

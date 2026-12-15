@@ -101,9 +101,9 @@ function tip(r: Row): string {
           <SortTh :sort="sort" k="calls" align="left">{{ t('cards.tools.calls') }}</SortTh>
           <SortTh :sort="sort" k="failRate" class="w-16">{{ t('cards.tools.failRate') }}</SortTh>
           <SortTh :sort="sort" k="avgMs" class="w-20">{{ t('cards.tools.avgMs') }}</SortTh>
-          <SortTh :sort="sort" k="ms" class="w-20 max-lg:hidden">{{ t('cards.tools.totalMs') }}</SortTh>
-          <SortTh :sort="sort" k="sessions" class="w-16 max-sm:hidden" :title="t('dashMore.tools.sessionsHint')">{{ t('dashMore.rank.sessions') }}</SortTh>
-          <SortTh :sort="sort" k="last" class="w-18 max-md:hidden">{{ t('dashMore.rank.last') }}</SortTh>
+          <SortTh :sort="sort" k="ms" class="w-20 @max-lg:hidden">{{ t('cards.tools.totalMs') }}</SortTh>
+          <SortTh :sort="sort" k="sessions" class="w-20 @max-sm:hidden" :title="t('dashMore.tools.sessionsHint')">{{ t('dashMore.rank.sessions') }}</SortTh>
+          <SortTh :sort="sort" k="last" class="w-18 @max-md:hidden">{{ t('dashMore.rank.last') }}</SortTh>
         </tr>
       </thead>
       <tbody>
@@ -138,10 +138,10 @@ function tip(r: Row): string {
           <td class="py-1 text-right text-xs num" :class="r.failRate > 0.05 ? 'ink-danger' : 'ink-soft'">
             {{ fmtPct(r.failRate, 1) }}
           </td>
-          <td class="py-1 text-right text-xs num max-sm:rounded-r-lg max-sm:pr-1">{{ fmtMs(r.avgMs) }}</td>
-          <td class="py-1 text-right text-xs num max-lg:hidden">{{ fmtMs(r.ms) }}</td>
-          <td class="py-1 text-right text-xs num max-sm:hidden max-md:rounded-r-lg max-md:pr-1">{{ fmtInt(r.sessions) }}</td>
-          <td class="rounded-r-lg py-1 pr-1 text-right text-xs num ink-soft max-md:hidden">{{ fmtAgo(r.last) }}</td>
+          <td class="py-1 text-right text-xs num @max-sm:rounded-r-lg @max-sm:pr-1">{{ fmtMs(r.avgMs) }}</td>
+          <td class="py-1 text-right text-xs num @max-lg:hidden">{{ fmtMs(r.ms) }}</td>
+          <td class="py-1 text-right text-xs num @max-sm:hidden @max-md:rounded-r-lg @max-md:pr-1">{{ fmtInt(r.sessions) }}</td>
+          <td class="rounded-r-lg py-1 pr-1 text-right text-xs num ink-soft @max-md:hidden">{{ fmtAgo(r.last) }}</td>
         </tr>
       </tbody>
     </table>

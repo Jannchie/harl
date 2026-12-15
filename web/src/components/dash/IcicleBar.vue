@@ -5,7 +5,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useChartTheme } from '../../lib/chartTheme'
 import { fmtList, fmtPct } from '../../lib/format'
-import { NARROW, useMediaQuery, WIDE } from '../../lib/media'
+import { useElementWidth } from '../../lib/media'
 
 export interface ShareSeg {
   key: string
@@ -51,11 +51,12 @@ const filler = computed(() => denom.value - sum.value)
 const breakdowns = computed(() => shown.value.filter((g) => g.segs.length))
 
 // 图例按瀑布流排：组的长短差很多（一组十几个模型、一组三四个），按行对齐会在短组下面留一大块空白。
-// 依次把每组放进当前最矮的一列；平局取最左，所以第一行仍是从大到小。列数跟原来的 md / xl 断点一致。
-const narrow = useMediaQuery(NARROW)
-const wide = useMediaQuery(WIDE)
+// 依次把每组放进当前最矮的一列；平局取最左，所以第一行仍是从大到小。列数看自己有多宽：
+// 一列里名字、提示、数值、占比都要放得下，至少得两百多像素。
+const root = ref<HTMLElement | null>(null)
+const width = useElementWidth(root)
 const columns = computed(() => {
-  const max = narrow.value ? 1 : wide.value && breakdowns.value.length > 2 ? 3 : 2
+  const max = width.value < 560 ? 1 : width.value >= 840 && breakdowns.value.length > 2 ? 3 : 2
   const cols = Array.from({ length: Math.min(max, breakdowns.value.length) }, () => ({ h: 0, groups: [] as IcicleGroup[] }))
   for (const g of breakdowns.value) {
     const col = cols.reduce((a, b) => (b.h < a.h ? b : a))
@@ -89,7 +90,7 @@ const dimSeg = (g: string, k: string) => active.value != null && active.value !=
 </script>
 
 <template>
-  <div class="flex flex-col gap-5">
+  <div ref="root" class="flex flex-col gap-5">
     <div>
       <div class="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm">
         <span class="font-medium">{{ label }}</span>

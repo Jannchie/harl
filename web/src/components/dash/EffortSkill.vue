@@ -205,7 +205,7 @@ const trendOption = computed<EChartsOption>(() => {
               <SortTh :sort="sort" k="cost" align="left" class="pl-3">{{ t('common.metric.cost') }}</SortTh>
               <SortTh :sort="sort" k="steps" class="pl-3">steps</SortTh>
               <SortTh :sort="sort" k="perStepCost" class="pl-3" :title="t('cards.common.perStepCostHint')">{{ t('cards.common.perStepCost') }}</SortTh>
-              <SortTh :sort="sort" k="perStepOut" class="pl-3 max-sm:hidden" :title="t('cards.common.perStepOutHint')">{{ t('cards.common.perStepOut') }}</SortTh>
+              <SortTh :sort="sort" k="perStepOut" class="pl-3 @max-sm:hidden" :title="t('cards.common.perStepOutHint')">{{ t('cards.common.perStepOut') }}</SortTh>
               <SortTh :sort="sort" k="perStepMs" class="pl-3" :title="t('cards.common.perStepMsHint')">{{ t('cards.common.perStepMs') }}</SortTh>
             </tr>
           </thead>
@@ -228,7 +228,7 @@ const trendOption = computed<EChartsOption>(() => {
               </td>
               <td :class="td">{{ fmtInt(r.a.steps) }}</td>
               <td :class="td">{{ r.perStepCost == null ? '—' : fmtMoney(r.perStepCost) }}</td>
-              <td :class="[td, 'max-sm:hidden']">{{ fmtBig(r.perStepOut) }}</td>
+              <td :class="[td, '@max-sm:hidden']">{{ fmtBig(r.perStepOut) }}</td>
               <td :class="[td, 'rounded-r-lg pr-1']">{{ fmtMs(r.perStepMs) }}</td>
             </tr>
           </tbody>

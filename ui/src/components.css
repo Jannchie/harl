@@ -588,6 +588,8 @@ textarea.input {
    </div> */
 .segmented {
   display: inline-flex;
+  /* 一行放不下就折行，不伸出容器 */
+  flex-wrap: wrap;
   gap: 2px;
   max-width: 100%;
   padding: 2px;

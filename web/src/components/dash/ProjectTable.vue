@@ -79,9 +79,9 @@ const td = 'py-1.5 pl-4 text-right num'
             <SortTh :sort="sort" k="sessions" class="pl-4">{{ t('common.metric.sessions') }}</SortTh>
             <SortTh :sort="sort" k="turns" class="pl-4">turns</SortTh>
             <SortTh :sort="sort" k="tokens" class="pl-4">tokens</SortTh>
-            <SortTh :sort="sort" k="tools" class="pl-4 max-md:hidden">{{ t('common.metric.toolCalls') }}</SortTh>
+            <SortTh :sort="sort" k="tools" class="pl-4 @max-md:hidden">{{ t('common.metric.toolCalls') }}</SortTh>
             <SortTh :sort="sort" k="wall" class="pl-4">{{ t('common.metric.wall') }}</SortTh>
-            <SortTh :sort="sort" k="last" class="pl-4 max-sm:hidden">{{ t('cards.common.last') }}</SortTh>
+            <SortTh :sort="sort" k="last" class="pl-4 @max-sm:hidden">{{ t('cards.common.last') }}</SortTh>
           </tr>
         </thead>
         <tbody>
@@ -110,9 +110,9 @@ const td = 'py-1.5 pl-4 text-right num'
             <td :class="td">{{ fmtInt(r.sessions) }}</td>
             <td :class="td">{{ fmtInt(r.turns) }}</td>
             <td :class="td" :title="fmtInt(r.tokens)">{{ fmtBig(r.tokens) }}</td>
-            <td :class="[td, 'max-md:hidden']">{{ fmtInt(r.tools) }}</td>
+            <td :class="[td, '@max-md:hidden']">{{ fmtInt(r.tools) }}</td>
             <td :class="td">{{ fmtMs(r.wall) }}</td>
-            <td :class="[td, 'rounded-r-lg pr-1 ink-soft max-sm:hidden']">{{ fmtAgo(r.last) }}</td>
+            <td :class="[td, 'rounded-r-lg pr-1 ink-soft @max-sm:hidden']">{{ fmtAgo(r.last) }}</td>
           </tr>
         </tbody>
       </table>

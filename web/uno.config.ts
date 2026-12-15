@@ -3,6 +3,12 @@
 import { icons } from 'harl-ui/uno'
 import { defineConfig, presetTypography, presetWind4 } from 'unocss'
 
+/**
+ * 仪表盘的断点（`@md:`、`@max-md:`）看正文这一栏的宽度，不看窗口：侧栏要占掉近 300px，
+ * 窗口 768 宽时正文只剩四百多。容器是 Dashboard 里包着所有卡片的那层
+ */
+const CONTAINER = { sm: '36rem', md: '40rem', lg: '48rem', xl: '56rem' }
+
 export default defineConfig({
   content: {
     pipeline: {
@@ -10,7 +16,22 @@ export default defineConfig({
       include: [/\.(vue|[jt]sx|html)($|\?)/, /\/src\/.+\.[jt]s($|\?)/],
     },
   },
+  variants: [
+    // `@max-md:`：容器窄于 md。预设只有 `@md:`（不窄于），断点同 theme.container
+    {
+      name: '@max',
+      match(matcher) {
+        const m = /^@max-(sm|md|lg|xl):/.exec(matcher)
+        if (!m) return
+        return {
+          matcher: matcher.slice(m[0].length),
+          handle: (input, next) => next({ ...input, parent: `${input.parent ? `${input.parent} $$ ` : ''}@container (width < ${CONTAINER[m[1] as keyof typeof CONTAINER]})` }),
+        }
+      },
+    },
+  ],
   theme: {
+    container: CONTAINER,
     // 字体栈只在 harl-ui 的 tokens.css 定义
     font: {
       sans: 'var(--font-sans)',
