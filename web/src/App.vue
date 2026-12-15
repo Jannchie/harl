@@ -25,7 +25,8 @@ const sidebarWidth = ref(288)
     <RResizeHandle v-model="sidebarWidth" :label="t('common.app.sidebarWidth')" :min="240" :max="480" storage-key="harl:sidebar" />
 
     <main id="main" tabindex="-1" class="shell__panel focus-visible:outline-none" data-scroll-root>
-      <RButton class="shell__menu fixed left-2 top-2 z-30 page-ground" icon="i-jannchie-menu" :label="t('common.app.openSidebar')" @click="sidebar.show" />
+      <!-- 按中心定位：触屏上按钮是 44px，鼠标下是 32px。各页的标题从 48px 开始，给它让位 -->
+      <RButton class="shell__menu fixed left-6 top-6 z-30 -translate-x-1/2 -translate-y-1/2 page-ground" icon="i-jannchie-menu" :label="t('common.app.openSidebar')" @click="sidebar.show" />
       <RouterView />
     </main>
   </div>

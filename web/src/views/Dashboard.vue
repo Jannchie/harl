@@ -291,7 +291,7 @@ const tzLabel = computed(() => {
     <header class="sticky top-0 z-10 page-ground flex flex-wrap items-center gap-x-3 gap-y-2 py-4">
       <!-- 手机上标题和按钮一行，日期跨度另起一行 -->
       <div class="min-w-0 flex flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 max-sm:contents">
-        <h1 class="m-0 whitespace-nowrap text-base font-semibold max-sm:flex-1 max-md:pl-7">{{ t('common.nav.dashboard') }}</h1>
+        <h1 class="m-0 whitespace-nowrap text-base font-semibold max-sm:flex-1 max-md:pl-8">{{ t('common.nav.dashboard') }}</h1>
         <span v-if="spanLabel" class="text-xs ink-soft num max-sm:order-1">{{ rangeName ? `${rangeName} · ` : '' }}{{ spanLabel }}</span>
         <span class="text-xs ink-soft num max-sm:order-1" :title="t('dash.dashboard.tzTitle')">{{ tzLabel }}</span>
       </div>
