@@ -433,6 +433,9 @@ impl Store {
 /// 按 tree 顺序读时相邻 chunk 多在同一 frame；跨文件去重的行会跳到别的 frame，多缓存几个避免来回解压。
 const FRAME_CACHE: usize = 16;
 
+/// 一行和它的 chunk hash
+pub type Line = (Hash, Vec<u8>);
+
 pub struct Reader<'a> {
     store: &'a Store,
     frames: VecDeque<(String, u64, Vec<u8>)>,
@@ -630,7 +633,7 @@ impl Reader<'_> {
     }
 
     /// 快照的每一行，连同它的 chunk hash（normalizer 用它做 prov）
-    pub fn lines(&mut self, rec: &Record) -> Result<Vec<(Hash, Vec<u8>)>> {
+    pub fn lines(&mut self, rec: &Record) -> Result<Vec<Line>> {
         let hashes = self.line_hashes(rec)?;
         let located = self.locate(&hashes)?;
         let mut lines: Vec<Vec<u8>> = vec![Vec::new(); hashes.len()];
@@ -638,8 +641,61 @@ impl Reader<'_> {
         Ok(hashes.into_iter().zip(lines).collect())
     }
 
+    /// 顶层是 `blocks` 的快照是不是在旧快照（顶层 `was`、最后一块的行 hash `was_last`）后面追加的；
+    /// 是的话返回从哪一块、块里第几行开始是新行。判断办法见 `resume` 的模块注释
+    pub(crate) fn append_point(
+        &mut self,
+        was: &[Hash],
+        was_last: &[Hash],
+        blocks: &[Hash],
+    ) -> Result<Option<(usize, usize)>> {
+        let Some((last, full)) = was.split_last() else { return Ok(Some((0, 0))) };
+        let n = full.len();
+        if blocks.len() <= n || blocks[..n] != *full {
+            return Ok(None);
+        }
+        if blocks[n] == *last {
+            return Ok(Some((n + 1, 0)));
+        }
+        Ok(self.block_lines(&blocks[n])?.starts_with(was_last).then_some((n, was_last.len())))
+    }
+
+    /// `new` 是 `old` 的追加时，返回多出来的那些行（接在 `old.lines` 后面）；不是追加、或判断不了（v≤2 没有块）给 None。
+    /// 只读变了的块
+    pub fn appended(&mut self, old: &Record, new: &Record) -> Result<Option<Vec<Line>>> {
+        if old.flat_tree() || new.flat_tree() {
+            return Ok(None);
+        }
+        let (was, now) = (self.blocks(old)?, self.blocks(new)?);
+        let was_last = was.last().map(|b| self.block_lines(b)).transpose()?.unwrap_or_default();
+        let Some((block, skip)) = self.append_point(&was, &was_last, &now)? else { return Ok(None) };
+        let mut out = Vec::new();
+        self.lines_from(&now, block, skip, |h, l| {
+            out.push((*h, l.to_vec()));
+            Ok(())
+        })?;
+        Ok(Some(out))
+    }
+
+    /// 第 `seq` 行（从 0 数）；超出末尾给 None。除最后一块外每块都是满的，直接算出在哪一块
+    pub fn line(&mut self, rec: &Record, seq: u32) -> Result<Option<Line>> {
+        let seq = seq as usize;
+        let hash = if rec.flat_tree() {
+            self.line_hashes(rec)?.get(seq).copied()
+        } else {
+            match self.blocks(rec)?.get(seq / BLOCK_LINES) {
+                Some(b) => self.block_lines(b)?.get(seq % BLOCK_LINES).copied(),
+                None => None,
+            }
+        };
+        let Some(h) = hash else { return Ok(None) };
+        let mut line = Vec::new();
+        self.chunk_into(&h, &mut line)?;
+        Ok(Some((h, line)))
+    }
+
     /// 开头至多 max 行
-    pub fn lines_prefix(&mut self, rec: &Record, max: usize) -> Result<Vec<(Hash, Vec<u8>)>> {
+    pub fn lines_prefix(&mut self, rec: &Record, max: usize) -> Result<Vec<Line>> {
         let mut lines = Vec::with_capacity((rec.lines as usize).min(max));
         if max == 0 {
             return Ok(lines);
@@ -1241,6 +1297,31 @@ mod tests {
         assert_eq!(recs.len(), 2);
         recs.reverse();
         assert_eq!(latest_of(recs.iter()).values().next().unwrap().lines, 2);
+    }
+
+    #[test]
+    fn single_lines_and_appended_lines_across_blocks() {
+        let t = TempDir::new("store-line");
+        let mut store = Store::open(t.0.clone()).unwrap();
+        let src = "/h/.claude/projects/p/a.jsonl";
+        let mut snaps: Vec<Record> = Vec::new();
+        for n in [0, BLOCK_LINES - 1, BLOCK_LINES, 2 * BLOCK_LINES + 3] {
+            capture_all(&mut store, &[(src, lines_file(n))]);
+            snaps.push(store.latest().unwrap().into_values().next().unwrap());
+        }
+        let mut reader = store.reader();
+        let last = snaps.last().unwrap();
+        let all = reader.lines(last).unwrap();
+        for i in [0, BLOCK_LINES - 1, BLOCK_LINES, 2 * BLOCK_LINES, all.len() - 1] {
+            assert_eq!(reader.line(last, i as u32).unwrap().as_ref(), Some(&all[i]), "line {i}");
+        }
+        assert!(reader.line(last, all.len() as u32).unwrap().is_none());
+        // 从每个旧快照接着读，正好是多出来的行
+        for old in &snaps {
+            assert_eq!(reader.appended(old, last).unwrap().unwrap(), all[old.lines as usize..], "{}", old.lines);
+        }
+        // 反过来不是追加
+        assert!(reader.appended(last, &snaps[1]).unwrap().is_none());
     }
 
     #[test]

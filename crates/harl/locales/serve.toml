@@ -64,3 +64,13 @@ ja = "待ち受けアドレスが不正です"
 en = "listening on %{addr}"
 zh-CN = "监听 %{addr}"
 ja = "%{addr} で待ち受け"
+
+["serve.index_failed"]
+en = "cannot index %{source} for search: %{error}"
+zh-CN = "%{source} 建不了搜索索引: %{error}"
+ja = "%{source} の検索インデックスを作成できません: %{error}"
+
+["serve.indexed"]
+en = "indexed %{n} sessions in %{secs} s"
+zh-CN = "已为 %{n} 个会话建好索引，用时 %{secs} 秒"
+ja = "%{n} 件のセッションを %{secs} 秒でインデックスしました"

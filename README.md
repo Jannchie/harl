@@ -63,7 +63,7 @@ For clients that only speak stdio (it reads the archive directly and does not ne
 claude mcp add harl -- harl mcp
 ```
 
-Tools: `list_projects`, `list_sessions`, `search_sessions`, `read_session`, `usage_summary` (tokens and time; no cost), `storage_status`.
+Tools: `list_projects`, `list_sessions`, `search_sessions`, `read_session`, `usage_summary` (tokens and time; no cost), `storage_status`. `search_sessions` is a fuzzy full-text search over the conversations themselves.
 
 ## Badges and cards
 

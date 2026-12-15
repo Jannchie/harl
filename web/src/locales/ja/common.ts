@@ -12,8 +12,11 @@ export default {
     archive: 'アーカイブ',
   },
   sidebar: {
-    searchPlaceholder: 'タイトル・フォルダを検索…',
+    searchPlaceholder: '会話・タイトルを検索…',
     searchLabel: 'セッションを検索',
+    searching: '検索中…',
+    searchFailed: '検索に失敗しました: {error}',
+    indexing: '{n} 件のセッションをインデックス中（タイトルのみ検索可）',
     listLabel: 'セッション一覧',
     loadFailed: 'セッション一覧の読み込みに失敗しました：{error}',
     loading: 'セッションを読み込み中…',

@@ -27,6 +27,7 @@ use crate::api;
 use crate::derived;
 use crate::mcp;
 use crate::repo::Repos;
+use crate::search;
 use crate::summary;
 use crate::update::{self, Updater, VersionInfo};
 
@@ -102,9 +103,10 @@ impl Bodies {
     }
 }
 
-/// /api/sessions 的响应体连同它的键 (manifest 版本, packs 行数, pack 总字节)：
+/// 会话列表和它序列化好的响应体（搜索要用前者），连同键 (manifest 版本, packs 行数, pack 总字节)：
 /// 列表只由各源的最新记录和它们的 head 决定，head 只取决于内容（chunk 晚到时 packs 会变）
-type SessionsBody = ((u64, u64, u64), Bytes);
+type SessionList = (Arc<Vec<api::Session>>, Bytes);
+type SessionsCache = Arc<Mutex<Option<((u64, u64, u64), SessionList)>>>;
 
 /// handler 共用的状态
 #[derive(Clone)]
@@ -112,7 +114,7 @@ struct App {
     /// capture / 同步写入用的句柄；HTTP 只在重启前拿它（等 capture 写完）
     store: Arc<Mutex<Store>>,
     pool: Arc<Pool>,
-    sessions: Arc<Mutex<Option<SessionsBody>>>,
+    sessions: SessionsCache,
     events: Arc<Mutex<Bodies>>,
     /// 工作目录 → git 仓库，会话列表和汇总都按它把同一个仓库的目录归成一个项目
     repos: Arc<Repos>,
@@ -190,27 +192,52 @@ async fn summary(State(app): State<App>, Query(q): Query<SummaryQuery>) -> Resul
     Ok(Json(s).into_response())
 }
 
+fn session_list(store: &Store, cache: &SessionsCache, repos: &Repos) -> Result<SessionList> {
+    let m = store.manifest()?;
+    let (packs, pack_bytes) = store.pack_totals()?;
+    let key = (m.generation, packs, pack_bytes);
+    // 拿着锁建：同时来的几个请求只建一次
+    let mut cached = cache.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some((k, list)) = cached.as_ref()
+        && *k == key
+    {
+        return Ok(list.clone());
+    }
+    let rows = api::session_list(store, &m.latest, repos);
+    let body = Bytes::from(serde_json::to_vec(&rows)?);
+    let list = (Arc::new(rows), body);
+    *cached = Some((key, list.clone()));
+    Ok(list)
+}
+
 async fn sessions(State(app): State<App>) -> Result<Response, ApiError> {
-    let cache = app.sessions.clone();
-    let repos = app.repos.clone();
-    let body = with_store(&app, move |store| {
-        let m = store.manifest()?;
-        let (packs, pack_bytes) = store.pack_totals()?;
-        let key = (m.generation, packs, pack_bytes);
-        // 拿着锁建：同时来的几个请求只建一次
-        let mut cached = cache.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some((k, body)) = cached.as_ref()
-            && *k == key
-        {
-            return Ok(body.clone());
-        }
-        let body =
-            Bytes::from(serde_json::to_vec(&api::session_list(store, &m.latest, &repos)).map_err(anyhow::Error::from)?);
-        *cached = Some((key, body.clone()));
-        Ok(body)
+    let (cache, repos) = (app.sessions.clone(), app.repos.clone());
+    let (_, body) = with_store(&app, move |store| Ok(session_list(store, &cache, &repos)?)).await?;
+    Ok(([(header::CONTENT_TYPE, "application/json")], body).into_response())
+}
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+    limit: Option<usize>,
+    /// 逗号分隔，多选；不给就不限
+    provider: Option<String>,
+    /// `snippets=0`：只要哪些会话命中，不读片段
+    snippets: Option<u8>,
+}
+
+async fn search_sessions(
+    State(app): State<App>,
+    Query(q): Query<SearchQuery>,
+) -> Result<Json<api::SearchResult>, ApiError> {
+    let (cache, repos) = (app.sessions.clone(), app.repos.clone());
+    let page = search::Page { offset: 0, limit: q.limit.unwrap_or(50), snippets: q.snippets != Some(0) };
+    let found = with_store(&app, move |store| {
+        let (rows, _) = session_list(store, &cache, &repos)?;
+        Ok(api::search(store, &rows, &summary::csv(q.provider.as_deref()), &q.q, &page)?)
     })
     .await?;
-    Ok(([(header::CONTENT_TYPE, "application/json")], body).into_response())
+    Ok(Json(found))
 }
 
 fn find(store: &Store, id: &str) -> Result<Record, ApiError> {
@@ -467,6 +494,7 @@ fn router(app: App, updater: Arc<Updater>) -> Router {
         .route("/api/status", get(status))
         .route("/api/summary", get(summary))
         .route("/api/sessions", get(sessions))
+        .route("/api/search", get(search_sessions))
         .route("/api/sessions/{id}/events", get(events))
         .route("/api/sessions/{id}/blobs/{seq}/{ord}", get(blob))
         .route("/api/sessions/{id}/raw", get(raw))

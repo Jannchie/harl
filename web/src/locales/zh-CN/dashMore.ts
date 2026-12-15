@@ -61,7 +61,7 @@ export default {
     view: '会话视图',
     cards: '卡片',
     table: '表格',
-    search: '搜索标题 / 路径 / 最后一条消息…',
+    search: '搜索内容 / 标题 / 路径…',
     sortLabel: '排序',
     sort: {
       recent: '最近活动',

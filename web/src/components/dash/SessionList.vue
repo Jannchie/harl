@@ -13,6 +13,7 @@ import DashCard from './DashCard.vue'
 import SessionCards from './SessionCards.vue'
 import SessionTable from './SessionTable.vue'
 import { buildRows, matchQuery, type ListRow } from '../../lib/sessionRows'
+import { useSearch } from '../../lib/search'
 import { anyPick, matchPicks, type Picks } from '../../lib/picks'
 
 const props = defineProps<{
@@ -42,13 +43,18 @@ const SORT_BY: Record<SortKey, (r: ListRow) => number> = {
 }
 
 const query = ref('')
+/** 内容里命中的会话；表里的会话都在本地，所以全要，只是不要片段 */
+const { result: found, error: searchError } = useSearch(() =>
+  query.value.trim() ? { q: query.value.trim(), limit: 100_000, idsOnly: true } : null,
+)
+const foundIds = computed(() => new Set((found.value?.hits ?? []).map((h) => h.id)))
 
 /** 「进行中」和「几分钟前」要往前走：每 30 秒换一次此刻 */
 const now = useNow(30_000)
 
 const rows = computed(() => buildRows(props.sessions, sessionList.value, bySession.value, now.value))
 const narrowed = computed(() => anyPick(props.picks) || query.value.trim() !== '')
-const filtered = computed(() => rows.value.filter((r) => matchPicks(r.s, props.picks) && matchQuery(r, query.value)))
+const filtered = computed(() => rows.value.filter((r) => matchPicks(r.s, props.picks) && (matchQuery(r, query.value) || foundIds.value.has(r.s.id))))
 
 const sorted = computed(() => {
   const get = SORT_BY[sortKey.value] ?? SORT_BY.recent
@@ -84,6 +90,7 @@ watch(pages, (n) => {
       <Segmented small v-if="view === 'cards'" v-model="sortKey" :label="t('dashMore.sessions.sortLabel')" :options="SORTS" />
     </div>
 
+    <p v-if="searchError" class="mb-3 mt-0 text-xs ink-danger">{{ t('common.sidebar.searchFailed', { error: searchError }) }}</p>
     <div v-if="rows.length > 0 && filtered.length === 0" class="py-8 text-center text-sm ink-soft">{{ t('dashMore.sessions.noMatch') }}</div>
     <template v-else-if="view === 'cards'">
       <div v-if="rows.length === 0" class="py-8 text-center text-sm ink-soft">{{ t('cards.common.noSessions') }}</div>

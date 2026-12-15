@@ -12,6 +12,7 @@ import { providerDot, providerName } from '../lib/providers'
 import { cycleScheme, schemeMode } from 'harl-ui/scheme'
 import { bySession, loadSessions, loading, machineName, sessions, sessionsError, status } from '../lib/sessions'
 import AgentList from './AgentList.vue'
+import SearchResults from './SearchResults.vue'
 import SessionRow from './SessionRow.vue'
 import MultiSelect from './MultiSelect.vue'
 import Segmented from 'harl-ui/Segmented.vue'
@@ -57,26 +58,19 @@ const activeId = computed(() => (route.name === 'session' ? String(route.params.
 
 const providers = computed(() => [...new Set((sessions.value ?? []).map((s) => s.provider))].sort())
 const providerOptions = computed(() => providers.value.map((p) => ({ id: p, label: providerName(p), dot: providerDot(p) })))
-const searching = computed(() => words.value.length > 0)
-const filtering = computed(() => searching.value || providerSel.value.length > 0)
+/** 在搜就不显示树，换成 SearchResults */
+const searching = computed(() => query.value.trim() !== '')
 
 const NAV = [
   { name: 'dashboard', label: 'common.nav.dashboard', icon: 'i-jannchie-chart-column' },
   { name: 'sessions', label: 'common.nav.archive', icon: 'i-jannchie-archive' },
 ] as const
 
-const words = computed(() => query.value.trim().toLowerCase().split(/\s+/).filter(Boolean))
-
-function hit(s: SessionInfo): boolean {
-  if (providerSel.value.length && !providerSel.value.includes(s.provider)) return false
-  if (words.value.length === 0) return true
-  const hay = `${s.label ?? ''}\n${s.title ?? ''}\n${s.run_title ?? ''}\n${s.session}\n${s.cwd ?? ''}\n${s.source}`.toLowerCase()
-  return words.value.every((w) => hay.includes(w))
-}
+const hit = (s: SessionInfo) => !providerSel.value.length || providerSel.value.includes(s.provider)
 
 interface Node {
   s: SessionInfo
-  /** 根会话下面全部后代（父链拉平），搜索时只留命中的 */
+  /** 根会话下面全部后代（父链拉平） */
   children: SessionInfo[]
   /** children 里不属于任何编排的子 agent，直接列在根会话下面 */
   plain: SessionInfo[]
@@ -99,7 +93,7 @@ const NO_AGENTS: ReturnType<typeof groupAgents> = { plain: [], runs: [] }
 
 /** 顶层只放根会话；子 agent 不论隔几层都挂到根会话下面。同一个会话的几份副本（多机器、Claude Desktop 的 ssh 镜像）
  * 只留 bySession 选中的那份。父会话不在列表里的子会话当根会话。
- * 不搜索时的分组和解析好的 mtime 也在这里算，只在会话列表刷新时重算 */
+ * 分组和解析好的 mtime 也在这里算，只在会话列表刷新时重算 */
 const tree = computed(() => {
   const { list, top, kids } = forest(sessions.value ?? [], bySession.value)
   const grouped = new Map([...kids].map(([id, k]) => [id, groupAgents(k)] as const))
@@ -120,17 +114,16 @@ function groupOf(s: SessionInfo, out: Map<string, Group>): Group {
   return g
 }
 
-/** 组（项目或时间档）→ 根会话 → 子 agent（分组）；搜索时只把命中的子 agent 重新分组 */
+/** 组（项目或时间档）→ 根会话 → 子 agent（分组） */
 const groups = computed<Group[]>(() => {
   const { top, kids, grouped } = tree.value
   const out = new Map<string, Group>()
   if (groupBy.value === 'time')
     for (const r of RECENCY) out.set(`time:${r}`, { key: `time:${r}`, label: t(`common.sidebar.recency.${r}`), nodes: [] })
   for (const s of top) {
-    const all = kids.get(s.id) ?? []
-    const children = searching.value ? all.filter(hit) : all
+    const children = kids.get(s.id) ?? []
     if (!hit(s) && children.length === 0) continue
-    const { plain, runs } = searching.value ? groupAgents(children) : (grouped.get(s.id) ?? NO_AGENTS)
+    const { plain, runs } = grouped.get(s.id) ?? NO_AGENTS
     groupOf(s, out).nodes.push({ s, children, plain, runs })
   }
   return [...out.values()].filter((g) => g.nodes.length > 0)
@@ -165,7 +158,6 @@ watch(
 )
 
 function isOpen(key: string, index: number): boolean {
-  if (searching.value) return true
   return groupOverride.value.get(key) ?? index < OPEN_BY_DEFAULT
 }
 
@@ -196,12 +188,12 @@ function showAllNodes(key: string) {
   fullGroups.value = new Set(fullGroups.value).add(key)
 }
 
-/** 子会话展开：点开过的，或者在搜索（命中可能就在子会话里） */
-const childrenOpen = (n: Node) => n.children.length > 0 && (searching.value || openParents.value.has(n.s.id))
+/** 子会话展开：点开过的 */
+const childrenOpen = (n: Node) => n.children.length > 0 && openParents.value.has(n.s.id)
 
-/** 一串里先给 size 个；当前会话排在后面时也露出来。搜索时、点过「再显示」的全给 */
+/** 一串里先给 size 个；当前会话排在后面时也露出来。点过「再显示」的全给 */
 function firstOf<T>(list: T[], size: number, full: boolean, hasActive: (x: T) => boolean): T[] {
-  if (full || searching.value || list.length <= size) return list
+  if (full || list.length <= size) return list
   const head = list.slice(0, size)
   const active = list.find((x, i) => i >= size && hasActive(x))
   return active ? [...head, active] : head
@@ -255,7 +247,7 @@ function nodeView(n: Node): NodeView {
     plain: n.plain.length ? agentList(listKey(n.s.id, 'agents'), n.plain) : null,
     runs: runs.map((g) => {
       const key = listKey(n.s.id, g.key)
-      const open = searching.value || openRuns.value.has(key)
+      const open = openRuns.value.has(key)
       return { key, name: runName(g), size: g.items.length, open, list: open ? agentList(key, g.items) : null }
     }),
     runsKey,
@@ -371,9 +363,10 @@ const statusLine = computed(() => {
       <i18n-t v-else-if="sessions.length === 0" keypath="common.sidebar.empty" scope="global" tag="p" class="px-2 py-4 text-xs ink-soft">
         <template #cmd><code>harl capture</code></template>
       </i18n-t>
+      <SearchResults v-else-if="searching" :query="query.trim()" :providers="providerSel" :active-id="activeId" />
       <p v-else-if="groups.length === 0" class="px-2 py-4 text-xs ink-soft">{{ t('common.sidebar.noMatch') }}</p>
 
-      <section v-for="(gv, gi) in view" :key="gv.group.key" class="flex flex-col gap-px">
+      <section v-for="(gv, gi) in searching ? [] : view" :key="gv.group.key" class="flex flex-col gap-px">
         <button
           type="button"
           class="w-full flex items-center gap-2 rounded-md py-1 pl-2 pr-2.5 text-left text-xs kbd-ring transition-colors duration-150 surface-hover"
@@ -444,7 +437,7 @@ const statusLine = computed(() => {
     <div class="shrink-0 px-2 pb-2">
       <div class="flex items-center gap-1 border-t border-line border-t-solid pt-2 pl-2 text-xs ink-soft">
         <span class="min-w-0 flex-1 truncate num" :title="statusLine?.title" role="status" aria-live="polite">
-          <template v-if="filtering">{{ tn('common.sidebar.matched', matched) }}</template>
+          <template v-if="!searching && providerSel.length">{{ tn('common.sidebar.matched', matched) }}</template>
           <template v-else>{{ statusLine?.text ?? '' }}</template>
         </span>
         <button type="button" class="icon-button-sm" :title="t('common.sidebar.reload')" :aria-label="t('common.sidebar.reload')" @click="loadSessions(true)">

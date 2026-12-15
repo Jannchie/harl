@@ -19,6 +19,7 @@ use crate::capture::{self, Changes};
 use crate::cloud;
 use crate::config::{self, UpdateConfig};
 use crate::derived;
+use crate::search;
 use crate::serve::{self, Http, Pool};
 use crate::sync::{self, Remote};
 use crate::term::warn;
@@ -38,6 +39,9 @@ fn capture_now(state: &Shared, roots: &[PathBuf], after: &AfterCapture) {
             println!("capture  {c}");
             if let Some(kick) = &after.kick {
                 let _ = kick.send(());
+            }
+            if let Some(index) = &after.index {
+                let _ = index.send(());
             }
             if let Some(pool) = &after.warm {
                 warm(pool, c.done.records);
@@ -92,12 +96,41 @@ fn warm(pool: &Pool, recs: Vec<Record>) {
     pool.put(store);
 }
 
+/// serve 的后台线程：启动时建一遍搜索索引，之后 capture 写了东西就补
+fn index_loop(store: Store, rx: mpsc::Receiver<()>) {
+    let mut indexer = search::Indexer::default();
+    let mut first = true;
+    loop {
+        let start = std::time::Instant::now();
+        match indexer.round(&store, true) {
+            Ok(built) => {
+                for (rec, e) in built.failed {
+                    warn(t!("serve.index_failed", source = rec.source, error = e : {:#}));
+                }
+                if first && built.sources > 0 {
+                    let secs = start.elapsed().as_secs();
+                    println!("search  {}", t!("serve.indexed", n = built.sources, secs = secs));
+                }
+                first = false;
+            }
+            Err(e) => warn(t!("serve.index_failed", source = "search.db", error = e : {:#})),
+        }
+        // 断开（没有 capture 的线程）就只按时间来
+        if let Err(mpsc::RecvTimeoutError::Disconnected) = rx.recv_timeout(search::INDEX_EVERY) {
+            std::thread::sleep(search::INDEX_EVERY);
+        }
+        while rx.try_recv().is_ok() {}
+    }
+}
+
 /// capture 写了新快照之后做什么
 struct AfterCapture {
     /// 叫醒同步线程，尽快推上去
     kick: Option<mpsc::Sender<()>>,
     /// 预先算好统计和会话头（有 UI 时才值得），用这个池里的读句柄
     warm: Option<Arc<Pool>>,
+    /// 叫醒搜索索引线程（有 UI 时才有）
+    index: Option<mpsc::Sender<()>>,
 }
 
 /// 后台线程：启动时 capture 一次，然后监听 roots，会话文件有变化就（防抖后）增量 capture。
@@ -193,7 +226,16 @@ pub fn run(store: Store, opts: Options) -> Result<()> {
         Some(_) => Some(Arc::new(Pool::new(&state.lock().unwrap_or_else(|p| p.into_inner()))?)),
         None => None,
     };
-    let after = AfterCapture { kick, warm: pool.clone() };
+    let index = match &pool {
+        Some(pool) => {
+            let (tx, rx) = mpsc::channel();
+            let store = pool.get()?;
+            std::thread::spawn(move || index_loop(store, rx));
+            Some(tx)
+        }
+        None => None,
+    };
+    let after = AfterCapture { kick, warm: pool.clone(), index };
     let updater = Arc::new(Updater::new(opts.update.check));
     let auto = opts.update.auto && updater.can_self_update();
     let (Some(http), Some(pool)) = (opts.http, pool) else {

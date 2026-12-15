@@ -895,6 +895,7 @@ dependencies = [
  "object_store",
  "open",
  "reqwest",
+ "rusqlite",
  "rust-embed",
  "rust-i18n",
  "serde",

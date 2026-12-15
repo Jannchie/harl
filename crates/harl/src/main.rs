@@ -12,6 +12,7 @@ mod head;
 mod i18n;
 mod mcp;
 mod repo;
+mod search;
 mod serve;
 mod service;
 mod summary;
@@ -658,6 +659,15 @@ fn main() -> Result<()> {
         Cmd::Events { needle } => print_events(&store, needle),
         Cmd::Mcp => {
             let repos = repo::Repos::open(store.root());
+            let indexer = store.reopen()?;
+            // serve 没在跑时搜索也要跟得上；它正在建就不抢。stdout 是协议，出错也不打印
+            std::thread::spawn(move || {
+                let mut index = search::Indexer::default();
+                loop {
+                    let _ = index.round(&indexer, false);
+                    std::thread::sleep(search::INDEX_EVERY);
+                }
+            });
             mcp::stdio(&mcp::Ctx { store: &store, repos: &repos })
         }
         Cmd::Serve { host, port, open, no_watch, roots } => {

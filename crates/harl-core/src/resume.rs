@@ -57,7 +57,7 @@ pub fn stats(
     }
     let blocks = reader.blocks(rec)?;
     let (mut cp, first_block, skip) = match prev.filter(|p| p.provider == provider.name && p.source == rec.source) {
-        Some(p) => match resume_point(reader, &p, &blocks)? {
+        Some(p) => match reader.append_point(&p.blocks, &p.last, &blocks)? {
             Some((b, skip)) => (p, b, skip),
             None => (start(provider, rec), 0, 0),
         },
@@ -92,22 +92,6 @@ fn start(provider: &Provider, rec: &Record) -> Checkpoint {
         norm: provider.normalizer(&rec.source),
         folder: Folder::default(),
     }
-}
-
-/// 新快照（顶层 `blocks`）是不是 `p` 的追加；是的话返回从哪一块、块里第几行开始读新行
-fn resume_point(reader: &mut Reader<'_>, p: &Checkpoint, blocks: &[Hash]) -> Result<Option<(usize, usize)>> {
-    let n = p.blocks.len();
-    if n == 0 {
-        return Ok(Some((0, 0)));
-    }
-    if blocks.len() < n || blocks[..n - 1] != p.blocks[..n - 1] {
-        return Ok(None);
-    }
-    if blocks[n - 1] == p.blocks[n - 1] {
-        return Ok(Some((n, 0)));
-    }
-    let hs = reader.block_lines(&blocks[n - 1])?;
-    Ok(hs.starts_with(&p.last).then_some((n - 1, p.last.len())))
 }
 
 #[cfg(test)]
@@ -213,7 +197,7 @@ mod tests {
             let rec = store.latest().unwrap().into_values().find(|r| r.source == source).unwrap();
             let mut reader = store.reader();
             let blocks = reader.blocks(&rec).unwrap();
-            let resumes = cp.as_ref().map(|c| resume_point(&mut reader, c, &blocks).unwrap().is_some());
+            let resumes = cp.as_ref().map(|c| reader.append_point(&c.blocks, &c.last, &blocks).unwrap().is_some());
             let (s, next) = stats(&mut reader, p, &rec, cp.take()).unwrap();
             assert_eq!(serde_json::to_string(&s).unwrap(), full(&store, &rec), "{provider} cut at {cut}");
             let next = next.expect("v3 记录都有检查点");
