@@ -1,9 +1,10 @@
 /*
- * 本地界面自己的那一层。设计 token、字体、元素默认样式都在 harl-ui（../../ui/src/tokens.css），和云端是同一份；
- * 深浅色由 <html data-scheme> 决定（见 harl-ui 的 scheme.ts）。这里只有三样：
+ * 本地界面自己的那一层。设计 token、字体、元素默认样式都来自 roku-ui（@roku-ui/vue），和云端是同一份；
+ * 深浅色由 <html data-scheme> 决定（见 lib/scheme.ts）。这里只有三样：
  *   1. 旧 token 名的别名：模板和图表（lib/chartTheme.ts）里还在用 --fg、--ok 这些名字，指到共用的 token 上；
  *   2. 只有本地用到的 token：叠一层的半透明填充（--tint*）、provider 的标识色；
  *   3. 运行时渲染出来的 markdown 正文。
+ * 这里不写 button、a 这类元素规则：roku-ui 的类在层叠层里，层外的元素规则会反过来盖住它们。
  */
 
 :root {
@@ -40,35 +41,6 @@
   --tint-hover: rgb(0 0 0 / 6.5%);
   --tint-strong: rgb(0 0 0 / 8%);
   --tool: #b06a08;
-}
-
-html,
-body {
-  margin: 0;
-  padding: 0;
-}
-
-code,
-kbd,
-pre,
-samp,
-.font-mono {
-  font-family: var(--font-code);
-}
-
-pre {
-  margin: 0;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-button {
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
 }
 
 *::-webkit-scrollbar {

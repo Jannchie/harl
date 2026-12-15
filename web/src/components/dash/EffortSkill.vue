@@ -13,7 +13,7 @@ import { useSort } from '../../lib/sort'
 import DashCard from './DashCard.vue'
 import EChart from '../EChart.vue'
 import SortTh from './SortTh.vue'
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 
 const props = defineProps<{
   byEffort: Record<string, PricedTag>
@@ -187,7 +187,7 @@ const trendOption = computed<EChartsOption>(() => {
     :caption="caption"
   >
     <template #controls>
-      <Segmented small v-model="view" :label="t('cards.effortSkill.dimension')" :options="VIEWS" />
+      <RSegmented size="sm" v-model="view" :label="t('cards.effortSkill.dimension')" :options="VIEWS" />
     </template>
     <div v-if="rows.length === 0" class="py-8 text-center text-sm ink-soft">
       {{ view === 'effort' ? t('cards.effortSkill.emptyEffort') : t('cards.effortSkill.emptySkill') }}

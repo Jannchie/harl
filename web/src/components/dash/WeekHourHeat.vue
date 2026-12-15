@@ -8,7 +8,7 @@ import { fmtMoney, fmtMoneyExact, fmtMs, pad, weekdayNames } from '../../lib/for
 import type { PricedHourCell } from '../../lib/pricing'
 import { chartSummary } from '../../lib/summaryModel'
 import DashCard from './DashCard.vue'
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 
 const props = defineProps<{ hourly: PricedHourCell[] }>()
 const theme = useChartTheme()
@@ -135,7 +135,7 @@ const option = computed<EChartsOption>(() => {
     :caption="peak ? t('dash.weekHour.peak', { slot: slotName(peak.d, peak.h), v: cur.fmt(peak.v) }) : undefined"
   >
     <template #controls>
-      <Segmented small v-model="metric" :label="t('dash.weekHour.metric')" :options="METRIC_OPTIONS" />
+      <RSegmented size="sm" v-model="metric" :label="t('dash.weekHour.metric')" :options="METRIC_OPTIONS" />
     </template>
     <EChart :option="option" :height="230" :label="ariaLabel" />
   </DashCard>

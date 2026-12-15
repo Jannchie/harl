@@ -1,0 +1,22 @@
+/*
+ * 热力图的 4 档颜色：同一条蓝色渐变上按 OKLab 亮度等距取，小方块隔开摆着也分得出相邻两档。没有数据是 --groove。
+ * 分档在 levels.ts。只有 harl 用得到，所以不在 roku-ui 里。
+ */
+:root {
+  --heat-1: #184f95;
+  --heat-2: #327dd8;
+  --heat-3: #7db1ef;
+  --heat-4: #cde2fb;
+}
+
+:root[data-scheme='light'] {
+  --heat-1: #9ec5f4;
+  --heat-2: #4c92e8;
+  --heat-3: #2161b1;
+  --heat-4: #0d366b;
+}
+
+/* 窄的卡片里选项放不下时换行。上游已提（roku-ui/roku-ui-vue#9），升级到带它的版本后删掉这条 */
+.segmented {
+  flex-wrap: wrap;
+}

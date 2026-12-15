@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 设置：每个面给谁看、只读 key、通行密钥、GitHub、已连接的应用（MCP）、界面语言和配色、退出和删号
+import { RSegmented } from '@roku-ui/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { schemeMode } from 'harl-ui/scheme'
+import { schemeMode } from '../lib/scheme'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import CopyField from '../components/CopyField.vue'
 import RecoveryCode from '../components/RecoveryCode.vue'
@@ -17,7 +18,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
-const SCHEMES = ['system', 'light', 'dark'] as const
+const schemes = computed(() => (['system', 'light', 'dark'] as const).map((m) => ({ value: m, label: t(`scheme.${m}`) })))
 
 const busy = ref(false)
 const error = ref('')
@@ -361,11 +362,7 @@ async function confirmed() {
         <div class="section-head">
           <h2 class="section-title">{{ t('scheme.label') }}</h2>
         </div>
-        <div class="segmented" role="radiogroup" :aria-label="t('scheme.label')">
-          <button v-for="m in SCHEMES" :key="m" type="button" role="radio" class="segmented__option" :class="{ 'is-active': m === schemeMode }" :aria-checked="m === schemeMode" @click="schemeMode = m">
-            {{ t(`scheme.${m}`) }}
-          </button>
-        </div>
+        <RSegmented v-model="schemeMode" :options="schemes" :label="t('scheme.label')" />
       </section>
 
       <section class="section">

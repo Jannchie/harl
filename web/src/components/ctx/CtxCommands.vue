@@ -20,7 +20,7 @@ import {
 import { usePref } from '../../lib/prefs'
 import { fmtInt, fmtMs, shortenPath } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 import TimeStamp from '../TimeStamp.vue'
 
 const props = defineProps<{
@@ -235,7 +235,7 @@ function toggle(r: CmdRow) {
 <template>
   <DashCard icon="i-jannchie-terminal" :title="t('ctxCmds.title')" :title-hint="t('ctxCmds.titleHint')">
     <template v-if="log.rows.length" #controls>
-      <Segmented small v-model="sort" :label="t('ctxCmds.sortLabel')" :options="SORTS" />
+      <RSegmented size="sm" v-model="sort" :label="t('ctxCmds.sortLabel')" :options="SORTS" />
     </template>
 
     <p v-if="!log.rows.length" class="m-0 py-6 text-center text-xs ink-soft">{{ t('ctxCmds.empty') }}</p>

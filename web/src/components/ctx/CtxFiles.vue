@@ -7,7 +7,7 @@ import { aggregateOps, type FileOp, type FileRow } from '../../lib/fileOps'
 import { usePref } from '../../lib/prefs'
 import { fmtInt, shortenPath } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 import TimeStamp from '../TimeStamp.vue'
 
 const props = defineProps<{
@@ -213,7 +213,7 @@ function opDetail(o: FileOp): string {
 <template>
   <DashCard icon="i-jannchie-folder-code" :title="t('ctx.files.title')" :title-hint="t('ctx.files.titleHint')">
     <template #controls>
-      <Segmented small v-model="sort" :label="t('ctx.files.sortCount')" :options="SORTS" />
+      <RSegmented size="sm" v-model="sort" :label="t('ctx.files.sortCount')" :options="SORTS" />
     </template>
     <div class="flex flex-col gap-2">
       <div class="flex flex-wrap items-center gap-2">

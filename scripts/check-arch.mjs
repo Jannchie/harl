@@ -278,8 +278,7 @@ const WORKER_BANNED = ['vue', 'vue-i18n', 'vue-router', 'echarts']
 }
 
 // ---- ui ----
-// 两套界面共用的包（设计 token、组件类、几个组件）。它不认识用它的页面：不引 web/、cloud/ 下的东西，也不带文案和路由
-// ——要显示的字由用它的页面传进来。
+// 两套界面共用、又只有 harl 用的东西（通用的在 roku-ui）。它不认识用它的页面：不引 web/、cloud/ 下的东西，也不带文案和路由。
 const UI_DIR = 'ui/src'
 const UI_BANNED = ['vue-i18n', 'vue-router', 'echarts']
 for (const file of walk(path.join(root, UI_DIR), ['.ts', '.vue'])) {

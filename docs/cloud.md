@@ -512,9 +512,10 @@ Streamable HTTP 的无状态用法（`cloud/src/mcp.ts`）：`POST /mcp` 一条 
 `cloud/web` 是一个 Vue 单页应用，只有深色：侧栏直接坐在底色上，页面是一块内嵌的面板；
 窗口窄了侧栏收成图标栏，手机上换成底部的标签栏。控件没有描边，靠填充的深浅区分；强调色是一块浅色的填充。
 
-- 设计 token、共用的组件类（`.btn`、`.panel`、`.segmented`、`.list-row`、`.popover`、`.menu`……）和几个组件（下拉 `SelectMenu`、
-  分段选择 `Segmented`）在工作区里的 `ui/` 包（`harl-ui`），本地界面 `web/` 用的是同一份；UnoCSS 只出工具类和图标。
-  样式是普通 CSS，不经构建：`harl-ui/tokens.css`、`harl-ui/components.css`，组件直接引 `.vue` 源码。
+- 设计 token、组件类（`.btn`、`.panel`、`.segmented`、`.list-row`、`.popover`、`.menu`……）和控件（`RSelect`、`RSegmented`、`RDialog`……）
+  来自 roku-ui（`@roku-ui/vue`），本地界面 `web/` 用的是同一份；UnoCSS 只出工具类和图标。通用的控件和样式在 roku-ui 那边改，不在这里另写。
+  它的类在层叠层 `roku` 里，层外的规则总是赢，所以页面自己的样式不写 `button`、`a` 这类元素规则。
+- 只有 harl 用、两套界面又共用的东西在工作区的 `ui/` 包（`harl-ui`）：热力图的颜色和分档。
 - 下拉和月份选择是自己画的浮层，不用原生的 `<select>`、`<input type="month">`：原生控件的弹出层由系统画，样子不归页面管。
 - 图表（柱状图、排行、热力图）是手写的元素，没有图表库；每张图都带一份只给读屏器的表格。
 - 登录页和命令行授权页在外壳之外，是窗口中间的一张卡。没登录的访客看别人的主页时只有一条顶栏。

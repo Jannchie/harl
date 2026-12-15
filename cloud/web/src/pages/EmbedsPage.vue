@@ -3,9 +3,8 @@
 // 预览用的就是那个公开地址，不带登录状态——这里看到什么，别人就看到什么。
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Segmented from 'harl-ui/Segmented.vue'
-import SelectMenu from 'harl-ui/SelectMenu.vue'
-import { scheme } from 'harl-ui/scheme'
+import { RSegmented, RSelect } from '@roku-ui/vue'
+import { scheme } from '../lib/scheme'
 import CopyField from '../components/CopyField.vue'
 import { locale } from '../i18n'
 import { me, resetReadKey } from '../lib/account'
@@ -109,44 +108,44 @@ async function makeKey() {
       <section class="panel embeds__form">
         <div class="field">
           <span class="field__label">{{ t('embeds.kind') }}</span>
-          <Segmented v-model="kind" wide :options="kindOptions" :label="t('embeds.kind')" />
+          <RSegmented v-model="kind" wide :options="kindOptions" :label="t('embeds.kind')" />
         </div>
 
         <div v-if="projects.length" class="field">
           <span class="field__label">{{ t('projects.label') }}</span>
-          <SelectMenu v-model="project" block :options="projectOptions" :label="t('projects.label')" />
+          <RSelect v-model="project" wide :options="projectOptions" :label="t('projects.label')" />
         </div>
 
         <div class="field">
           <span class="field__label">{{ t('embeds.content') }}</span>
-          <SelectMenu v-if="kind === 'badge'" v-model="metric" block :options="metricOptions" :label="t('embeds.content')" />
-          <SelectMenu v-else v-model="card" block :options="cardOptions" :label="t('embeds.content')" />
+          <RSelect v-if="kind === 'badge'" v-model="metric" wide :options="metricOptions" :label="t('embeds.content')" />
+          <RSelect v-else v-model="card" wide :options="cardOptions" :label="t('embeds.content')" />
         </div>
 
         <div class="field">
           <span class="field__label">{{ t('range.label') }}</span>
-          <SelectMenu v-model="range" block :options="rangeOptions" :label="t('range.label')" />
+          <RSelect v-model="range" wide :options="rangeOptions" :label="t('range.label')" />
         </div>
 
         <div v-if="kind === 'badge'" class="field">
           <span class="field__label">{{ t('embeds.style') }}</span>
-          <SelectMenu v-model="style" block :options="styleOptions" :label="t('embeds.style')" />
+          <RSelect v-model="style" wide :options="styleOptions" :label="t('embeds.style')" />
         </div>
         <div v-else class="field">
           <span class="field__label">{{ t('embeds.theme') }}</span>
-          <Segmented v-model="theme" wide :options="themeOptions" :label="t('embeds.theme')" />
+          <RSegmented v-model="theme" wide :options="themeOptions" :label="t('embeds.theme')" />
         </div>
         <div v-if="kind === 'card' && CHART_DEFAULT[card]" class="field">
           <span class="field__label">{{ t('embeds.chart') }}</span>
-          <Segmented v-model="chart" wide :options="chartOptions" :label="t('embeds.chart')" />
+          <RSegmented v-model="chart" wide :options="chartOptions" :label="t('embeds.chart')" />
         </div>
         <div v-if="kind === 'card' && HAS_MODE.includes(card)" class="field">
           <span class="field__label">{{ t('embeds.values') }}</span>
-          <Segmented v-model="mode" wide :options="modeOptions" :label="t('embeds.values')" />
+          <RSegmented v-model="mode" wide :options="modeOptions" :label="t('embeds.values')" />
         </div>
         <div class="field">
           <span class="field__label">{{ t('nav.language') }}</span>
-          <SelectMenu v-model="lang" block :options="langOptions" :label="t('nav.language')" />
+          <RSelect v-model="lang" wide :options="langOptions" :label="t('nav.language')" />
         </div>
       </section>
 

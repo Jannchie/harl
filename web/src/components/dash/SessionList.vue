@@ -8,7 +8,7 @@ import { usePref } from '../../lib/prefs'
 import { useNow } from '../../lib/now'
 import { bySession, sessions as sessionList } from '../../lib/sessions'
 import { fmtInt } from '../../lib/format'
-import Segmented from 'harl-ui/Segmented.vue'
+import { RSegmented } from '@roku-ui/vue'
 import DashCard from './DashCard.vue'
 import SessionCards from './SessionCards.vue'
 import SessionTable from './SessionTable.vue'
@@ -80,14 +80,14 @@ watch(pages, (n) => {
     :caption="narrowed ? t('dashMore.sessions.matched', { n: fmtInt(filtered.length), total: fmtInt(rows.length) }) : undefined"
   >
     <template #controls>
-      <Segmented small v-model="view" :label="t('dashMore.sessions.view')" :options="VIEWS" />
+      <RSegmented size="sm" v-model="view" :label="t('dashMore.sessions.view')" :options="VIEWS" />
     </template>
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <div class="relative min-w-48 max-w-80 flex-1">
         <i class="i-jannchie-search pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ink-soft" aria-hidden="true" />
         <input v-model="query" type="search" class="input input--sm py-1 pl-8 text-xs" :placeholder="t('dashMore.sessions.search')" :aria-label="t('dashMore.sessions.search')" />
       </div>
-      <Segmented small v-if="view === 'cards'" v-model="sortKey" :label="t('dashMore.sessions.sortLabel')" :options="SORTS" />
+      <RSegmented size="sm" v-if="view === 'cards'" v-model="sortKey" :label="t('dashMore.sessions.sortLabel')" :options="SORTS" />
     </div>
 
     <p v-if="searchError" class="mb-3 mt-0 text-xs ink-danger">{{ t('common.sidebar.searchFailed', { error: searchError }) }}</p>
