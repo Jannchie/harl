@@ -330,7 +330,7 @@ onUnmounted(() => {
         :aria-label="label"
         :aria-activedescendant="searchable ? undefined : activeId"
         :tabindex="searchable ? -1 : 0"
-        class="m-0 max-h-72 list-none overflow-y-auto rounded-lg p-0 outline-none"
+        class="m-0 max-h-72 list-none overflow-y-auto rounded-lg p-0 focus-visible:outline-none"
       >
         <li
           v-for="({ o, parts }, i) in rows"
