@@ -14,7 +14,7 @@
     "prices": "node scripts/prices.ts"
   },
   "dependencies": {
-    "@roku-ui/vue": "1.0.0-alpha.8",
+    "@roku-ui/vue": "1.0.0-alpha.14",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
     "harl-ui": "workspace:*",
