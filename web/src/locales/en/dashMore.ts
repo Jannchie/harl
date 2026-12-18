@@ -74,7 +74,6 @@ export default {
     matched: '{n} of {total} sessions',
     noMatch: 'No sessions match the current filters.',
     pager: 'Session pagination',
-    page: 'Page {n} of {total}',
     prev: 'Previous page',
     next: 'Next page',
   },

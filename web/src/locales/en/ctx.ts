@@ -156,6 +156,7 @@ export default {
   browser: {
     title: 'Context browser',
     live: 'Next request (current)',
+    searchStep: 'Find a request',
     stepLabel: '#{n} · turn {turn}',
     prev: 'Previous request',
     next: 'Next request',

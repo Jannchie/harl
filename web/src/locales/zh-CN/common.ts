@@ -64,13 +64,9 @@ export default {
     versionUnknown: '还没查到最新版本',
   },
   multiSelect: {
-    triggerLabel: '{label}：{summary}',
-    all: '全部',
-    nItems: '{n} 项',
-    nResults: '{n} 个结果',
     noMatch: '没有匹配的{label}',
     search: '搜索{label}',
-    clear: '清除选择（{n}）',
+    clear: '清除选择',
   },
   project: {
     unknown: '未知目录',

@@ -6,6 +6,7 @@ import type { Item, Turn } from '../lib/group'
 import { clusterItems, turnAnchorOf } from '../lib/group'
 import { fmtDuration, tn } from '../lib/format'
 import { FOCUS_SEQ } from '../lib/search'
+import { vTooltip } from '@roku-ui/vue'
 import ItemView from './ItemView.vue'
 import StepsCluster from './StepsCluster.vue'
 import TimeStamp from './TimeStamp.vue'
@@ -86,8 +87,8 @@ async function toggleSteps(key: string) {
       </button>
       <RouterLink
         :to="contextLink"
-        class="icon-button-sm shrink-0 opacity-60 group-hover/turn:opacity-100 focus-visible:opacity-100"
-        :title="t('session.turnBlock.openContext')"
+        class="icon-btn icon-btn--sm opacity-60 group-hover/turn:opacity-100 focus-visible:opacity-100"
+        v-tooltip="t('session.turnBlock.openContext')"
         :aria-label="t('session.turnBlock.openContext')"
       >
         <i class="i-jannchie-layers h-3.5 w-3.5" aria-hidden="true" />

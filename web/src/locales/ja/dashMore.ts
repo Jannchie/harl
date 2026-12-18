@@ -74,7 +74,6 @@ export default {
     matched: '{total} 件中 {n} 件のセッション',
     noMatch: '現在のフィルタに一致するセッションはありません。',
     pager: 'セッションのページ送り',
-    page: '{total} ページ中 {n} ページ',
     prev: '前のページ',
     next: '次のページ',
   },

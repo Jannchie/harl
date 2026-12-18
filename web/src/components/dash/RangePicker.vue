@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RButton } from '@roku-ui/vue'
 import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -243,7 +244,6 @@ const presetBtn = (p: RangePreset) => [
   'rounded-md border-0 px-2.5 py-1.5 text-left text-sm kbd-ring transition-quick',
   active(p) ? 'pill-selected' : 'bg-transparent surface-hover',
 ]
-const navBtn = 'icon-button h-8 w-8 border-0 bg-transparent disabled:opacity-30'
 const atLatest = computed(() => view.value >= monthStart(today.value))
 </script>
 
@@ -302,26 +302,9 @@ const atLatest = computed(() => view.value >= monthStart(today.value))
       <div class="flex gap-6 sm:border-l sm:border-l-solid sm:border-black/8 sm:pl-4 dark:sm:border-white/8" @pointerleave="anchor && (hover = anchor)">
         <div v-for="(m, mi) in months" :key="m.key" :class="mi === 0 ? 'max-sm:hidden' : 'max-sm:flex-1'">
           <div class="mb-1 flex h-8 items-center">
-            <button
-              type="button"
-              :class="[navBtn, mi === 0 ? '' : 'sm:invisible']"
-              :aria-label="t('dash.rangePicker.prevMonth')"
-              :title="t('dash.rangePicker.prevMonth')"
-              @click="view = addMonths(view, -1)"
-            >
-              <i class="i-jannchie-chevron-left h-4 w-4" />
-            </button>
+            <RButton icon="i-jannchie-chevron-left" :class="mi === 0 ? '' : 'sm:invisible'" :label="t('dash.rangePicker.prevMonth')" @click="view = addMonths(view, -1)" />
             <p class="m-0 flex-1 text-center text-sm font-medium ink-strong">{{ m.title }}</p>
-            <button
-              type="button"
-              :class="[navBtn, mi === 0 ? 'invisible' : '']"
-              :aria-label="t('dash.rangePicker.nextMonth')"
-              :title="t('dash.rangePicker.nextMonth')"
-              :disabled="atLatest"
-              @click="view = addMonths(view, 1)"
-            >
-              <i class="i-jannchie-chevron-right h-4 w-4" />
-            </button>
+            <RButton icon="i-jannchie-chevron-right" :class="mi === 0 ? 'invisible' : ''" :label="t('dash.rangePicker.nextMonth')" :disabled="atLatest" @click="view = addMonths(view, 1)" />
           </div>
           <div class="grid grid-cols-[repeat(7,2.25rem)] gap-y-0.5 max-sm:grid-cols-7" role="group" :aria-label="m.title">
             <span v-for="(w, wi) in weekHead" :key="wi" class="h-8 text-center text-xs leading-8 ink-soft" aria-hidden="true">{{ w }}</span>

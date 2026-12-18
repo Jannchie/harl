@@ -18,7 +18,7 @@ import type { ECharts, EChartsOption } from '../../lib/echarts'
 import { fmtBig, fmtInt, fmtMs, fmtSigned } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
 import EChart from '../EChart.vue'
-import { RSegmented } from '@roku-ui/vue'
+import { RSegmented, RSelect, vTooltip } from '@roku-ui/vue'
 
 const props = defineProps<{ fold: CtxFold; selected: number }>()
 const emit = defineEmits<{
@@ -1051,12 +1051,16 @@ const chartLabel = computed(() => {
         {{ t('ctxTrend.pinned', { cat: catLabel(pinnedCat) }) }}
         <i class="i-jannchie-x h-3 w-3" aria-hidden="true" />
       </button>
-      <label class="flex items-center gap-1" :title="t('ctxTrend.autoOverviewTip')">
-        {{ t('ctxTrend.autoOverview') }}
-        <select v-model="autoOverview" class="input input--sm w-auto">
-          <option v-for="o in AUTO_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
-        </select>
-      </label>
+      <span class="flex items-center gap-1" v-tooltip="t('ctxTrend.autoOverviewTip')">
+        <span aria-hidden="true">{{ t('ctxTrend.autoOverview') }}</span>
+        <RSelect
+          v-model="autoOverview"
+          size="sm"
+          align="end"
+          :options="AUTO_OPTIONS"
+          :label="t('ctxTrend.autoOverview')"
+        />
+      </span>
     </div>
 
     <!-- 步骤简报：谁开的头、新进来了什么、回了什么 -->

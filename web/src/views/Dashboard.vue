@@ -6,11 +6,10 @@ import { api, type SummaryFilter } from '../api'
 import { ensurePricing, modelLabel, priceSummary, type PricedSummary } from '../lib/pricing'
 import { fmtDateTime, tn } from '../lib/format'
 import { type DateRange, dayCount, isDateStr, isEmpty, isPreset, isRangeEmpty, localDate, presetLabel, presetRange, sameRange, spanOf } from '../lib/summaryModel'
-import { providerDot, providerName } from '../lib/providers'
+import { providerName } from '../lib/providers'
 import { projectOfOption } from '../lib/project'
 import { describe } from '../lib/errors'
 import { loadSessions } from '../lib/sessions'
-import MultiSelect from '../components/MultiSelect.vue'
 import RangePicker from '../components/dash/RangePicker.vue'
 import KpiRow from '../components/dash/KpiRow.vue'
 import CalendarHeat from '../components/dash/CalendarHeat.vue'
@@ -31,7 +30,8 @@ import CompositionCard from '../components/dash/CompositionCard.vue'
 import SkillLoads from '../components/dash/SkillLoads.vue'
 import ProgramRank from '../components/dash/ProgramRank.vue'
 import { PICK_QUERY, type PickKind, type Picks } from '../lib/picks'
-import { RSegmented } from '@roku-ui/vue'
+import { RMultiSelect, RSegmented, vTooltip } from '@roku-ui/vue'
+import { filterLabels } from '../lib/filterLabels'
 import DashCard from '../components/dash/DashCard.vue'
 import AtomSpinner from '../components/AtomSpinner.vue'
 
@@ -162,9 +162,9 @@ function clearFilter() {
 
 /** 选项来自上一次汇总；过滤掉的也留着，可以再选回来 */
 const providerOptions = computed(() =>
-  (summary.value?.options.providers ?? filter.value.providers).map((p) => ({ id: p, label: providerName(p), dot: providerDot(p) })),
+  (summary.value?.options.providers ?? filter.value.providers).map((p) => ({ value: p, label: providerName(p) })),
 )
-const modelOptions = computed(() => (summary.value?.options.models ?? filter.value.models).map((m) => ({ id: m, label: modelLabel(m) })))
+const modelOptions = computed(() => (summary.value?.options.models ?? filter.value.models).map((m) => ({ value: m, label: modelLabel(m) })))
 /** 项目选项按侧栏的分组键合并（同一个仓库、大小写不同的同一目录都算一个）；重名时显示完整地址或路径 */
 const projectOptions = computed(() => {
   const byKey = new Map<string, ReturnType<typeof projectOfOption>>()
@@ -177,7 +177,7 @@ const projectOptions = computed(() => {
   const ps = [...byKey.values()].sort((a, b) => a.label.localeCompare(b.label))
   const seen = new Map<string, number>()
   for (const p of ps) seen.set(p.label, (seen.get(p.label) ?? 0) + 1)
-  return ps.map((p) => ({ id: p.key, label: (seen.get(p.label) ?? 0) > 1 ? p.path : p.label }))
+  return ps.map((p) => ({ value: p.key, label: (seen.get(p.label) ?? 0) > 1 ? p.path : p.label }))
 })
 
 /**
@@ -298,9 +298,9 @@ const tzLabel = computed(() => {
       <RangePicker :model-value="range" :min="bounds.min" :max="bounds.max" :disabled="empty" @update:model-value="setRange" />
       <button
         type="button"
-        class="icon-button border-0 bg-transparent"
+        class="icon-btn"
         :disabled="loading"
-        :title="
+        v-tooltip="
           loading
             ? t('dash.dashboard.computing')
             : loadedAt
@@ -314,9 +314,9 @@ const tzLabel = computed(() => {
         <i v-else class="i-jannchie-refresh h-4 w-4" />
       </button>
       <div class="order-2 w-full flex flex-wrap items-center gap-2">
-        <MultiSelect v-model="providerSel" label="Agent" :options="providerOptions" :disabled="!summary" />
-        <MultiSelect v-model="modelSel" :label="t('common.metric.model')" :options="modelOptions" :disabled="!summary" />
-        <MultiSelect v-model="projectSel" :label="t('common.metric.project')" :options="projectOptions" :disabled="!summary" />
+        <RMultiSelect v-model="providerSel" size="sm" v-bind="filterLabels('Agent', providerOptions.length)" :options="providerOptions" :disabled="!summary" />
+        <RMultiSelect v-model="modelSel" size="sm" v-bind="filterLabels(t('common.metric.model'), modelOptions.length)" :options="modelOptions" :disabled="!summary" />
+        <RMultiSelect v-model="projectSel" size="sm" v-bind="filterLabels(t('common.metric.project'), projectOptions.length)" :options="projectOptions" :disabled="!summary" />
         <!-- 点选出来的筛选：日期管整个仪表盘，工具 / skill / 命令只筛会话列表；几个同时选是 AND -->
         <span
           v-for="c in chips"

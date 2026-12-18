@@ -9,6 +9,7 @@ import { toolSource, type CtxNode } from '../../lib/context'
 import { catColor, catLabel } from '../../lib/ctxView'
 import { fmtBig, fmtBytes, fmtInt } from '../../lib/format'
 import { turnAnchor } from '../../lib/group'
+import { RButton } from '@roku-ui/vue'
 import JsonBlock from '../JsonBlock.vue'
 import MarkdownText from '../MarkdownText.vue'
 
@@ -195,21 +196,8 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
           <span v-if="copied" class="text-[11px]" :class="copied === 'fail' ? 'ink-danger' : 'ink-success'" role="status">
             {{ copied === 'fail' ? t('ctxBrowser.body.copyFailed') : t('ctxBrowser.body.copied') }}
           </span>
-          <button
-            v-if="body"
-            type="button"
-            class="icon-button-sm"
-            :class="findOpen ? 'pill-selected' : ''"
-            :aria-pressed="findOpen"
-            :aria-label="t('ctxBrowser.body.find')"
-            :title="t('ctxBrowser.body.find')"
-            @click="findOpen ? closeFind() : openFind()"
-          >
-            <i class="i-jannchie-search h-3.5 w-3.5" />
-          </button>
-          <button type="button" class="icon-button-sm" :aria-label="t('ctxBrowser.body.copyRaw')" :title="t('ctxBrowser.body.copyRaw')" @click="copy('raw')">
-            <i class="i-jannchie-copy h-3.5 w-3.5" />
-          </button>
+          <RButton v-if="body" size="sm" icon="i-jannchie-search" :pressed="findOpen" :label="t('ctxBrowser.body.find')" @click="findOpen ? closeFind() : openFind()" />
+          <RButton size="sm" icon="i-jannchie-copy" :label="t('ctxBrowser.body.copyRaw')" @click="copy('raw')" />
           <button
             v-if="canCopyJson"
             type="button"
@@ -239,15 +227,9 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
               : t('ctxBrowser.body.noMatch')
           }}
         </span>
-        <button type="button" class="icon-button-sm" :disabled="!matches.length" :aria-label="t('ctxBrowser.body.prev')" :title="t('ctxBrowser.body.prev')" @click="goTo(findIdx - 1)">
-          <i class="i-jannchie-arrow-up h-3.5 w-3.5" />
-        </button>
-        <button type="button" class="icon-button-sm" :disabled="!matches.length" :aria-label="t('ctxBrowser.body.next')" :title="t('ctxBrowser.body.next')" @click="goTo(findIdx + 1)">
-          <i class="i-jannchie-arrow-down h-3.5 w-3.5" />
-        </button>
-        <button type="button" class="icon-button-sm" :aria-label="t('ctxBrowser.body.close')" :title="t('ctxBrowser.body.close')" @click="closeFind">
-          <i class="i-jannchie-x h-3.5 w-3.5" />
-        </button>
+        <RButton size="sm" icon="i-jannchie-arrow-up" :disabled="!matches.length" :label="t('ctxBrowser.body.prev')" @click="goTo(findIdx - 1)" />
+        <RButton size="sm" icon="i-jannchie-arrow-down" :disabled="!matches.length" :label="t('ctxBrowser.body.next')" @click="goTo(findIdx + 1)" />
+        <RButton size="sm" icon="i-jannchie-x" :label="t('ctxBrowser.body.close')" @click="closeFind" />
       </div>
 
       <div v-if="node.images?.length" class="flex flex-wrap gap-2">

@@ -89,9 +89,6 @@ export default defineConfig({
     'transition-quick': 'transition-all duration-150',
     // 小块的按钮（筛选、计数）。几个互斥的选项用 roku-ui 的 RSegmented
     segment: 'flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-xs kbd-ring transition-quick',
-    // 浮层（.popover）里的一行；浮层上控件的填充色自己会高两档
-    'menu-item':
-      'w-full flex items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-[13px] text-ink-muted hover:bg-[var(--fill)] hover:text-ink kbd-ring',
     // 生效的筛选、选中的小块：和分段里选中的那个一个填充色
     'pill-selected': 'bg-[var(--fill-active)] text-ink',
     // 侧栏的一行（导航、会话）：当前所在的那行是一块填充，不用强调色（选中不是状态）
@@ -111,10 +108,6 @@ export default defineConfig({
       'shrink-0 opacity-0 transition-quick group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100',
     'payload-block':
       'm-0 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[var(--tint)] p-2.5 text-xs font-mono',
-    'icon-button-base':
-      'flex items-center justify-center rounded-md border-0 bg-transparent ink-soft hover:bg-[var(--fill-hover)] hover:text-ink kbd-ring transition-quick',
-    'icon-button': 'h-8 w-8 icon-button-base',
-    'icon-button-sm': 'h-7 w-7 icon-button-base',
     // 仪表盘的一块：和云端的 .panel 同一个形状（12px 圆角，比页面面板亮一档）
     card: 'rounded-xl surface p-4',
     'card-title': 'flex items-center gap-2 text-sm font-medium text-ink',

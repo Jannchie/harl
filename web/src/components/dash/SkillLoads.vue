@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // Skill 加载排行：次数、用过的会话数、最近一次、来源和路径。点一行只看加载过它的会话（再点取消）。
 // 和 EffortSkill 的「按步归属」不是一个口径：这里数的是加载动作本身
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UseAgg } from '../../api'
 import { useChartTheme } from '../../lib/chartTheme'
 import { catColor } from '../../lib/ctxView'
 import { fmtAgo, fmtBig, fmtInt } from '../../lib/format'
 import { useSort, useTopN } from '../../lib/sort'
+import { RButton } from '@roku-ui/vue'
 import DashCard from './DashCard.vue'
 import SortTh from './SortTh.vue'
 import { withSelected } from '../../lib/picks'
@@ -65,21 +66,6 @@ function tip(r: Row): string {
     .join('\n')
 }
 
-/** 复制路径：只记最近复制的那一行，1.5 秒后恢复图标 */
-const copied = ref<string | null>(null)
-let copyTimer: ReturnType<typeof setTimeout> | undefined
-async function copy(r: Row) {
-  if (!r.path) return
-  try {
-    await navigator.clipboard.writeText(r.path)
-    copied.value = r.name
-    clearTimeout(copyTimer)
-    copyTimer = setTimeout(() => (copied.value = null), 1500)
-  } catch {
-    // 剪贴板不可用（非安全上下文）就算了
-  }
-}
-onBeforeUnmount(() => clearTimeout(copyTimer))
 </script>
 
 <template>
@@ -120,16 +106,16 @@ onBeforeUnmount(() => clearTimeout(copyTimer))
                 <span class="min-w-0 truncate font-mono text-xs">{{ r.name }}</span>
               </button>
               <span v-if="r.source" class="shrink-0 rounded px-1.5 text-[11px] surface-strong ink-muted">{{ t(`dashMore.skills.src.${r.source}`) }}</span>
-              <button
+              <RButton
                 v-if="r.path"
-                type="button"
-                class="row-action icon-button-sm h-5 w-5 border-0 bg-transparent"
-                :title="copied === r.name ? t('dashMore.skills.copied') : `${t('dashMore.skills.copyPath')}\n${r.path}`"
-                :aria-label="copied === r.name ? t('dashMore.skills.copied') : t('dashMore.skills.copyPath')"
-                @click.stop="copy(r)"
-              >
-                <i class="h-3.5 w-3.5" :class="copied === r.name ? 'i-jannchie-check ink-success' : 'i-jannchie-copy'" />
-              </button>
+                class="row-action h-5 w-5"
+                size="sm"
+                icon="i-jannchie-copy"
+                :copy="r.path"
+                :label="t('dashMore.skills.copyPath')"
+                :copied-label="t('dashMore.skills.copied')"
+                @click.stop
+              />
             </div>
             <div v-if="r.path" class="truncate pl-4 font-mono text-[11px] ink-soft">{{ r.path }}</div>
           </td>

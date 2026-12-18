@@ -8,7 +8,7 @@ import { usePref } from '../../lib/prefs'
 import { useNow } from '../../lib/now'
 import { bySession, sessions as sessionList } from '../../lib/sessions'
 import { fmtInt } from '../../lib/format'
-import { RSegmented } from '@roku-ui/vue'
+import { RPagination, RSegmented } from '@roku-ui/vue'
 import DashCard from './DashCard.vue'
 import SessionCards from './SessionCards.vue'
 import SessionTable from './SessionTable.vue'
@@ -62,13 +62,14 @@ const sorted = computed(() => {
 })
 
 const PAGE = 12
-const page = ref(0)
+/** 第几页，从 1 数（RPagination 的约定） */
+const page = ref(1)
 const pages = computed(() => Math.max(1, Math.ceil(sorted.value.length / PAGE)))
-const paged = computed(() => sorted.value.slice(page.value * PAGE, (page.value + 1) * PAGE))
+const paged = computed(() => sorted.value.slice((page.value - 1) * PAGE, page.value * PAGE))
 // 筛选、搜索、排序一变就回第一页；数据刷新后页数变少时别停在空页
-watch([() => props.picks, query, sortKey, view], () => (page.value = 0), { deep: true })
+watch([() => props.picks, query, sortKey, view], () => (page.value = 1), { deep: true })
 watch(pages, (n) => {
-  if (page.value >= n) page.value = n - 1
+  if (page.value > n) page.value = n
 })
 </script>
 
@@ -99,29 +100,15 @@ watch(pages, (n) => {
     <SessionTable v-else :rows="filtered" />
 
     <template v-if="view === 'cards' && pages > 1" #footer>
-      <nav class="flex items-center justify-end gap-2" :aria-label="t('dashMore.sessions.pager')">
-        <button
-          type="button"
-          class="icon-button-sm border-0 bg-transparent disabled:opacity-40"
-          :disabled="page === 0"
-          :title="t('dashMore.sessions.prev')"
-          :aria-label="t('dashMore.sessions.prev')"
-          @click="page--"
-        >
-          <i class="i-jannchie-chevron-left h-4 w-4" />
-        </button>
-        <span class="num" aria-live="polite">{{ t('dashMore.sessions.page', { n: fmtInt(page + 1), total: fmtInt(pages) }) }}</span>
-        <button
-          type="button"
-          class="icon-button-sm border-0 bg-transparent disabled:opacity-40"
-          :disabled="page >= pages - 1"
-          :title="t('dashMore.sessions.next')"
-          :aria-label="t('dashMore.sessions.next')"
-          @click="page++"
-        >
-          <i class="i-jannchie-chevron-right h-4 w-4" />
-        </button>
-      </nav>
+      <RPagination
+        v-model="page"
+        class="justify-end"
+        size="sm"
+        :count="pages"
+        :label="t('dashMore.sessions.pager')"
+        :previous-label="t('dashMore.sessions.prev')"
+        :next-label="t('dashMore.sessions.next')"
+      />
     </template>
   </DashCard>
 </template>

@@ -8,23 +8,24 @@ import { fmtBytes, fmtInt, tn } from '../lib/format'
 import { RECENCY, recencyOf, startOfDay, useNow } from '../lib/now'
 import { usePref } from '../lib/prefs'
 import { projectOf } from '../lib/project'
-import { providerDot, providerName } from '../lib/providers'
+import { providerName } from '../lib/providers'
 import { cycleScheme, schemeMode } from '../lib/scheme'
 import { bySession, loadSessions, loading, machineName, sessions, sessionsError, status } from '../lib/sessions'
 import AgentList from './AgentList.vue'
 import SearchResults from './SearchResults.vue'
 import SessionRow from './SessionRow.vue'
-import MultiSelect from './MultiSelect.vue'
-import { RSegmented, RSidebar } from '@roku-ui/vue'
+import { RButton, RMultiSelect, RSegmented, RSelect, RSidebar, vTooltip } from '@roku-ui/vue'
+import { filterLabels } from '../lib/filterLabels'
 import AtomSpinner from './AtomSpinner.vue'
 import UpdateBadge from './UpdateBadge.vue'
-import LocaleMenu from './LocaleMenu.vue'
+import { LOCALES, locale, setLocale } from '../i18n'
 
 const { t } = useI18n()
 const route = useRoute()
 onMounted(() => loadSessions())
 
 const query = ref('')
+const localeOptions = LOCALES.map((l) => ({ value: l.id, label: l.label }))
 /** 选中的 provider；空是全部 */
 const providerSel = ref<string[]>([])
 /** 会话怎么分组：按项目（工作目录），或按最后活动的时间（今天、昨天、一周内、更早） */
@@ -57,7 +58,7 @@ const today = computed(() => startOfDay(now.value))
 const activeId = computed(() => (route.name === 'session' ? String(route.params.id) : null))
 
 const providers = computed(() => [...new Set((sessions.value ?? []).map((s) => s.provider))].sort())
-const providerOptions = computed(() => providers.value.map((p) => ({ id: p, label: providerName(p), dot: providerDot(p) })))
+const providerOptions = computed(() => providers.value.map((p) => ({ value: p, label: providerName(p) })))
 /** 在搜就不显示树，换成 SearchResults */
 const searching = computed(() => query.value.trim() !== '')
 
@@ -345,7 +346,7 @@ const statusLine = computed(() => {
         <h2 class="shrink-0 whitespace-nowrap text-xs font-medium ink-soft">{{ t('common.metric.sessions') }}</h2>
         <div class="ml-auto flex items-center gap-1.5">
           <RSegmented class="shrink-0" size="sm" v-model="groupBy" :options="groupByOptions" :label="t('common.sidebar.groupBy')" />
-          <MultiSelect v-if="providers.length > 1" v-model="providerSel" label="Agent" :options="providerOptions" align="right" />
+          <RMultiSelect v-if="providers.length > 1" v-model="providerSel" size="sm" v-bind="filterLabels('Agent', providerOptions.length)" :options="providerOptions" align="end" />
         </div>
       </div>
       <label class="relative block">
@@ -440,14 +441,20 @@ const statusLine = computed(() => {
           <template v-if="!searching && providerSel.length">{{ tn('common.sidebar.matched', matched) }}</template>
           <template v-else>{{ statusLine?.text ?? '' }}</template>
         </span>
-        <button type="button" class="icon-button-sm" :title="t('common.sidebar.reload')" :aria-label="t('common.sidebar.reload')" @click="loadSessions(true)">
+        <button type="button" class="icon-btn icon-btn--sm" v-tooltip="t('common.sidebar.reload')" :aria-label="t('common.sidebar.reload')" @click="loadSessions(true)">
           <AtomSpinner v-if="loading" class="h-3.5 w-3.5" />
           <i v-else class="i-jannchie-refresh h-3.5 w-3.5" aria-hidden="true" />
         </button>
-        <button type="button" class="icon-button-sm" :title="t('common.scheme.label', { mode: schemeLabel })" :aria-label="t('common.scheme.label', { mode: schemeLabel })" @click="cycleScheme">
-          <i class="h-3.5 w-3.5" :class="schemeIcon" aria-hidden="true" />
-        </button>
-        <LocaleMenu />
+        <RButton size="sm" :icon="schemeIcon" :label="t('common.scheme.label', { mode: schemeLabel })" @click="cycleScheme" />
+        <RSelect
+          :model-value="locale"
+          size="sm"
+          icon="i-jannchie-languages"
+          align="end"
+          :options="localeOptions"
+          :label="t('common.language')"
+          @update:model-value="(v) => v && setLocale(v)"
+        />
       </div>
     </template>
   </RSidebar>

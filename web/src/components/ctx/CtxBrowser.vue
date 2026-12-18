@@ -38,7 +38,7 @@ import { catColor, catLabel } from '../../lib/ctxView'
 import { usePref } from '../../lib/prefs'
 import { fmtBig, fmtInt, fmtSigned } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
-import { RSegmented } from '@roku-ui/vue'
+import { RButton, RSegmented, RSelect, vTooltip } from '@roku-ui/vue'
 import CtxBlockMap, { groupKey, groupSub, type MapBlock } from './CtxBlockMap.vue'
 import CtxItem from './CtxItem.vue'
 
@@ -355,10 +355,10 @@ async function pickBlock(key: string | null, cat: Cat) {
 
 const stepOptions = computed(() => [
   ...props.fold.steps.map((s) => ({
-    value: s.idx,
+    value: String(s.idx),
     label: s.turnN != null ? t('ctx.browser.stepLabel', { n: s.idx + 1, turn: s.turnN }) : `#${s.idx + 1}`,
   })),
-  { value: props.fold.steps.length, label: t('ctx.browser.live') },
+  { value: String(props.fold.steps.length), label: t('ctx.browser.live') },
 ])
 
 const LAYOUT_OPTIONS = computed(() => [
@@ -450,37 +450,25 @@ watch(
 <template>
   <DashCard icon="i-jannchie-search-list" :title="t('ctx.browser.title')">
     <template #controls>
-      <button
-        type="button"
-        class="icon-button-sm"
-        :class="showMap ? 'pill-selected' : ''"
-        :aria-pressed="showMap"
-        :aria-label="t('ctxBrowser.map.toggle')"
-        :title="t('ctxBrowser.map.tip')"
-        @click="showMap = !showMap"
-      >
-        <i class="i-jannchie-chart-treemap h-4 w-4" />
-      </button>
+      <RButton size="sm" icon="i-jannchie-chart-treemap" :pressed="showMap" :label="t('ctxBrowser.map.toggle')" v-tooltip="t('ctxBrowser.map.tip')" @click="showMap = !showMap" />
       <RSegmented size="sm" v-model="shownLayout" :label="t('ctx.browser.title')" :options="LAYOUT_OPTIONS" />
     </template>
 
     <div class="flex flex-col gap-3">
       <!-- 选哪一次请求 -->
       <div class="flex items-center gap-1.5">
-        <button type="button" class="icon-button-sm shrink-0" :disabled="selected <= 0" :aria-label="t('ctx.browser.prev')" :title="t('ctx.browser.prev')" @click="emit('select', selected - 1)">
-          <i class="i-jannchie-chevron-left h-4 w-4" />
-        </button>
-        <select
-          class="input input--sm min-w-0 flex-1 py-1 text-xs"
-          :value="selected"
-          :aria-label="t('ctx.browser.title')"
-          @change="emit('select', Number(($event.target as HTMLSelectElement).value))"
-        >
-          <option v-for="o in stepOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
-        </select>
-        <button type="button" class="icon-button-sm shrink-0" :disabled="live" :aria-label="t('ctx.browser.next')" :title="t('ctx.browser.next')" @click="emit('select', selected + 1)">
-          <i class="i-jannchie-chevron-right h-4 w-4" />
-        </button>
+        <RButton size="sm" icon="i-jannchie-chevron-left" :disabled="selected <= 0" :label="t('ctx.browser.prev')" @click="emit('select', selected - 1)" />
+        <RSelect
+          class="min-w-0 flex-1"
+          size="sm"
+          wide
+          :model-value="String(selected)"
+          :options="stepOptions"
+          :label="t('ctx.browser.title')"
+          :search-label="t('ctx.browser.searchStep')"
+          @update:model-value="(v) => v != null && emit('select', Number(v))"
+        />
+        <RButton size="sm" icon="i-jannchie-chevron-right" :disabled="live" :label="t('ctx.browser.next')" @click="emit('select', selected + 1)" />
       </div>
       <div v-if="asm.step" class="flex flex-wrap gap-x-3 gap-y-1 text-xs ink-soft">
         <span v-if="asm.step.model" class="font-mono">{{ asm.step.model }}</span>

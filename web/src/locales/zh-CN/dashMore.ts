@@ -73,7 +73,6 @@ export default {
     matched: '{n} / {total} 个会话',
     noMatch: '没有会话符合当前筛选。',
     pager: '会话分页',
-    page: '第 {n} / {total} 页',
     prev: '上一页',
     next: '下一页',
   },

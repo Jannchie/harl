@@ -156,6 +156,7 @@ export default {
   browser: {
     title: 'コンテキストブラウザー',
     live: '次のリクエスト（現在）',
+    searchStep: 'リクエストを検索',
     stepLabel: '#{n} · ターン {turn}',
     prev: '前のリクエスト',
     next: '次のリクエスト',

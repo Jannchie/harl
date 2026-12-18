@@ -19,7 +19,7 @@ import ProviderTag from '../components/ProviderTag.vue'
 import TimeStamp from '../components/TimeStamp.vue'
 import TurnBlock from '../components/TurnBlock.vue'
 import AtomSpinner from '../components/AtomSpinner.vue'
-import { RSegmented } from '@roku-ui/vue'
+import { RButton, RSegmented, vTooltip } from '@roku-ui/vue'
 
 // 上下文视图带 ECharts，单独切 chunk：只看对话不用下它
 const ContextView = defineAsyncComponent(() => import('../components/ctx/ContextView.vue'))
@@ -289,19 +289,9 @@ const metaOpen = ref(false)
           class="shrink-0"
           :options="VIEW_OPTIONS"
         />
-        <button
-          type="button"
-          class="icon-button shrink-0"
-          :class="metaOpen ? 'surface-strong' : ''"
-          :title="t('session.sessionView.info')"
-          :aria-label="t('session.sessionView.info')"
-          :aria-expanded="metaOpen"
-          @click="metaOpen = !metaOpen"
-        >
-          <i class="i-jannchie-info h-4 w-4" />
-        </button>
-        <a :href="api.rawUrl(id)" target="_blank" rel="noopener" class="icon-button shrink-0" :title="t('session.sessionView.rawJsonl')" :aria-label="t('session.sessionView.rawJsonl')">
-          <i class="i-jannchie-file-text h-4 w-4" />
+        <RButton icon="i-jannchie-info" :class="metaOpen ? 'surface-strong' : ''" :label="t('session.sessionView.info')" :aria-expanded="metaOpen" @click="metaOpen = !metaOpen" />
+        <a :href="api.rawUrl(id)" target="_blank" rel="noopener" class="icon-btn" v-tooltip="t('session.sessionView.rawJsonl')" :aria-label="t('session.sessionView.rawJsonl')">
+          <i class="i-jannchie-file-text" aria-hidden="true" />
         </a>
       </div>
     </header>

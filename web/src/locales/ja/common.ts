@@ -66,13 +66,9 @@ export default {
     versionUnknown: '最新版はまだ確認できていません',
   },
   multiSelect: {
-    triggerLabel: '{label}：{summary}',
-    all: 'すべて',
-    nItems: '{n} 件',
-    nResults: '{n} 件の結果',
     noMatch: '一致する{label}はありません',
     search: '{label}を検索',
-    clear: '選択を解除（{n}）',
+    clear: '選択を解除',
   },
   project: {
     unknown: '不明なフォルダ',

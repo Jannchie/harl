@@ -155,6 +155,7 @@ export default {
   browser: {
     title: '上下文浏览器',
     live: '下一次请求（当前）',
+    searchStep: '查找请求',
     stepLabel: '#{n} · 第 {turn} 轮',
     prev: '上一次请求',
     next: '下一次请求',

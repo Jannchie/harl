@@ -66,13 +66,9 @@ export default {
     versionUnknown: 'Latest version not checked yet',
   },
   multiSelect: {
-    triggerLabel: '{label}: {summary}',
-    all: 'All',
-    nItems: '{n} selected',
-    nResults: '{n} result | {n} results',
     noMatch: 'No matching {label}',
     search: 'Search {label}',
-    clear: 'Clear selection ({n})',
+    clear: 'Clear selection',
   },
   project: {
     unknown: 'Unknown folder',
