@@ -75,12 +75,12 @@ async function toggleSteps(key: string) {
         <TimeStamp :ts="turn.started?.ts ?? turn.firstTs" mode="full" />
         <span v-if="duration" class="num">{{ duration }}</span>
         <span class="num">{{ tn('common.metric.stepsN', turn.stepCount) }} · {{ tn('common.metric.toolCallsN', turn.toolCount) }}</span>
-        <span v-if="turn.efforts.length" class="num" :title="t('common.metric.effort')">{{ turn.efforts.join(' → ') }}</span>
-        <span v-for="sk in turn.skills" :key="sk" class="inline-flex items-center gap-1" :title="t('session.turnBlock.skillTitle', { skill: sk })">
+        <span v-if="turn.efforts.length" class="num" v-tooltip="t('common.metric.effort')">{{ turn.efforts.join(' → ') }}</span>
+        <span v-for="sk in turn.skills" :key="sk" class="inline-flex items-center gap-1" v-tooltip="t('session.turnBlock.skillTitle', { skill: sk })">
           <i class="i-jannchie-wand h-3 w-3" aria-hidden="true" />{{ sk }}
         </span>
-        <span v-if="turn.inferred" :title="t('session.turnBlock.inferredTitle')">{{ t('session.common.inferred') }}</span>
-        <span v-if="!turn.completed" class="ink-warning" :title="t('session.turnBlock.unfinishedTitle')">{{ t('session.turnBlock.unfinished') }}</span>
+        <span v-if="turn.inferred" v-tooltip="t('session.turnBlock.inferredTitle')">{{ t('session.common.inferred') }}</span>
+        <span v-if="!turn.completed" class="ink-warning" v-tooltip="t('session.turnBlock.unfinishedTitle')">{{ t('session.turnBlock.unfinished') }}</span>
         <span class="h-px min-w-4 flex-1 bg-line" />
         <UsageChip v-if="turn.usage" :usage="turn.usage" />
         <UsageChip v-else-if="turn.usageSum" :usage="turn.usageSum" summed />

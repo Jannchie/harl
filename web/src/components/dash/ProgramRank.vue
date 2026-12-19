@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 命令排行：shell 调用里用到的程序（后端 programs.rs 拆出来的），次数、失败率、会话数、最近一次。
 // 点一行只看用过它的会话（再点取消）
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UseAgg } from '../../api'
@@ -88,7 +89,7 @@ function tip(r: Row): string {
         <tr
           v-for="r in shown"
           :key="r.name"
-          :title="tip(r)"
+          v-tooltip="tip(r)"
           class="cursor-pointer"
           :class="selected === r.name ? 'row-selected' : 'surface-hover'"
           @click="emit('pick', r.name)"

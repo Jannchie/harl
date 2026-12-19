@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@roku-ui/vue'
 import { computed, ref } from 'vue'
 import { fmtClock, fmtDateTime, fmtRelative } from '../lib/format'
 
@@ -23,5 +24,5 @@ const title = computed(() => (hovered.value && props.ts ? `${fmtDateTime(props.t
 </script>
 
 <template>
-  <time class="whitespace-nowrap tabular-nums" :datetime="ts ?? undefined" :title="title" @pointerenter="hovered = true" @focusin="hovered = true">{{ text }}</time>
+  <time class="whitespace-nowrap tabular-nums" :datetime="ts ?? undefined" v-tooltip="title" @pointerenter="hovered = true" @focusin="hovered = true">{{ text }}</time>
 </template>

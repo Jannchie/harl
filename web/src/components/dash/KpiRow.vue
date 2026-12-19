@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PricedTotals as SummaryTotals, PricingSource } from '../../lib/pricing'
@@ -108,9 +109,9 @@ const kpis = computed<Kpi[]>(() => {
 
 <template>
   <div class="grid grid-cols-2 gap-3 @md:grid-cols-3 @xl:grid-cols-6">
-    <div v-for="k in kpis" :key="k.key" class="card flex flex-col gap-1" :title="k.title">
+    <div v-for="k in kpis" :key="k.key" class="card flex flex-col gap-1" v-tooltip="k.title">
       <div class="flex items-center gap-1.5 text-xs ink-soft"><i class="h-3.5 w-3.5" :class="k.icon" />{{ k.label }}</div>
-      <div class="text-2xl font-semibold leading-tight num text-ink">{{ k.value }}</div>
+      <div class="text-2xl font-medium leading-tight num text-ink">{{ k.value }}</div>
       <div v-if="k.sub" class="truncate text-xs num" :class="k.subTone ?? 'ink-muted'">{{ k.sub }}</div>
     </div>
   </div>

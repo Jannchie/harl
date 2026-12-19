@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 会话概况：计数、计费 token 按内容拆（Token 统计）、时间拆分与时间轴。对应 dsh-context 的 Context / Token / Timing Stats 三张卡。
 // 计数、药丸点了不自己跳，发 nav 意图给 ContextView，由它交给对应的卡。
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useChartTheme } from '../../lib/chartTheme'
@@ -191,7 +192,7 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
           <span class="w-16 shrink-0 ink-soft">{{ t('ctx.stats.io') }}</span>
           <template v-for="p in ioPills" :key="p.key">
-            <button v-if="p.n > 0 || p.key === 'user'" type="button" class="segment border-0 surface ink-muted" :title="p.title" @click="emit('nav', p.nav)">
+            <button v-if="p.n > 0 || p.key === 'user'" type="button" class="segment border-0 surface ink-muted" v-tooltip="p.title" @click="emit('nav', p.nav)">
               <i class="h-3.5 w-3.5" :class="p.icon" aria-hidden="true" />{{ p.label }} <span class="num ink-strong">{{ fmtInt(p.n) }}</span>
             </button>
           </template>
@@ -203,7 +204,7 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
             :key="p.key"
             type="button"
             class="segment border-0 surface ink-muted"
-            :title="p.title"
+            v-tooltip="p.title"
             @click="emit('nav', p.nav)"
           >
             <i class="h-3.5 w-3.5" :class="p.icon" aria-hidden="true" />{{ p.label }} <span class="num ink-strong">{{ fmtInt(p.n) }}</span>
@@ -217,7 +218,7 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
             :key="x.name"
             type="button"
             class="segment border-0 surface ink-muted"
-            :title="lines(t('ctx.stats.toolJump'), x.failures ? t('ctx.stats.failures', { n: fmtInt(x.failures) }) : null, x.ms ? fmtMs(x.ms) : null)"
+            v-tooltip="lines(t('ctx.stats.toolJump'), x.failures ? t('ctx.stats.failures', { n: fmtInt(x.failures) }) : null, x.ms ? fmtMs(x.ms) : null)"
             @click="emit('nav', { kind: 'browser', cat: 'tool', filter: x.name })"
           >
             <span class="font-mono">{{ x.name || '?' }}</span>
@@ -228,7 +229,7 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
             v-if="moreTools"
             type="button"
             class="segment border-0 surface ink-soft"
-            :title="t('ctx.stats.toolsMoreTip')"
+            v-tooltip="t('ctx.stats.toolsMoreTip')"
             @click="emit('nav', { kind: 'browser', cat: 'tool' })"
           >
             <span class="num">{{ t('ctx.stats.toolsMore', { n: fmtInt(moreTools) }) }}</span>
@@ -243,7 +244,7 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
             :key="p.name"
             type="button"
             class="segment border-0 surface ink-muted"
-            :title="t('ctx.stats.programJump', { calls: fmtInt(p.n), runs: fmtInt(p.runs) })"
+            v-tooltip="t('ctx.stats.programJump', { calls: fmtInt(p.n), runs: fmtInt(p.runs) })"
             @click="emit('nav', { kind: 'commands', program: p.name })"
           >
             <span class="font-mono">{{ p.name }}</span>
@@ -253,7 +254,7 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
             v-if="morePrograms"
             type="button"
             class="segment border-0 surface ink-soft"
-            :title="t('ctx.stats.programsMoreTip')"
+            v-tooltip="t('ctx.stats.programsMoreTip')"
             @click="emit('nav', { kind: 'commands' })"
           >
             <span class="num">{{ t('ctx.stats.toolsMore', { n: fmtInt(morePrograms) }) }}</span>
@@ -263,7 +264,7 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
         <!-- agent 家族：自己 + 子孙 agent，点了看 Agent 网络 -->
         <div v-if="family && family.agents > 0" class="flex min-w-0 flex-wrap items-center gap-1.5 md:col-span-2">
           <span class="w-16 shrink-0 ink-soft">{{ t('ctx.stats.agents') }}</span>
-          <button type="button" class="segment border-0 surface ink-muted" :title="t('ctx.stats.ownCostHint')" @click="emit('nav', { kind: 'fleet' })">
+          <button type="button" class="segment border-0 surface ink-muted" v-tooltip="t('ctx.stats.ownCostHint')" @click="emit('nav', { kind: 'fleet' })">
             <i class="i-jannchie-robot h-3.5 w-3.5" aria-hidden="true" />{{ t('ctx.stats.currentAgent') }}
             <span class="num ink-strong">{{ fmtBig(s.billed) }}</span>
             <span class="num">{{ fmtMoney(s.cost) }}</span>
@@ -271,7 +272,7 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
           <button
             type="button"
             class="segment border-0 surface ink-muted"
-            :title="lines(t('ctx.stats.subCostHint'), family.partial ? t('ctx.stats.familyPartialTip', { n: fmtInt(family.partial) }) : null)"
+            v-tooltip="lines(t('ctx.stats.subCostHint'), family.partial ? t('ctx.stats.familyPartialTip', { n: fmtInt(family.partial) }) : null)"
             @click="emit('nav', { kind: 'fleet' })"
           >
             <i class="i-jannchie-network h-3.5 w-3.5" aria-hidden="true" />{{ t('ctx.stats.subAgents', { n: fmtInt(family.agents) }) }}
@@ -286,19 +287,19 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
         <!-- Token 统计 -->
         <section class="flex min-w-0 flex-col gap-2">
           <div class="flex items-baseline justify-between gap-3">
-            <h3 class="m-0 text-xs font-medium ink-soft" :title="t('ctx.tokens.statsHint')">{{ t('ctx.tokens.billed') }}</h3>
-            <span class="text-xs ink-soft" :title="t('ctx.tokens.cacheHitHint')">
+            <h3 class="m-0 text-xs font-medium ink-soft" v-tooltip="t('ctx.tokens.statsHint')">{{ t('ctx.tokens.billed') }}</h3>
+            <span class="text-xs ink-soft" v-tooltip="t('ctx.tokens.cacheHitHint')">
               {{ t('ctx.tokens.cacheHit') }} <span class="num ink-strong">{{ fmtPct(s.cacheHit, 2) }}</span>
             </span>
           </div>
-          <div class="text-xl font-semibold leading-tight num" :title="lines(fmtInt(s.billed), t('ctx.tokens.billedHint'))">{{ fmtBig(s.billed) }}</div>
+          <div class="text-xl font-medium leading-tight num" v-tooltip="lines(fmtInt(s.billed), t('ctx.tokens.billedHint'))">{{ fmtBig(s.billed) }}</div>
           <CompBar :segs="tokSegs" :height="12" />
           <ul class="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-1 p-0 text-xs sm:grid-cols-3" :aria-label="t('ctx.tokens.statsHint')">
             <li
               v-for="seg in tokSegs.filter((x) => x.value > 0)"
               :key="seg.key"
               class="flex min-w-0 items-center gap-1.5"
-              :title="lines(`${seg.label} ${fmtInt(seg.value)} · ${fmtPct(s.billed ? seg.value / s.billed : 0)}`, TOK_HINT[seg.key] && t(TOK_HINT[seg.key]!))"
+              v-tooltip="lines(`${seg.label} ${fmtInt(seg.value)} · ${fmtPct(s.billed ? seg.value / s.billed : 0)}`, TOK_HINT[seg.key] && t(TOK_HINT[seg.key]!))"
             >
               <span class="h-2 w-2 shrink-0 rounded-full" :style="{ background: seg.color }" />
               <span class="min-w-0 flex-1 truncate ink-muted">{{ seg.label }}</span>
@@ -310,20 +311,20 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
         <!-- 时间 -->
         <section class="flex min-w-0 flex-col gap-2">
           <div class="flex items-baseline justify-between gap-3">
-            <h3 class="m-0 text-xs font-medium ink-soft" :title="t('ctx.timing.activeHint')">{{ t('ctx.timing.active') }}</h3>
+            <h3 class="m-0 text-xs font-medium ink-soft" v-tooltip="t('ctx.timing.activeHint')">{{ t('ctx.timing.active') }}</h3>
             <span v-if="s.outputPerSec" class="text-xs ink-soft">
               {{ t('ctx.timing.tps') }} <span class="num ink-strong">{{ t('ctx.timing.tpsUnit', { n: s.outputPerSec.toFixed(1) }) }}</span>
             </span>
           </div>
           <div class="flex items-baseline gap-3">
-            <span class="text-xl font-semibold leading-tight num">{{ fmtMs(timing.tm.activeMs) }}</span>
-            <span class="text-xs ink-soft" :title="t('ctx.timing.wallHint')">
+            <span class="text-xl font-medium leading-tight num">{{ fmtMs(timing.tm.activeMs) }}</span>
+            <span class="text-xs ink-soft" v-tooltip="t('ctx.timing.wallHint')">
               {{ t('ctx.timing.wall') }} <span class="num">{{ fmtMs(s.wallMs) }}</span>
             </span>
           </div>
           <CompBar :segs="timing.segs" :height="12" />
           <ul class="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-1 p-0 text-xs sm:grid-cols-3">
-            <li v-for="seg in timing.segs" :key="seg.key" class="flex min-w-0 items-center gap-1.5" :title="seg.hint">
+            <li v-for="seg in timing.segs" :key="seg.key" class="flex min-w-0 items-center gap-1.5" v-tooltip="seg.hint">
               <span class="h-2 w-2 shrink-0 rounded-full" :style="{ background: seg.color }" />
               <span class="min-w-0 flex-1 truncate ink-muted">
                 {{ seg.label }}<span v-if="seg.sub" class="num ink-soft"> · {{ seg.sub }}</span>
@@ -332,27 +333,27 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
             </li>
           </ul>
           <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs ink-soft">
-            <span v-if="timing.tm.toolSumMs > 0" :title="t('ctx.timing.toolBusyHint', { sum: fmtMs(timing.tm.toolSumMs) })">
+            <span v-if="timing.tm.toolSumMs > 0" v-tooltip="t('ctx.timing.toolBusyHint', { sum: fmtMs(timing.tm.toolSumMs) })">
               {{ t('ctx.timing.toolBusy') }} <span class="num ink-strong">{{ fmtMs(timing.tm.toolBusyMs) }}</span>
               <span class="num"> / Σ {{ fmtMs(timing.tm.toolSumMs) }}</span>
             </span>
-            <span v-if="timing.tm.waitMs > 0" :title="t('ctx.timing.waitHint')">
+            <span v-if="timing.tm.waitMs > 0" v-tooltip="t('ctx.timing.waitHint')">
               {{ t('ctx.timing.wait') }} <span class="num ink-strong">{{ fmtMs(timing.tm.waitMs) }}</span>
             </span>
-            <span v-if="timing.tm.idleMs > 0" :title="t('ctx.timing.idleGapHint')">
+            <span v-if="timing.tm.idleMs > 0" v-tooltip="t('ctx.timing.idleGapHint')">
               {{ t('ctx.timing.idleGap') }} <span class="num ink-strong">{{ fmtMs(timing.tm.idleMs) }}</span>
             </span>
           </div>
 
           <!-- 时间轴：各段按发生顺序紧排 -->
-          <div v-if="s.timing.strip.length > 1 && stripTotal > 0" class="flex flex-col gap-1" :title="t('ctx.timing.strip')">
+          <div v-if="s.timing.strip.length > 1 && stripTotal > 0" class="flex flex-col gap-1" v-tooltip="t('ctx.timing.strip')">
             <div class="flex h-2.5 w-full overflow-hidden rounded-sm surface" role="img" :aria-label="t('ctx.timing.strip')">
               <div
                 v-for="(x, i) in s.timing.strip"
                 :key="i"
                 class="h-full shrink-0"
                 :style="{ width: `${(x.ms / stripTotal) * 100}%`, background: spanColor(x.kind, theme) }"
-                :title="`${t(SPAN_LABEL[x.kind])} ${fmtMs(x.ms)}`"
+                v-tooltip="`${t(SPAN_LABEL[x.kind])} ${fmtMs(x.ms)}`"
               />
             </div>
             <div class="relative h-4 text-[10px] ink-soft">

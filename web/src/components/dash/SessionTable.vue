@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 会话表：范围内的会话按费用 / 时长 / turns 等排，点一行打开会话。子 agent 是单独的会话，单独成行。
 // 卡片外壳、搜索和筛选在 SessionList；这里只管表本身（列头排序、前 15 行可展开）
+import { vTooltip } from '@roku-ui/vue'
 import { toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -67,30 +68,30 @@ const td = 'py-1.5 pl-4 text-right num'
           <tr v-for="r in shown" :key="r.s.id" class="cursor-pointer surface-hover" @click="open(r.s.id)">
             <td class="rounded-l-lg py-1.5 pl-1 pr-2">
               <div class="min-w-0 flex items-center gap-2">
-                <span class="h-2 w-2 shrink-0 rounded-full" :class="providerDot(r.s.provider)" :title="providerName(r.s.provider)"></span>
+                <span class="h-2 w-2 shrink-0 rounded-full" :class="providerDot(r.s.provider)" v-tooltip="providerName(r.s.provider)"></span>
                 <span class="sr-only">{{ providerName(r.s.provider) }}</span>
-                <i v-if="r.s.parent_session" class="i-jannchie-tree-view h-3.5 w-3.5 shrink-0 ink-soft" :title="t('dash.category.agent')" role="img" :aria-label="t('dash.category.agent')" />
+                <i v-if="r.s.parent_session" class="i-jannchie-tree-view h-3.5 w-3.5 shrink-0 ink-soft" v-tooltip="t('dash.category.agent')" role="img" :aria-label="t('dash.category.agent')" />
                 <!-- 整行可点是给鼠标的；键盘和读屏走这个链接（也能中键 / 新标签打开） -->
                 <a
                   :href="`/s/${r.s.id}`"
                   class="min-w-0 truncate rounded kbd-ring"
                   :class="r.title ? 'ink-strong' : 'ink-soft'"
-                  :title="r.s.title ?? r.title ?? undefined"
+                  v-tooltip="r.s.title ?? r.title ?? undefined"
                   @click.stop="onLink($event, r.s.id)"
                 >
                   {{ r.title ?? t('cards.common.untitled') }}
                 </a>
-                <span class="shrink-0 text-xs ink-soft @max-md:hidden" :title="r.project.path">{{ r.project.label }}</span>
+                <span class="shrink-0 text-xs ink-soft @max-md:hidden" v-tooltip="r.project.path">{{ r.project.label }}</span>
               </div>
             </td>
             <td :class="[td, 'font-medium']">{{ fmtMoneyExact(r.s.cost_usd) }}</td>
             <td :class="td">{{ fmtInt(r.s.turns) }}</td>
-            <td :class="[td, '@max-md:hidden']" :title="fmtInt(r.tokens)">{{ fmtBig(r.tokens) }}</td>
+            <td :class="[td, '@max-md:hidden']" v-tooltip="fmtInt(r.tokens)">{{ fmtBig(r.tokens) }}</td>
             <td :class="[td, '@max-lg:hidden']">{{ fmtInt(r.s.tool_calls) }}</td>
             <td :class="td">{{ fmtMs(r.s.wall_ms) }}</td>
             <td
               :class="[td, '@max-xl:hidden']"
-              :title="`${fmtInt(r.s.peak_ctx)} tokens${r.s.compactions ? `
+              v-tooltip="`${fmtInt(r.s.peak_ctx)} tokens${r.s.compactions ? `
 ${tn('cards.sessionTable.compactions', r.s.compactions)}` : ''}`"
             >
               {{ fmtBig(r.s.peak_ctx) }}<span v-if="r.s.compactions" class="ml-1 ink-soft" :aria-label="t('cards.sessionTable.compacted')">↻{{ r.s.compactions }}</span>

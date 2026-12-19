@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 机器：登录过的和别的机器替报出来的。能改名、能删（删了它的数据也没了）
+import { vTooltip } from '@roku-ui/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
@@ -104,10 +105,10 @@ function status(m: MachineInfo): string {
               <p class="list-row__sub">{{ status(m) }}</p>
             </div>
             <div class="list-row__actions">
-              <button type="button" class="icon-btn" :title="t('machines.rename')" :aria-label="`${t('machines.rename')} ${m.name}`" @click="startRename(m)">
+              <button type="button" class="icon-btn" v-tooltip="t('machines.rename')" :aria-label="`${t('machines.rename')} ${m.name}`" @click="startRename(m)">
                 <span class="i-jannchie-edit" aria-hidden="true" />
               </button>
-              <button type="button" class="icon-btn" :title="t('common.remove')" :aria-label="`${t('common.remove')} ${m.name}`" @click="ask(m)">
+              <button type="button" class="icon-btn" v-tooltip="t('common.remove')" :aria-label="`${t('common.remove')} ${m.name}`" @click="ask(m)">
                 <span class="i-jannchie-trash" aria-hidden="true" />
               </button>
             </div>

@@ -3,6 +3,7 @@
 // 父子关系来自会话头里的 parent_session；各卡的数字是把那个会话的事件也折一遍算的，
 // 协作记录（消息、回报、委派、团队任务）是把家族里每个会话的事件扫一遍抽出来的，见 lib/fleet.ts。
 // 选中一个 agent，时间轴、任务、事件检查一起收窄到它。
+import { vTooltip } from '@roku-ui/vue'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Event, SessionInfo } from '../../api'
@@ -135,7 +136,7 @@ const hasCollab = computed(() => model.value.records.length > 0 || model.value.t
           <AtomSpinner class="h-3 w-3" />{{ t('ctxFleet.summary.loading', { n: fmtInt(model.pending) }) }}
         </span>
         <span class="flex-1" />
-        <button v-if="selectedAgent" type="button" class="segment border-0 pill-selected" :title="t('ctxFleet.summary.clear')" @click="selected = null">
+        <button v-if="selectedAgent" type="button" class="segment border-0 pill-selected" v-tooltip="t('ctxFleet.summary.clear')" @click="selected = null">
           {{ t('ctxFleet.summary.filtered', { name: selectedAgent.name }) }}<i class="i-jannchie-x h-3 w-3" aria-hidden="true" />
         </button>
       </div>

@@ -9,7 +9,7 @@ import { toolSource, type CtxNode } from '../../lib/context'
 import { catColor, catLabel } from '../../lib/ctxView'
 import { fmtBig, fmtBytes, fmtInt } from '../../lib/format'
 import { turnAnchor } from '../../lib/group'
-import { RButton } from '@roku-ui/vue'
+import { RButton, vTooltip } from '@roku-ui/vue'
 import JsonBlock from '../JsonBlock.vue'
 import MarkdownText from '../MarkdownText.vue'
 
@@ -158,15 +158,15 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
     >
       <i class="h-3 w-3 shrink-0 ink-soft" :class="open ? 'i-jannchie-chevron-down' : 'i-jannchie-chevron-right'" aria-hidden="true" />
       <span v-if="position != null" class="w-9 shrink-0 text-right num ink-soft">#{{ position }}</span>
-      <span v-if="showCat" class="h-2 w-2 shrink-0 rounded-full" :style="{ background: catColor(node.cat, theme) }" :title="catLabel(node.cat)" />
+      <span v-if="showCat" class="h-2 w-2 shrink-0 rounded-full" :style="{ background: catColor(node.cat, theme) }" v-tooltip="catLabel(node.cat)" />
       <span v-if="node.name" class="max-w-48 shrink-0 truncate font-mono ink-strong">{{ node.name }}</span>
       <span v-if="source" class="shrink-0 rounded px-1 text-[11px] ink-soft surface">{{ source }}</span>
       <span v-for="k in node.kinds ?? []" :key="k" class="shrink-0 rounded px-1 text-[11px] ink-soft surface">{{ t(`ctx.browser.kinds.${k}`) }}</span>
       <span v-if="node.err" class="shrink-0 rounded px-1 text-[11px] ink-danger surface">{{ t('ctx.browser.error') }}</span>
       <i v-if="node.images?.length" class="i-jannchie-file-image h-3.5 w-3.5 shrink-0 ink-soft" aria-hidden="true" />
       <span class="min-w-0 flex-1 truncate ink-muted">{{ node.label }}</span>
-      <span class="shrink-0 ink-soft num" :title="t('ctx.browser.introduced', { n: node.step + 1 })">#{{ node.step + 1 }}</span>
-      <span class="w-14 shrink-0 text-right num" :title="fmtInt(tokens)">{{ fmtBig(tokens) }}</span>
+      <span class="shrink-0 ink-soft num" v-tooltip="t('ctx.browser.introduced', { n: node.step + 1 })">#{{ node.step + 1 }}</span>
+      <span class="w-14 shrink-0 text-right num" v-tooltip="fmtInt(tokens)">{{ fmtBig(tokens) }}</span>
     </button>
 
     <div v-if="open" class="ml-5 mt-1 mb-2 flex flex-col gap-2 border-l border-line pl-3 text-xs">
@@ -202,7 +202,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
             v-if="canCopyJson"
             type="button"
             class="rounded border-0 px-1.5 py-0.5 text-xs surface surface-hover kbd-ring"
-            :title="t('ctxBrowser.body.copyJson')"
+            v-tooltip="t('ctxBrowser.body.copyJson')"
             @click="copy('json')"
           >
             {{ t('ctxBrowser.body.copyJson') }}

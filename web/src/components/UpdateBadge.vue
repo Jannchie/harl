@@ -2,6 +2,7 @@
 // 侧栏标题旁的版本信息：紧跟着标题的是当前版本；有新版本时右边多一个写着新版本号的按钮。能自更新的点一下就下载、换上、重启，
 // 页面等新版本起来后自动刷新；不能自更新（开发构建、没有本平台的包……）的只给 release 链接。地方窄，细节（更新说明、报错）放在悬停提示里。
 // 后端自己换了版本（自动更新重启过）时也出现，提示页面过时，点一下刷新。
+import { vTooltip } from '@roku-ui/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type VersionInfo } from '../api'
@@ -147,11 +148,11 @@ onUnmounted(() => clearInterval(timer))
       </span>
     </span>
     <!-- 后端已经换了版本：这个页面是旧的 -->
-    <button v-else-if="phase.kind === 'stale'" type="button" class="update-pill" :title="t('common.update.stale', { version: phase.version })" @click="reload">
+    <button v-else-if="phase.kind === 'stale'" type="button" class="update-pill" v-tooltip="t('common.update.stale', { version: phase.version })" @click="reload">
       <i class="i-jannchie-refresh h-3.5 w-3.5" aria-hidden="true" />
       {{ t('common.update.reload') }}
     </button>
-    <button v-else-if="phase.kind === 'error' && info.can_update" type="button" class="update-pill" :title="`${t('common.update.failed')}: ${errorMessage}`" @click="update">
+    <button v-else-if="phase.kind === 'error' && info.can_update" type="button" class="update-pill" v-tooltip="`${t('common.update.failed')}: ${errorMessage}`" @click="update">
       <i class="i-jannchie-alert-circle h-3.5 w-3.5 ink-danger" aria-hidden="true" />
       {{ t('common.retry') }}
     </button>
@@ -159,7 +160,7 @@ onUnmounted(() => clearInterval(timer))
       v-else-if="info.update_available && info.latest && info.can_update"
       type="button"
       class="update-pill"
-      :title="updateTitle"
+      v-tooltip="updateTitle"
       :aria-label="`${t('common.update.update')}: ${info.latest.version}`"
       @click="update"
     >
@@ -172,7 +173,7 @@ onUnmounted(() => clearInterval(timer))
       target="_blank"
       rel="noreferrer"
       class="update-pill"
-      :title="[updateTitle, info.reason].filter(Boolean).join('\n')"
+      v-tooltip="[updateTitle, info.reason].filter(Boolean).join('\n')"
     >
       <i class="i-jannchie-upgrade h-3.5 w-3.5" aria-hidden="true" />
       <span class="num">{{ info.latest.version }}</span>

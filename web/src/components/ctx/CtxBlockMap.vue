@@ -91,6 +91,7 @@ function squarify(values: number[], box: Rect): Rect[] {
 
 <script setup lang="ts">
 // 块图：选中那次请求的上下文按 token 画成 treemap，同类的项合成一块；点一块让下面的列表只看这一组
+import { vTooltip } from '@roku-ui/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useChartTheme } from '../../lib/chartTheme'
@@ -209,7 +210,7 @@ function fill(b: MapBlock, i: number): string {
         :style="r.style"
         :aria-label="describe(r.b)"
         :aria-pressed="r.b.key != null && r.b.key === active"
-        :title="describe(r.b)"
+        v-tooltip="describe(r.b)"
         @pointerenter="hover = r.i"
         @focus="hover = r.i"
         @click="emit('pick', r.b.key, r.b.cat)"

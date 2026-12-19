@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 两层冰柱条 + 分组图例：每组一列，上面一条细的组色，下面是组内各项；列宽按 total 的占比，所以上下同一刻度。
 // 条和图例悬停联动：悬停一组或一项，其余变淡。
+import { vTooltip } from '@roku-ui/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useChartTheme } from '../../lib/chartTheme'
@@ -99,7 +100,7 @@ const dimSeg = (g: string, k: string) => active.value != null && active.value !=
           v-if="rest && filler > 0"
           class="ml-auto flex items-center gap-1.5 text-xs ink-soft transition-opacity"
           :class="{ 'opacity-40': dimGroup(REST) }"
-          :title="rest.tip"
+          v-tooltip="rest.tip"
           @mouseenter="active = REST"
           @mouseleave="active = null"
         >
@@ -114,7 +115,7 @@ const dimSeg = (g: string, k: string) => active.value != null && active.value !=
             class="h-1.5 transition-opacity"
             :class="{ 'opacity-30': dimGroup(g.key) }"
             :style="{ background: g.cap }"
-            :title="`${g.name} · ${fmt(g.value)} · ${pctText(g.value, denom)}`"
+            v-tooltip="`${g.name} · ${fmt(g.value)} · ${pctText(g.value, denom)}`"
             @mouseenter="active = g.key"
           ></div>
           <div class="h-5 flex gap-px">
@@ -124,7 +125,7 @@ const dimSeg = (g: string, k: string) => active.value != null && active.value !=
               class="min-w-px shrink basis-0 transition-opacity"
               :class="{ 'opacity-30': dimSeg(g.key, s.key) }"
               :style="{ flexGrow: s.value, background: s.color }"
-              :title="`${s.name} · ${fmt(s.value)} · ${t('dash.icicle.shareOf', { name: g.name, pct: pctText(s.value, g.value) })}`"
+              v-tooltip="`${s.name} · ${fmt(s.value)} · ${t('dash.icicle.shareOf', { name: g.name, pct: pctText(s.value, g.value) })}`"
               @mouseenter="active = g.key + SEP + s.key"
             ></div>
           </div>
@@ -135,7 +136,7 @@ const dimSeg = (g: string, k: string) => active.value != null && active.value !=
           class="min-w-1 shrink basis-0 transition-opacity"
           :class="{ 'opacity-30': rest && dimGroup(REST) }"
           :style="{ flexGrow: filler, background: rest ? stripes : undefined }"
-          :title="rest ? `${rest.name} · ${fmt(filler)} · ${pctText(filler, denom)}` : undefined"
+          v-tooltip="rest ? `${rest.name} · ${fmt(filler)} · ${pctText(filler, denom)}` : undefined"
           @mouseenter="active = rest ? REST : null"
         ></div>
       </div>
@@ -161,7 +162,7 @@ const dimSeg = (g: string, k: string) => active.value != null && active.value !=
               :key="s.key"
               class="min-w-0 flex items-center gap-2 leading-relaxed transition-opacity"
               :class="{ 'opacity-40': dimSeg(g.key, s.key) }"
-              :title="s.tip"
+              v-tooltip="s.tip"
               @mouseenter="active = g.key + SEP + s.key"
               @mouseleave="active = null"
             >

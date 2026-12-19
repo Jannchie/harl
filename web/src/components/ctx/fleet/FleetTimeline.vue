@@ -2,6 +2,7 @@
 // 跨 agent 协作时间轴：每个 agent 一条泳道，消息、回报、委派、任务标记画在同一条时间轴上。
 // 记录画在发送方的泳道上，竖线连到接收方；没有记录的泳道算安静，默认收起。
 // 点任务标记按任务筛选；点记录在事件检查里打开。
+import { vTooltip } from '@roku-ui/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useChartTheme } from '../../../lib/chartTheme'
@@ -128,7 +129,7 @@ function markTip(m: TaskMark): string {
         v-if="taskOf"
         type="button"
         class="segment border-0 pill-selected"
-        :title="t('ctxFleet.timeline.clearTask')"
+        v-tooltip="t('ctxFleet.timeline.clearTask')"
         @click="emit('task', null)"
       >
         {{ t('ctxFleet.timeline.taskFilter', { id: taskOf.id }) }}<i class="i-jannchie-x h-3 w-3" aria-hidden="true" />
@@ -155,12 +156,12 @@ function markTip(m: TaskMark): string {
             type="button"
             class="min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-left text-xs kbd-ring"
             :class="selected === a.id ? 'ink-accent' : 'ink-strong'"
-            :title="selected === a.id ? t('ctxFleet.graph.unfocus') : t('ctxFleet.graph.focus')"
+            v-tooltip="selected === a.id ? t('ctxFleet.graph.unfocus') : t('ctxFleet.graph.focus')"
             @click="emit('select', selected === a.id ? null : a.id)"
           >
             {{ a.name }}
           </button>
-          <span class="shrink-0 ink-soft num" :title="t('ctxFleet.timeline.traffic', { n: fmtInt(laneCount.get(a.id) ?? 0) })">{{ fmtInt(laneCount.get(a.id) ?? 0) }}</span>
+          <span class="shrink-0 ink-soft num" v-tooltip="t('ctxFleet.timeline.traffic', { n: fmtInt(laneCount.get(a.id) ?? 0) })">{{ fmtInt(laneCount.get(a.id) ?? 0) }}</span>
         </li>
       </ul>
       <!-- 轨道 -->
@@ -209,7 +210,7 @@ function markTip(m: TaskMark): string {
               class="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 border-0 p-0 kbd-ring"
               :class="[SHAPE[r.kind], picked === r.key ? 'ring-2 ring-[var(--fg)] z-2' : '']"
               :style="{ left: `${xOf(r.ts)}%`, top: `${laneY.get(r.lane)}px`, background: r.kind === 'report' ? 'var(--surface)' : colorOf(r.lane), boxShadow: r.kind === 'report' ? `inset 0 0 0 2px ${colorOf(r.lane)}` : undefined }"
-              :title="label(r)"
+              v-tooltip="label(r)"
               :aria-label="label(r)"
               @mouseenter="hoverKey = r.key"
               @mouseleave="hoverKey = null"
@@ -224,7 +225,7 @@ function markTip(m: TaskMark): string {
             class="absolute z-1 -translate-x-1/2 rounded border-0 px-1 py-0 text-[10px] leading-[14px] num kbd-ring"
             :class="task === m.task ? 'pill-selected' : 'surface-strong ink-strong'"
             :style="{ left: `${xOf(m.ts)}%`, top: `${(laneY.get(m.lane) ?? 0) - 15}px`, boxShadow: `inset 0 -2px 0 ${colorOf(m.lane)}` }"
-            :title="markTip(m)"
+            v-tooltip="markTip(m)"
             :aria-label="markTip(m)"
             @click="emit('task', task === m.task ? null : m.task)"
           >

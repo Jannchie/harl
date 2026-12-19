@@ -20,7 +20,7 @@ import {
 import { usePref } from '../../lib/prefs'
 import { fmtInt, fmtMs, shortenPath } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
-import { RSegmented } from '@roku-ui/vue'
+import { RSegmented, vTooltip } from '@roku-ui/vue'
 import TimeStamp from '../TimeStamp.vue'
 
 const props = defineProps<{
@@ -243,7 +243,7 @@ function toggle(r: CmdRow) {
       <!-- 左栏：摘要 / 值得注意 / 程序分布 -->
       <aside class="flex min-w-0 flex-col gap-4 text-xs">
         <section class="flex flex-col gap-1.5">
-          <h3 class="m-0 flex items-center gap-1.5 text-xs font-medium ink-muted" :title="t('ctxCmds.summary.tip')">
+          <h3 class="m-0 flex items-center gap-1.5 text-xs font-medium ink-muted" v-tooltip="t('ctxCmds.summary.tip')">
             {{ t('ctxCmds.summary.title') }}<i class="i-jannchie-info h-3 w-3 ink-soft opacity-70" aria-hidden="true" />
           </h3>
           <dl class="m-0 grid grid-cols-2 gap-x-3 gap-y-1">
@@ -276,7 +276,7 @@ function toggle(r: CmdRow) {
         </section>
 
         <section v-if="notable.length" class="flex flex-col gap-1">
-          <h3 class="m-0 flex items-center gap-1.5 text-xs font-medium ink-muted" :title="t('ctxCmds.notable.tip')">
+          <h3 class="m-0 flex items-center gap-1.5 text-xs font-medium ink-muted" v-tooltip="t('ctxCmds.notable.tip')">
             {{ t('ctxCmds.notable.title') }}<i class="i-jannchie-info h-3 w-3 ink-soft opacity-70" aria-hidden="true" />
           </h3>
           <button
@@ -286,7 +286,7 @@ function toggle(r: CmdRow) {
             class="flex w-full items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-1 text-left text-xs surface-hover kbd-ring"
             :class="isLens(n.lens) ? 'pill-selected' : ''"
             :aria-pressed="isLens(n.lens)"
-            :title="n.title"
+            v-tooltip="n.title"
             @click="toggleLens(n.lens)"
           >
             <span class="shrink-0 ink-soft">{{ n.label }}</span>
@@ -296,7 +296,7 @@ function toggle(r: CmdRow) {
         </section>
 
         <section class="flex min-h-0 flex-col gap-1">
-          <h3 class="m-0 flex items-center gap-1.5 text-xs font-medium ink-muted" :title="t('ctxCmds.programs.tip')">
+          <h3 class="m-0 flex items-center gap-1.5 text-xs font-medium ink-muted" v-tooltip="t('ctxCmds.programs.tip')">
             {{ t('ctxCmds.programs.title', { n: fmtInt(log.programs.length) }) }}
             <i class="i-jannchie-info h-3 w-3 ink-soft opacity-70" aria-hidden="true" />
           </h3>
@@ -315,7 +315,7 @@ function toggle(r: CmdRow) {
                 class="relative flex w-full items-center gap-2 overflow-hidden rounded-md border-0 bg-transparent px-1.5 py-0.5 text-left text-xs surface-hover kbd-ring"
                 :class="program === p.name ? 'pill-selected' : ''"
                 :aria-pressed="program === p.name"
-                :title="program === p.name ? t('ctxCmds.programs.clear', { name: p.name }) : t('ctxCmds.programs.filter', { name: p.name })"
+                v-tooltip="program === p.name ? t('ctxCmds.programs.clear', { name: p.name }) : t('ctxCmds.programs.filter', { name: p.name })"
                 @click="toggleProgram(p.name)"
               >
                 <span class="absolute inset-y-0.5 left-0 rounded-sm surface" :style="{ width: `${(p.n / programMax) * 100}%` }" aria-hidden="true" />
@@ -338,7 +338,7 @@ function toggle(r: CmdRow) {
             class="segment border-0"
             :class="filter === f ? 'pill-selected' : 'surface ink-muted'"
             :aria-pressed="filter === f"
-            :title="f === 'slow' ? t('ctxCmds.slowTip', { t: fmtMs(SLOW_MS) }) : undefined"
+            v-tooltip="f === 'slow' ? t('ctxCmds.slowTip', { t: fmtMs(SLOW_MS) }) : undefined"
             @click="filter = f === filter ? 'all' : f"
           >
             {{ t(`ctxCmds.filter.${f}`) }} <span class="num">{{ fmtInt(counts[f]) }}</span>
@@ -347,7 +347,7 @@ function toggle(r: CmdRow) {
             v-if="program"
             type="button"
             class="segment border-0 pill-selected"
-            :title="t('ctxCmds.programs.clear', { name: program })"
+            v-tooltip="t('ctxCmds.programs.clear', { name: program })"
             @click="program = null"
           >
             <span class="font-mono">{{ program }}</span> <i class="i-jannchie-x h-3 w-3" aria-hidden="true" />
@@ -371,25 +371,25 @@ function toggle(r: CmdRow) {
                 :class="[STATUS_ICON[r.status], STATUS_INK[r.status]]"
                 role="img"
                 :aria-label="t(`ctxCmds.status.${r.status}`)"
-                :title="t(`ctxCmds.status.${r.status}`)"
+                v-tooltip="t(`ctxCmds.status.${r.status}`)"
               />
-              <span class="w-24 shrink-0 truncate font-mono ink-strong" :title="r.programs.join(' · ')">{{ r.program }}</span>
+              <span class="w-24 shrink-0 truncate font-mono ink-strong" v-tooltip="r.programs.join(' · ')">{{ r.program }}</span>
               <span class="min-w-0 flex-1 truncate">
                 <span v-if="r.description" class="mr-2 ink-strong">{{ r.description }}</span>
                 <span class="font-mono ink-soft">{{ preview(r.cmd) }}</span>
               </span>
-              <span v-for="f in flagsOf(r)" :key="f.label" class="shrink-0 rounded px-1 surface max-sm:hidden" :class="f.ink" :title="f.title">{{ f.label }}</span>
+              <span v-for="f in flagsOf(r)" :key="f.label" class="shrink-0 rounded px-1 surface max-sm:hidden" :class="f.ink" v-tooltip="f.title">{{ f.label }}</span>
               <span
                 class="w-14 shrink-0 text-right num"
                 :class="r.exit != null && r.exit !== 0 ? 'ink-danger' : 'ink-soft'"
-                :title="r.exitInferred ? t('ctxCmds.exitInferredTip') : undefined"
+                v-tooltip="r.exitInferred ? t('ctxCmds.exitInferredTip') : undefined"
               >
                 <template v-if="r.exit != null">{{ t('ctxCmds.exit', { n: r.exit }) }}<template v-if="r.exitInferred">*</template></template>
               </span>
-              <span class="w-16 shrink-0 text-right num" :class="r.ms != null && r.ms >= SLOW_MS ? 'ink-warning' : 'ink-muted'" :title="r.derived ? t('ctxCmds.derivedTip') : undefined">
+              <span class="w-16 shrink-0 text-right num" :class="r.ms != null && r.ms >= SLOW_MS ? 'ink-warning' : 'ink-muted'" v-tooltip="r.derived ? t('ctxCmds.derivedTip') : undefined">
                 {{ r.ms != null ? fmtMs(r.ms) : r.status === 'running' ? '…' : '–' }}<template v-if="r.ms != null && r.derived">~</template>
               </span>
-              <span v-if="stepLabel(r)" class="w-14 shrink-0 text-right num ink-soft" :title="stepLabel(r)!.title">{{ stepLabel(r)!.text }}</span>
+              <span v-if="stepLabel(r)" class="w-14 shrink-0 text-right num ink-soft" v-tooltip="stepLabel(r)!.title">{{ stepLabel(r)!.text }}</span>
               <TimeStamp v-if="r.ts" :ts="r.ts" class="w-16 shrink-0 text-right ink-soft max-sm:hidden" />
             </button>
             <div v-if="open.has(rowKey(r))" class="mb-1 ml-6 flex flex-col gap-1.5 border-l border-line py-1 pl-2">
@@ -397,7 +397,7 @@ function toggle(r: CmdRow) {
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ink-soft">
                 <span class="font-mono ink-muted">{{ r.tool }}</span>
                 <span :class="STATUS_INK[r.status]">{{ t(`ctxCmds.status.${r.status}`) }}</span>
-                <span v-if="r.cwd" :title="`${t('ctxCmds.cwd')}: ${r.cwd}`"><i class="i-jannchie-folder mr-1 h-3 w-3" aria-hidden="true" /><span class="font-mono">{{ shortenPath(r.cwd, 48) }}</span></span>
+                <span v-if="r.cwd" v-tooltip="`${t('ctxCmds.cwd')}: ${r.cwd}`"><i class="i-jannchie-folder mr-1 h-3 w-3" aria-hidden="true" /><span class="font-mono">{{ shortenPath(r.cwd, 48) }}</span></span>
                 <span class="num">{{ t('ctxCmds.lines', { n: fmtInt(lineCount(r.cmd)) }, lineCount(r.cmd)) }}</span>
                 <span v-if="r.timeoutMs != null" class="num">{{ t('ctxCmds.timeout', { t: fmtMs(r.timeoutMs) }) }}</span>
                 <span v-if="r.outChars != null" class="num">{{ t('ctxCmds.output', { n: fmtInt(r.outChars) }) }}</span>
@@ -407,7 +407,7 @@ function toggle(r: CmdRow) {
                 <button
                   type="button"
                   class="flex items-center gap-1 rounded-md border-0 px-2 py-0.5 text-xs surface surface-hover kbd-ring"
-                  :title="t('ctxCmds.revealTip')"
+                  v-tooltip="t('ctxCmds.revealTip')"
                   @click="emit('reveal', r.revealSeq, r)"
                 >
                   <i class="i-jannchie-locate h-3 w-3" aria-hidden="true" />{{ t('ctxCmds.reveal') }}

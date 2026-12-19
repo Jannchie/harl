@@ -4,6 +4,7 @@
 // 只有 dsh 画保留区（斜纹：自动压缩余量 + 输出预留）和自动压缩触发线，规则抄 dsh-context：
 //   阈值 = min(floor(80% 窗口), 窗口 − 输出预留 − 64k)；余量固定 64k，紧挨在输出预留左边；
 //   阈值落在余量左边（80% 那一项更小）时才单独画触发线，否则触发点就是余量的左沿。
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useChartTheme } from '../../lib/chartTheme'
@@ -89,17 +90,17 @@ const pct = computed(() => (win.value ? Math.min(1, props.tokens / win.value) : 
   <DashCard icon="i-jannchie-layers" :title="t('ctx.current.title')" :title-hint="t('ctx.current.titleHint')">
     <template #controls>
       <div class="text-right">
-        <div class="text-xl font-semibold leading-tight num" :title="fmtInt(tokens)">
+        <div class="text-xl font-medium leading-tight num" v-tooltip="fmtInt(tokens)">
           <span v-if="estimated" class="mr-1 text-xs font-normal ink-soft">{{ t('ctx.current.estimated') }}</span>{{ fmtBig(tokens) }}
         </div>
         <div class="text-xs ink-soft num">
           <template v-if="win">
             {{ t('ctx.current.ofWindow', { pct: fmtPct(pct) }) }} ·
-            <span v-if="fromCatalog" :title="t('ctxCurrent.windowCatalogHint', { model: model ?? '' })">{{ t('ctxCurrent.windowCatalog', { n: fmtBig(win) }) }}</span>
+            <span v-if="fromCatalog" v-tooltip="t('ctxCurrent.windowCatalogHint', { model: model ?? '' })">{{ t('ctxCurrent.windowCatalog', { n: fmtBig(win) }) }}</span>
             <template v-else>{{ t('ctx.current.window', { n: fmtBig(win) }) }}</template>
             <template v-if="compaction">
               ·
-              <span :class="{ 'ink-warning': tokens >= compaction.threshold }" :title="t('ctxCurrent.triggerAtHint', { n: fmtInt(compaction.threshold) })">{{
+              <span :class="{ 'ink-warning': tokens >= compaction.threshold }" v-tooltip="t('ctxCurrent.triggerAtHint', { n: fmtInt(compaction.threshold) })">{{
                 t('ctxCurrent.triggerAt', { pct: fmtPct(triggerPct) })
               }}</span>
             </template>
@@ -123,7 +124,7 @@ const pct = computed(() => (win.value ? Math.min(1, props.tokens / win.value) : 
           <button
             type="button"
             class="w-full flex items-center gap-1.5 rounded-md border-0 bg-transparent px-1 py-0.5 text-left text-xs surface-hover kbd-ring"
-            :title="seg.key === 'other' ? t('ctx.catHint.other') : undefined"
+            v-tooltip="seg.key === 'other' ? t('ctx.catHint.other') : undefined"
             @click="emit('pick', seg.key as Cat)"
           >
             <span class="h-2 w-2 shrink-0 rounded-full" :style="{ background: seg.color }" />

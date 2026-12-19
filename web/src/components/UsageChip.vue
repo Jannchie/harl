@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Usage } from '../api'
@@ -31,7 +32,7 @@ const title = computed(() => {
 </script>
 
 <template>
-  <span v-if="parts.length" class="inline-flex items-center gap-2.5 whitespace-nowrap" :title="title">
+  <span v-if="parts.length" class="inline-flex items-center gap-2.5 whitespace-nowrap" v-tooltip="title">
     <span v-for="p in parts" :key="p.id" class="inline-flex items-center gap-0.5">
       <i class="h-3 w-3 opacity-70" :class="p.label" />
       <span class="num">{{ fmtBig(p.v) }}</span>

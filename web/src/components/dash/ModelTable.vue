@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { modelLabel, type PricedModelAgg as ModelAgg } from '../../lib/pricing'
@@ -89,25 +90,25 @@ const foot = 'border-t border-line py-2'
                 :class="r.color ? '' : 'ring-1 ring-inset ring-[var(--chart-other)]'"
                 :style="r.color ? { background: r.color } : undefined"
               ></span>
-              <span :title="r.name">{{ modelLabel(r.name) }}</span>
+              <span v-tooltip="r.name">{{ modelLabel(r.name) }}</span>
               <span
                 v-if="r.m.unpriced"
                 class="ml-2 rounded-full danger-soft px-1.5 py-0.5 text-xs ink-danger"
-                :title="t('cards.modelTable.unpricedHint')"
+                v-tooltip="t('cards.modelTable.unpricedHint')"
                 >{{ t('cards.common.unpriced') }}</span
               >
             </td>
             <td :class="td">{{ fmtInt(r.m.steps) }}</td>
-            <td :class="td" :title="fmtInt(r.m.tokens.input)">{{ fmtBig(r.m.tokens.input) }}</td>
+            <td :class="td" v-tooltip="fmtInt(r.m.tokens.input)">{{ fmtBig(r.m.tokens.input) }}</td>
             <td
               :class="td"
-              :title="`${fmtInt(r.m.tokens.output)}${r.m.tokens.reasoning ? `
+              v-tooltip="`${fmtInt(r.m.tokens.output)}${r.m.tokens.reasoning ? `
 ${t('cards.modelTable.reasoningPart', { n: fmtInt(r.m.tokens.reasoning), pct: fmtPct(r.m.tokens.reasoning / r.m.tokens.output) })}` : ''}`"
             >{{ fmtBig(r.m.tokens.output) }}</td>
-            <td :class="td" :title="fmtInt(r.m.tokens.cache_read)">{{ fmtBig(r.m.tokens.cache_read) }}</td>
+            <td :class="td" v-tooltip="fmtInt(r.m.tokens.cache_read)">{{ fmtBig(r.m.tokens.cache_read) }}</td>
             <td
               :class="td"
-              :title="`${fmtInt(r.m.tokens.cache_write)}${r.m.tokens.cache_write_1h ? `
+              v-tooltip="`${fmtInt(r.m.tokens.cache_write)}${r.m.tokens.cache_write_1h ? `
 ${t('cards.modelTable.cacheWrite1hPart', { n: fmtInt(r.m.tokens.cache_write_1h) })}` : ''}`"
             >{{ fmtBig(r.m.tokens.cache_write) }}</td>
             <td :class="td">{{ fmtPct(r.hit) }}</td>

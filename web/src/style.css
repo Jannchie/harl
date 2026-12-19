@@ -166,3 +166,8 @@ html[data-scheme='dark'] .chat-prose :not(pre) > code {
 .reasoning-prose * {
   font-size: inherit;
 }
+
+/* 行提示用换行分段（名称、调用次数、失败率……），roku 的 .tooltip 默认把换行折成空格。上游加上之后删掉这条 */
+.tooltip {
+  white-space: pre-line;
+}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 上下文事件：注入、压缩、修剪、换模型、换模式。种类 chip 带整场计数，也是过滤开关。
 // 注入的形式（指令、目录更新、状态快照、通知……）按 dsh-context 的口径翻译，通知带上它的摘要；压缩带「T1 S3→4」的跨度。
+import { vTooltip } from '@roku-ui/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { CtxEvent, CtxEventKind, CtxFold, StepPos } from '../../lib/context'
@@ -110,18 +111,18 @@ const list = computed(() => props.fold.events.filter((e) => !picked.value || e.k
               :class="[ICON[e.kind], e.kind === 'compaction' || e.kind === 'prune' ? 'ink-danger' : 'ink-soft']"
               aria-hidden="true"
             />
-            <span class="min-w-0 flex-1 truncate" :title="noticeSummary(e) ?? undefined">
+            <span class="min-w-0 flex-1 truncate" v-tooltip="noticeSummary(e) ?? undefined">
               <span class="ink-strong">{{ e.kind === 'inject' && e.name === e.form ? formLabel(e.name) : e.name }}</span>
               <span v-if="e.form && e.form !== e.name" class="ml-1.5 ink-soft">{{ e.kind === 'inject' ? formLabel(e.form) : e.form }}</span>
               <span v-if="noticeSummary(e)" class="ml-1.5 ink-muted">{{ noticeSummary(e) }}</span>
             </span>
-            <span v-if="spanText(e)" class="shrink-0 ink-soft num" :title="spanTitle(e)">{{ spanText(e) }}</span>
+            <span v-if="spanText(e)" class="shrink-0 ink-soft num" v-tooltip="spanTitle(e)">{{ spanText(e) }}</span>
             <span v-if="e.count" class="shrink-0 ink-soft num">{{ t('ctx.events.removed', { n: fmtInt(e.count) }) }}</span>
             <span v-if="e.preTokens" class="shrink-0 ink-soft num">{{ t('ctx.events.before', { n: fmtBig(e.preTokens) }) }}</span>
             <span v-if="e.tokens" class="w-14 shrink-0 text-right num" :class="e.kind === 'inject' ? '' : 'ink-success'">
               {{ e.kind === 'inject' ? `+${fmtBig(e.tokens)}` : `−${fmtBig(e.tokens)}` }}
             </span>
-            <span class="w-10 shrink-0 text-right num ink-soft" :title="t('ctx.events.at', { n: e.step + 1 })">#{{ e.step + 1 }}</span>
+            <span class="w-10 shrink-0 text-right num ink-soft" v-tooltip="t('ctx.events.at', { n: e.step + 1 })">#{{ e.step + 1 }}</span>
             <TimeStamp v-if="e.ts" :ts="e.ts" class="w-16 shrink-0 text-right ink-soft" />
           </button>
         </li>

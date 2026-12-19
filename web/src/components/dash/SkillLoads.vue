@@ -8,7 +8,7 @@ import { useChartTheme } from '../../lib/chartTheme'
 import { catColor } from '../../lib/ctxView'
 import { fmtAgo, fmtBig, fmtInt } from '../../lib/format'
 import { useSort, useTopN } from '../../lib/sort'
-import { RButton } from '@roku-ui/vue'
+import { RButton, vTooltip } from '@roku-ui/vue'
 import DashCard from './DashCard.vue'
 import SortTh from './SortTh.vue'
 import { withSelected } from '../../lib/picks'
@@ -89,7 +89,7 @@ function tip(r: Row): string {
         <tr
           v-for="r in shown"
           :key="r.name"
-          :title="tip(r)"
+          v-tooltip="tip(r)"
           class="group cursor-pointer"
           :class="selected === r.name ? 'row-selected' : 'surface-hover'"
           @click="emit('pick', r.name)"
