@@ -11,7 +11,7 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@roku-ui/vue": "1.0.0-alpha.14",
+    "@roku-ui/vue": "1.0.0-alpha.19",
     "echarts": "^6.1.0",
     "harl-ui": "workspace:*",
     "llm-pricing": "^0.18.0",
