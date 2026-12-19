@@ -476,7 +476,7 @@ watch(
         <span v-if="asm.step.usage" class="num">{{ t('ctx.trend.output') }} {{ fmtInt(asm.step.usage.output) }}</span>
       </div>
       <!-- 增减徽标的基准 -->
-      <div v-if="selected > 0" class="flex flex-wrap items-center gap-2 text-xs ink-soft" :title="t('ctxBrowser.base.tip')">
+      <div v-if="selected > 0" class="flex flex-wrap items-center gap-2 text-xs ink-soft" v-tooltip="t('ctxBrowser.base.tip')">
         <RSegmented size="sm" v-model="diffBase" :label="t('ctxBrowser.base.label')" :options="BASE_OPTIONS" />
         <span class="num">{{ prev ? t('ctxBrowser.base.vs', { n: prev.idx + 1 }) : t('ctxBrowser.base.none') }}</span>
       </div>
@@ -499,7 +499,7 @@ watch(
             type="button"
             class="w-full flex items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-sm surface-hover kbd-ring"
             :aria-expanded="openCats.has(c)"
-            :title="c === 'other' ? t('ctx.catHint.other') : undefined"
+            v-tooltip="c === 'other' ? t('ctx.catHint.other') : undefined"
             @click="toggleCat(c)"
           >
             <i class="h-3.5 w-3.5 shrink-0 ink-soft" :class="openCats.has(c) ? 'i-jannchie-chevron-down' : 'i-jannchie-chevron-right'" aria-hidden="true" />
@@ -509,7 +509,7 @@ watch(
             <span v-if="diffs[c]" class="rounded px-1.5 text-[11px] num surface" :class="diffs[c]!.tokens > 0 ? 'ink-warning' : 'ink-success'">
               <template v-if="diffs[c]!.items">{{ diffs[c]!.items > 0 ? '+' : '−' }}{{ Math.abs(diffs[c]!.items) }} · </template>{{ fmtSigned(diffs[c]!.tokens, fmtBig) }}
             </span>
-            <span class="w-16 text-right num" :title="fmtInt(anchored[c])">{{ fmtBig(anchored[c]) }}</span>
+            <span class="w-16 text-right num" v-tooltip="fmtInt(anchored[c])">{{ fmtBig(anchored[c]) }}</span>
           </button>
 
           <div v-if="openCats.has(c)" class="ml-5 mt-1 mb-2 flex flex-col gap-1.5">
@@ -533,7 +533,7 @@ watch(
                 v-if="c === groupCat"
                 type="button"
                 class="inline-flex items-center gap-1 rounded border-0 px-1.5 py-0.5 text-xs pill-selected kbd-ring"
-                :title="t('ctxBrowser.map.clear')"
+                v-tooltip="t('ctxBrowser.map.clear')"
                 @click="groupFilter = null"
               >
                 {{ t('ctxBrowser.map.only', { name: groupLabel }) }}<i class="i-jannchie-x h-3 w-3" aria-hidden="true" />

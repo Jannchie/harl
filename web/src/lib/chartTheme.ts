@@ -100,7 +100,7 @@ export function ttRow(color: string | null, label: string, value: string, muted 
 }
 
 export function ttTitle(text: string): string {
-  return `<div style="font-weight:600;margin-bottom:3px">${esc(text)}</div>`
+  return `<div style="font-weight:500;margin-bottom:3px">${esc(text)}</div>`
 }
 
 export function esc(s: string): string {

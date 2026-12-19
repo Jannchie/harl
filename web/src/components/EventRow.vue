@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@roku-ui/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Event } from '../api'
@@ -39,7 +40,7 @@ const quiet = computed(() => ['request_header', 'hook', 'meta', 'step_started', 
       <TimeStamp :ts="ev.ts" class="w-16 shrink-0 ink-soft" />
       <span class="w-28 shrink-0 truncate" :class="quiet ? 'ink-soft' : 'ink-strong'">{{ ev.kind }}</span>
       <span class="w-16 shrink-0 truncate ink-soft max-sm:hidden">{{ ev.role ?? '' }}</span>
-      <span class="w-12 shrink-0 num ink-soft max-sm:hidden" :title="[ev.turn?.id, ev.step?.id].filter(Boolean).join('\n')">{{ scope }}</span>
+      <span class="w-12 shrink-0 num ink-soft max-sm:hidden" v-tooltip="[ev.turn?.id, ev.step?.id].filter(Boolean).join('\n')">{{ scope }}</span>
       <span class="min-w-0 flex-1 truncate" :class="quiet ? 'ink-soft' : 'ink-muted'">
         <span v-for="t in tags" :key="t" class="mr-1.5 rounded px-1 py-px surface">{{ t }}</span>{{ summary }}
       </span>

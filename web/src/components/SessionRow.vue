@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -64,7 +65,7 @@ const badgeLabel = computed(() => {
       v-if="childCount"
       type="button"
       class="absolute inset-y-1 right-1.5 flex items-center gap-1 rounded px-1 text-xs ink-soft kbd-ring transition-colors duration-150 hover:text-ink"
-      :title="open ? t('session.sessionRow.collapseChildren') : badgeLabel"
+      v-tooltip="open ? t('session.sessionRow.collapseChildren') : badgeLabel"
       :aria-label="open ? t('session.sessionRow.collapseChildren') : t('session.sessionRow.expandChildren', { what: badgeLabel })"
       :aria-expanded="open"
       @click="emit('toggle')"

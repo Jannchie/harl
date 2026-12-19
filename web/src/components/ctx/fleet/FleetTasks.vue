@@ -7,7 +7,7 @@ import { useChartTheme } from '../../../lib/chartTheme'
 import { lineageColor, taskTouches, type FleetModel, type FleetTask } from '../../../lib/fleet'
 import { fmtInt, tn } from '../../../lib/format'
 import { truncate } from '../../../lib/text'
-import { RSegmented } from '@roku-ui/vue'
+import { RSegmented, vTooltip } from '@roku-ui/vue'
 import TimeStamp from '../../TimeStamp.vue'
 
 const props = defineProps<{ model: FleetModel; selected: string | null; task: string | null }>()
@@ -117,7 +117,7 @@ watch(
               type="button"
               class="max-w-36 shrink-0 truncate rounded border-0 px-1.5 text-xs kbd-ring surface-hover"
               :class="selected === x.ownerId ? 'pill-selected' : 'surface ink-muted'"
-              :title="selected === x.ownerId ? t('ctxFleet.graph.unfocus') : t('ctxFleet.graph.focus')"
+              v-tooltip="selected === x.ownerId ? t('ctxFleet.graph.unfocus') : t('ctxFleet.graph.focus')"
               @click="emit('select', selected === x.ownerId ? null : x.ownerId)"
             >
               {{ ownerName(x) }}
@@ -127,7 +127,7 @@ watch(
               type="button"
               class="shrink-0 rounded border-0 bg-transparent p-0.5 kbd-ring surface-hover"
               :class="task === x.key ? 'ink-accent' : 'ink-soft'"
-              :title="task === x.key ? t('ctxFleet.timeline.clearTask') : t('ctxFleet.tasks.timeline')"
+              v-tooltip="task === x.key ? t('ctxFleet.timeline.clearTask') : t('ctxFleet.tasks.timeline')"
               :aria-label="task === x.key ? t('ctxFleet.timeline.clearTask') : t('ctxFleet.tasks.timeline')"
               :aria-pressed="task === x.key"
               @click="emit('task', task === x.key ? null : x.key)"

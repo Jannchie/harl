@@ -291,9 +291,9 @@ const tzLabel = computed(() => {
     <header class="sticky top-0 z-10 page-ground flex flex-wrap items-center gap-x-3 gap-y-2 py-4">
       <!-- 手机上标题和按钮一行，日期跨度另起一行 -->
       <div class="min-w-0 flex flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 max-sm:contents">
-        <h1 class="m-0 whitespace-nowrap text-base font-semibold max-sm:flex-1 max-md:pl-8">{{ t('common.nav.dashboard') }}</h1>
+        <h1 class="m-0 whitespace-nowrap text-base font-medium max-sm:flex-1 max-md:pl-8">{{ t('common.nav.dashboard') }}</h1>
         <span v-if="spanLabel" class="text-xs ink-soft num max-sm:order-1">{{ rangeName ? `${rangeName} · ` : '' }}{{ spanLabel }}</span>
-        <span class="text-xs ink-soft num max-sm:order-1" :title="t('dash.dashboard.tzTitle')">{{ tzLabel }}</span>
+        <span class="text-xs ink-soft num max-sm:order-1" v-tooltip="t('dash.dashboard.tzTitle')">{{ tzLabel }}</span>
       </div>
       <RangePicker :model-value="range" :min="bounds.min" :max="bounds.max" :disabled="empty" @update:model-value="setRange" />
       <button
@@ -322,13 +322,13 @@ const tzLabel = computed(() => {
           v-for="c in chips"
           :key="c.key"
           class="flex items-center gap-1 rounded-full py-0.5 pl-2.5 pr-1 text-xs pill-selected"
-          :title="c.key === 'day' ? undefined : t('dashMore.filter.sessionsOnly')"
+          v-tooltip="c.key === 'day' ? undefined : t('dashMore.filter.sessionsOnly')"
         >
           <span class="max-w-60 truncate">{{ c.label }}</span>
           <button
             type="button"
             class="h-5 w-5 flex items-center justify-center rounded-full border-0 bg-transparent p-0 text-inherit kbd-ring hover:bg-black/8 dark:hover:bg-white/10"
-            :title="t('dashMore.filter.clear')"
+            v-tooltip="t('dashMore.filter.clear')"
             :aria-label="`${t('dashMore.filter.clear')}: ${c.label}`"
             @click="c.clear()"
           >

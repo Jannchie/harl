@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 范围内计费输入（每次请求的 prompt）按上下文类别拆开：左边环图，右边图例带数量和占比。
 // 类别和配色与会话页的上下文视图同一套（mix.ts → lib/ctxView.ts）
+import { vTooltip } from '@roku-ui/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Mix } from '../../api'
@@ -28,7 +29,7 @@ const aria = computed(() => t('dashMore.composition.aria', { items: mixAria(segs
     <div v-else class="flex flex-wrap items-center gap-x-8 gap-y-4 @max-sm:justify-center">
       <Donut :segs="segs" :size="168" :thickness="20" :active="active" :label="aria" @hover="active = $event">
         <span class="text-xs ink-soft">{{ t('dashMore.composition.total') }}</span>
-        <span class="text-lg font-semibold leading-tight num ink-strong" :title="`${fmtInt(total)} tokens`">{{ fmtBig(total) }}</span>
+        <span class="text-lg font-medium leading-tight num ink-strong" v-tooltip="`${fmtInt(total)} tokens`">{{ fmtBig(total) }}</span>
         <span class="text-xs ink-soft">tokens</span>
       </Donut>
       <ul class="m-0 grid min-w-0 flex-1 list-none grid-cols-1 gap-x-6 gap-y-0.5 p-0 @max-sm:basis-full @lg:grid-cols-2">
@@ -37,13 +38,13 @@ const aria = computed(() => t('dashMore.composition.aria', { items: mixAria(segs
           :key="s.key"
           class="flex items-center gap-2 rounded-lg px-1.5 py-1 text-sm transition-opacity duration-150"
           :class="[s.value > 0 ? '' : 'opacity-45', active && active !== s.key ? 'opacity-45' : '']"
-          :title="s.tip"
+          v-tooltip="s.tip"
           @mouseenter="active = s.value > 0 ? s.key : null"
           @mouseleave="active = null"
         >
           <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }"></span>
           <span class="min-w-0 flex-1 truncate">{{ s.label }}</span>
-          <span class="text-xs num" :title="`${fmtInt(s.value)} tokens`">{{ fmtBig(s.value) }}</span>
+          <span class="text-xs num" v-tooltip="`${fmtInt(s.value)} tokens`">{{ fmtBig(s.value) }}</span>
           <span class="w-12 text-right text-xs num ink-soft">{{ fmtPct(s.share) }}</span>
         </li>
       </ul>

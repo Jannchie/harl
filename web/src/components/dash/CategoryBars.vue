@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ToolAgg, ToolCategory } from '../../api'
@@ -72,7 +73,7 @@ function tip(r: Row): string {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="r in sorted" :key="r.key" :title="tip(r)" class="surface-hover">
+        <tr v-for="r in sorted" :key="r.key" v-tooltip="tip(r)" class="surface-hover">
           <td class="whitespace-nowrap rounded-l-lg py-1 pl-1 pr-1 @sm:pr-3">
             <span class="mr-2 inline-block h-2 w-2 rounded-full align-middle" :style="{ background: r.color }"></span>{{ r.label }}
           </td>

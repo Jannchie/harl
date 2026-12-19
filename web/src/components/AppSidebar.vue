@@ -371,7 +371,7 @@ const statusLine = computed(() => {
         <button
           type="button"
           class="w-full flex items-center gap-2 rounded-md py-1 pl-2 pr-2.5 text-left text-xs kbd-ring transition-colors duration-150 surface-hover"
-          :title="gv.group.title"
+          v-tooltip="gv.group.title"
           :aria-expanded="gv.open"
           @click="toggleGroup(gv.group.key, gi)"
         >
@@ -380,7 +380,7 @@ const statusLine = computed(() => {
             :class="gv.open ? 'rotate-90' : ''"
             aria-hidden="true"
           />
-          <span class="min-w-0 flex-1 truncate font-semibold ink-strong">{{ gv.group.label }}</span>
+          <span class="min-w-0 flex-1 truncate font-medium ink-strong">{{ gv.group.label }}</span>
           <span class="shrink-0 ink-soft num">{{ gv.group.nodes.length }}</span>
         </button>
 
@@ -408,7 +408,7 @@ const statusLine = computed(() => {
                 <button
                   type="button"
                   class="w-full flex items-center gap-2 rounded-md py-1 pl-2 pr-2.5 text-left text-xs ink-muted kbd-ring transition-colors duration-150 surface-hover hover:text-ink"
-                  :title="r.name ?? t('common.sidebar.workflowRun')"
+                  v-tooltip="r.name ?? t('common.sidebar.workflowRun')"
                   :aria-expanded="r.open"
                   @click="toggleRun(r.key)"
                 >
@@ -416,7 +416,7 @@ const statusLine = computed(() => {
                   <span class="min-w-0 flex-1 truncate">
                     <span class="ink-soft">{{ t('common.sidebar.workflowRun') }}</span><template v-if="r.name"> · {{ r.name }}</template>
                   </span>
-                  <span v-if="runningCounts.get(r.key)" class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-current ink-success" :title="tn('session.sessionRow.running', runningCounts.get(r.key)!)" />
+                  <span v-if="runningCounts.get(r.key)" class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-current ink-success" v-tooltip="tn('session.sessionRow.running', runningCounts.get(r.key)!)" />
                   <span class="shrink-0 ink-soft num" :aria-label="tn('session.sessionRow.agents', r.size)">{{ fmtInt(r.size) }}</span>
                 </button>
                 <div v-if="r.list" class="ml-4 flex flex-col gap-px">
@@ -437,7 +437,7 @@ const statusLine = computed(() => {
 
     <template #footer>
       <div class="min-w-0 flex flex-1 items-center gap-1 border-t border-line border-t-solid pt-2 pl-2 text-xs ink-soft">
-        <span class="min-w-0 flex-1 truncate num" :title="statusLine?.title" role="status" aria-live="polite">
+        <span class="min-w-0 flex-1 truncate num" v-tooltip="statusLine?.title" role="status" aria-live="polite">
           <template v-if="!searching && providerSel.length">{{ tn('common.sidebar.matched', matched) }}</template>
           <template v-else>{{ statusLine?.text ?? '' }}</template>
         </span>

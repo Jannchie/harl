@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 按项目（会话的工作目录）汇总：费用由会话累加，会话按自己的首尾时间定价（见 lib/pricing.ts）。点一行就只看这个项目。
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { fmtAgo, fmtBig, fmtInt, fmtMoneyExact, fmtMs, fmtPct, tn } from '../../lib/format'
@@ -89,7 +90,7 @@ const td = 'py-1.5 pl-4 text-right num'
             v-for="r in shown"
             :key="r.key"
             class="cursor-pointer surface-hover"
-            :title="r.path || t('cards.projectTable.noCwd')"
+            v-tooltip="r.path || t('cards.projectTable.noCwd')"
             @click="emit('pick', r.key)"
           >
             <td class="max-w-60 truncate rounded-l-lg py-1.5 pl-1 pr-4" :class="r.key ? '' : 'ink-soft'">
@@ -109,7 +110,7 @@ const td = 'py-1.5 pl-4 text-right num'
             </td>
             <td :class="td">{{ fmtInt(r.sessions) }}</td>
             <td :class="td">{{ fmtInt(r.turns) }}</td>
-            <td :class="td" :title="fmtInt(r.tokens)">{{ fmtBig(r.tokens) }}</td>
+            <td :class="td" v-tooltip="fmtInt(r.tokens)">{{ fmtBig(r.tokens) }}</td>
             <td :class="[td, '@max-md:hidden']">{{ fmtInt(r.tools) }}</td>
             <td :class="td">{{ fmtMs(r.wall) }}</td>
             <td :class="[td, 'rounded-r-lg pr-1 ink-soft @max-sm:hidden']">{{ fmtAgo(r.last) }}</td>

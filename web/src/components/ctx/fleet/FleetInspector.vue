@@ -11,7 +11,7 @@ import { fmtInt } from '../../../lib/format'
 import { truncate } from '../../../lib/text'
 import MarkdownText from '../../MarkdownText.vue'
 import ProviderTag from '../../ProviderTag.vue'
-import { RSegmented } from '@roku-ui/vue'
+import { RSegmented, vTooltip } from '@roku-ui/vue'
 import TimeStamp from '../../TimeStamp.vue'
 
 const props = defineProps<{ model: FleetModel; selected: string | null; picked: string | null }>()
@@ -132,11 +132,11 @@ const modeLabel = (m: string | null | undefined) =>
             <span v-if="rec.kind !== 'delegation'" class="ink-soft">{{ subLabel(rec.sub) }}</span>
             <TimeStamp :ts="new Date(rec.ts).toISOString()" mode="full" class="ink-soft" />
             <span class="flex-1" />
-            <button type="button" class="rounded border-0 bg-transparent p-0.5 ink-soft kbd-ring surface-hover" :aria-label="t('ctxFleet.inspector.close')" :title="t('ctxFleet.inspector.close')" @click="emit('pick', null)">
+            <button type="button" class="rounded border-0 bg-transparent p-0.5 ink-soft kbd-ring surface-hover" :aria-label="t('ctxFleet.inspector.close')" v-tooltip="t('ctxFleet.inspector.close')" @click="emit('pick', null)">
               <i class="i-jannchie-x block h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
-          <p class="m-0 ink-soft" :title="t('ctxFleet.inspector.originTip')">
+          <p class="m-0 ink-soft" v-tooltip="t('ctxFleet.inspector.originTip')">
             {{ t('ctxFleet.inspector.log', { name: sourceAgent?.name ?? rec.source }) }} ·
             <RouterLink
               v-if="sourceAgent"

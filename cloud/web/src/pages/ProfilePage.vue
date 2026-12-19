@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 个人主页 `/u/<用户名>`：谁都能打开，看到的是这个账号对访问者可见的那些面，和能单独打开的项目。
 // 本人打开自己的主页看到的也是访客看到的样子——自己的全部数据在概览页；这里是用来确认"别人看到什么"的。
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -30,7 +31,7 @@ const projects = computed(() => data.value?.projects ?? [])
       <div class="page-header__title profile__title">
         <h1 class="page-title">{{ '@' + username }}</h1>
         <!-- 绑定的 GitHub 是登录时验证过的身份 -->
-        <a v-if="data?.user.github" :href="`https://github.com/${data.user.github}`" class="chip profile__tag profile__github" target="_blank" rel="noopener me" :title="t('profile.githubVerified')">
+        <a v-if="data?.user.github" :href="`https://github.com/${data.user.github}`" class="chip profile__tag profile__github" target="_blank" rel="noopener me" v-tooltip="t('profile.githubVerified')">
           <span class="i-jannchie-github" aria-hidden="true" />{{ data.user.github }}
         </a>
         <span v-if="own" class="chip profile__tag">{{ t('profile.asVisitor') }}</span>

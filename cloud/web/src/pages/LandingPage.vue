@@ -3,7 +3,7 @@
 // 右边的三张卡片就是公开的卡片地址，和别人嵌在 README 里的是同一张图。
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RSelect } from '@roku-ui/vue'
+import { RSelect, vTooltip } from '@roku-ui/vue'
 import { cycleScheme, scheme, schemeMode } from '../lib/scheme'
 import { LOCALES, locale, setLocale } from '../i18n'
 import type { Locale } from '../i18n'
@@ -70,10 +70,10 @@ const steps = computed(() => [
       </RouterLink>
       <div class="landing__actions">
         <RSelect v-model="lang" size="sm" :options="langOptions" :label="t('nav.language')" />
-        <button type="button" class="icon-btn" :aria-label="schemeLabel" :title="schemeLabel" @click="cycleScheme">
+        <button type="button" class="icon-btn" :aria-label="schemeLabel" v-tooltip="schemeLabel" @click="cycleScheme">
           <span :class="schemeIcon" aria-hidden="true" />
         </button>
-        <a :href="REPO" class="icon-btn" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub">
+        <a :href="REPO" class="icon-btn" target="_blank" rel="noopener" aria-label="GitHub" v-tooltip="'GitHub'">
           <span class="i-jannchie-github" aria-hidden="true" />
         </a>
         <RouterLink v-if="me" to="/overview" class="btn btn--sm btn--primary">{{ t('nav.overview') }}</RouterLink>
@@ -95,7 +95,7 @@ const steps = computed(() => [
             </div>
             <div class="cmd">
               <code class="cmd__text">{{ INSTALL[os] }}</code>
-              <button type="button" class="icon-btn" :aria-label="t('common.copy')" :title="t('common.copy')" @click="copy(INSTALL[os])">
+              <button type="button" class="icon-btn" :aria-label="t('common.copy')" v-tooltip="t('common.copy')" @click="copy(INSTALL[os])">
                 <span :class="copied === INSTALL[os] ? 'i-jannchie-check' : 'i-jannchie-copy'" aria-hidden="true" />
               </button>
             </div>
@@ -131,7 +131,7 @@ const steps = computed(() => [
               <h3 class="start__title">{{ s.title }}</h3>
               <div class="cmd">
                 <code class="cmd__text">{{ s.code }}</code>
-                <button type="button" class="icon-btn" :aria-label="t('common.copy')" :title="t('common.copy')" @click="copy(s.code)">
+                <button type="button" class="icon-btn" :aria-label="t('common.copy')" v-tooltip="t('common.copy')" @click="copy(s.code)">
                   <span :class="copied === s.code ? 'i-jannchie-check' : 'i-jannchie-copy'" aria-hidden="true" />
                 </button>
               </div>
@@ -177,7 +177,7 @@ const steps = computed(() => [
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
   text-decoration: none;
 }
@@ -238,7 +238,7 @@ const steps = computed(() => [
 .hero__title {
   margin: 0;
   font-size: clamp(2rem, 5vw, 3.25rem);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.1;
   letter-spacing: -0.02em;
   text-wrap: balance;
@@ -341,7 +341,7 @@ const steps = computed(() => [
 .feature__title {
   margin: 0.25rem 0 0;
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .feature__body {
@@ -355,7 +355,7 @@ const steps = computed(() => [
 .section-title {
   margin: 0 0 1.25rem;
   font-size: 1.375rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .start__list {
@@ -382,7 +382,7 @@ const steps = computed(() => [
   border-radius: var(--radius-full);
   background: var(--fill);
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--text-2);
 }
@@ -397,7 +397,7 @@ const steps = computed(() => [
   margin: 0;
   padding-top: 0.3rem;
   font-size: 0.9375rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .start__note {

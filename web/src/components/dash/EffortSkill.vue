@@ -13,7 +13,7 @@ import { useSort } from '../../lib/sort'
 import DashCard from './DashCard.vue'
 import EChart from '../EChart.vue'
 import SortTh from './SortTh.vue'
-import { RSegmented } from '@roku-ui/vue'
+import { RSegmented, vTooltip } from '@roku-ui/vue'
 
 const props = defineProps<{
   byEffort: Record<string, PricedTag>
@@ -210,7 +210,7 @@ const trendOption = computed<EChartsOption>(() => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in sorted" :key="r.name" :title="tip(r)" class="surface-hover">
+            <tr v-for="r in sorted" :key="r.name" v-tooltip="tip(r)" class="surface-hover">
               <td class="rounded-l-lg py-1 pl-1 pr-3">
                 <div class="flex items-center gap-2">
                   <span class="h-2 w-2 shrink-0 rounded-full" :style="{ background: r.color }"></span>

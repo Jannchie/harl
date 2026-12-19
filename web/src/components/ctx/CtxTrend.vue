@@ -1005,7 +1005,7 @@ const chartLabel = computed(() => {
             class="segment border-0"
             :class="b.on ? 'segment-selected' : 'bg-transparent ink-muted surface'"
             :aria-pressed="b.on"
-            :title="b.tip"
+            v-tooltip="b.tip"
             @click="b.click"
           >
             <i :class="b.icon" class="h-3.5 w-3.5" aria-hidden="true" />{{ b.label }}
@@ -1046,7 +1046,7 @@ const chartLabel = computed(() => {
     </div>
 
     <div class="mt-1 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs ink-soft">
-      <button v-if="view === 'overview' && pinnedCat" type="button" class="pin-chip surface" :title="t('ctxTrend.unpin')" @click="pinnedCat = null">
+      <button v-if="view === 'overview' && pinnedCat" type="button" class="pin-chip surface" v-tooltip="t('ctxTrend.unpin')" @click="pinnedCat = null">
         <span class="inline-block h-2 w-2 rounded-full" :style="{ background: catColor(pinnedCat, theme) }" />
         {{ t('ctxTrend.pinned', { cat: catLabel(pinnedCat) }) }}
         <i class="i-jannchie-x h-3 w-3" aria-hidden="true" />

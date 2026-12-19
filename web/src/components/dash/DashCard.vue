@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@roku-ui/vue'
 import { useId } from 'vue'
 
 defineProps<{
@@ -20,7 +21,7 @@ const titleId = useId()
     <header class="flex flex-wrap items-start gap-x-3 gap-y-2">
       <!-- 标题不折行：和右边的控件放不下一行时，控件整个换到下一行 -->
       <div class="min-w-min flex-1">
-        <h2 :id="titleId" class="card-title m-0 whitespace-nowrap" :title="titleHint">
+        <h2 :id="titleId" class="card-title m-0 whitespace-nowrap" v-tooltip="titleHint">
           <i class="h-4 w-4 shrink-0 ink-soft" :class="icon" aria-hidden="true" />
           {{ title }}
           <i v-if="titleHint" class="i-jannchie-info h-3.5 w-3.5 ink-soft opacity-70" aria-hidden="true" />

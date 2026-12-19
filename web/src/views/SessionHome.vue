@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@roku-ui/vue'
 import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -47,7 +48,7 @@ const recent = computed(() => forest(sessions.value ?? [], bySession.value).top.
 
 <template>
   <div class="mx-auto w-full max-w-chat px-4 pb-16 pt-14 md:px-6 md:pt-10">
-    <h1 class="m-0 text-base font-semibold">{{ t('common.nav.archive') }}</h1>
+    <h1 class="m-0 text-base font-medium">{{ t('common.nav.archive') }}</h1>
 
     <!-- 窄屏侧栏收着，这里就是整页：加载中、失败都得有交代，不能留白 -->
     <div v-if="error && !sessions && !status" role="alert" class="flex flex-col items-center gap-3 py-20 text-center text-sm">
@@ -70,14 +71,14 @@ const recent = computed(() => forest(sessions.value ?? [], bySession.value).top.
       <div class="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         <div v-for="f in figures" :key="f.key" class="rounded-2xl px-4 py-3 surface">
           <div class="text-xs ink-soft">{{ f.label }}</div>
-          <div class="mt-1 text-xl font-semibold num">{{ f.value }}</div>
+          <div class="mt-1 text-xl font-medium num">{{ f.value }}</div>
           <div class="mt-0.5 text-xs ink-soft">{{ f.note }}</div>
         </div>
       </div>
 
       <div v-if="status" class="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs ink-soft">
-        <span class="inline-flex items-center gap-1" :title="status.data_dir"><i class="i-jannchie-folder h-3.5 w-3.5" />{{ status.data_dir }}</span>
-        <span class="inline-flex items-center gap-1" :title="t('session.sessionHome.machine', { id: status.machine })"><i class="i-jannchie-laptop h-3.5 w-3.5" aria-hidden="true" />{{ machineName(status.machine) }}</span>
+        <span class="inline-flex items-center gap-1" v-tooltip="status.data_dir"><i class="i-jannchie-folder h-3.5 w-3.5" />{{ status.data_dir }}</span>
+        <span class="inline-flex items-center gap-1" v-tooltip="t('session.sessionHome.machine', { id: status.machine })"><i class="i-jannchie-laptop h-3.5 w-3.5" aria-hidden="true" />{{ machineName(status.machine) }}</span>
         <span v-for="[p, n] in byProvider" :key="p" class="inline-flex items-center gap-1.5">
           <span class="h-1.5 w-1.5 rounded-full" :class="providerDot(p)" />{{ providerName(p) }} <span class="num">{{ fmtInt(n) }}</span>
         </span>

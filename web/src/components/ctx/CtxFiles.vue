@@ -7,7 +7,7 @@ import { aggregateOps, type FileOp, type FileRow } from '../../lib/fileOps'
 import { usePref } from '../../lib/prefs'
 import { fmtInt, shortenPath } from '../../lib/format'
 import DashCard from '../dash/DashCard.vue'
-import { RSegmented } from '@roku-ui/vue'
+import { RSegmented, vTooltip } from '@roku-ui/vue'
 import TimeStamp from '../TimeStamp.vue'
 
 const props = defineProps<{
@@ -224,7 +224,7 @@ function opDetail(o: FileOp): string {
           class="segment border-0"
           :class="filter === f.key ? 'pill-selected' : 'surface ink-muted'"
           :aria-pressed="filter === f.key"
-          :title="f.title"
+          v-tooltip="f.title"
           @click="filter = filter === f.key ? null : f.key"
         >
           <i class="h-3.5 w-3.5" :class="f.icon" aria-hidden="true" />{{ f.label }} <span class="num">{{ fmtInt(f.n) }}</span>
@@ -237,7 +237,7 @@ function opDetail(o: FileOp): string {
           v-if="upToStep != null"
           type="button"
           class="segment border-0 pill-selected"
-          :title="t('ctx.files.all')"
+          v-tooltip="t('ctx.files.all')"
           @click="emit('clearUpTo')"
         >
           {{ t('ctx.files.upTo', { n: upToStep + 1 }) }} <i class="i-jannchie-x h-3 w-3" aria-hidden="true" />
@@ -253,7 +253,7 @@ function opDetail(o: FileOp): string {
             class="w-full flex items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1 text-left text-xs surface-hover kbd-ring"
             :class="open.has(r.path) ? 'surface-strong' : ''"
             :aria-expanded="open.has(r.path)"
-            :title="r.path"
+            v-tooltip="r.path"
             @click="toggle(r.path)"
           >
             <i class="h-3.5 w-3.5 shrink-0 ink-soft" :class="iconOf(r)" aria-hidden="true" />
@@ -262,9 +262,9 @@ function opDetail(o: FileOp): string {
               <span class="ml-2 font-mono ink-soft">{{ dirOf(r) }}</span>
             </span>
             <span v-if="r.errors" class="shrink-0 ink-danger num">{{ r.errors }}×</span>
-            <span class="w-10 shrink-0 text-right num" :class="r.reads ? 'ink-muted' : 'opacity-0'" :title="t('ctx.files.read')">{{ r.reads }}R</span>
-            <span class="w-10 shrink-0 text-right num" :class="r.writes ? 'ink-muted' : 'opacity-0'" :title="t('ctx.files.written')">{{ r.writes }}W</span>
-            <span class="w-10 shrink-0 text-right num" :class="r.searches ? 'ink-muted' : 'opacity-0'" :title="t('ctx.files.searched')">{{ r.searches }}S</span>
+            <span class="w-10 shrink-0 text-right num" :class="r.reads ? 'ink-muted' : 'opacity-0'" v-tooltip="t('ctx.files.read')">{{ r.reads }}R</span>
+            <span class="w-10 shrink-0 text-right num" :class="r.writes ? 'ink-muted' : 'opacity-0'" v-tooltip="t('ctx.files.written')">{{ r.writes }}W</span>
+            <span class="w-10 shrink-0 text-right num" :class="r.searches ? 'ink-muted' : 'opacity-0'" v-tooltip="t('ctx.files.searched')">{{ r.searches }}S</span>
             <span class="w-20 shrink-0 text-right num">
               <template v-if="r.added || r.removed"><span class="ink-success">+{{ fmtInt(r.added) }}</span> <span class="ink-danger">−{{ fmtInt(r.removed) }}</span></template>
             </span>
@@ -275,7 +275,7 @@ function opDetail(o: FileOp): string {
               <button
                 type="button"
                 class="w-full flex items-center gap-2 rounded-md border-0 bg-transparent px-2 py-0.5 text-left text-xs surface-hover kbd-ring"
-                :title="t('ctx.files.jump')"
+                v-tooltip="t('ctx.files.jump')"
                 @click="emit('jump', o)"
               >
                 <i class="h-3 w-3 shrink-0" :class="[KIND_ICON[o.kind], o.err ? 'ink-danger' : 'ink-soft']" aria-hidden="true" />

@@ -277,11 +277,11 @@ const metaOpen = ref(false)
             <i class="i-jannchie-arrow-left h-3.5 w-3.5" />
             {{ t('session.sessionView.parent') }}
           </RouterLink>
-          <span v-else class="shrink-0 text-xs ink-soft" :title="t('session.sessionView.parentMissing')">{{ t('session.sessionView.parentMissing') }}</span>
+          <span v-else class="shrink-0 text-xs ink-soft" v-tooltip="t('session.sessionView.parentMissing')">{{ t('session.sessionView.parentMissing') }}</span>
           <i class="i-jannchie-chevron-right h-3.5 w-3.5 shrink-0 ink-muted" />
           <i class="i-jannchie-robot h-3.5 w-3.5 shrink-0 ink-accent" />
         </template>
-        <h1 class="m-0 min-w-0 flex-1 truncate text-sm font-medium" :title="fullTitle">{{ title }}</h1>
+        <h1 class="m-0 min-w-0 flex-1 truncate text-sm font-medium" v-tooltip="fullTitle">{{ title }}</h1>
 
         <RSegmented
           v-model="view"
@@ -304,7 +304,7 @@ const metaOpen = ref(false)
         <!-- 会话概况：一行最要紧的，其余点「信息」再看 -->
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 pt-1 text-xs ink-soft">
           <ProviderTag v-if="provider" :provider="provider" class="ink-muted" />
-          <span v-if="project?.path" class="inline-flex min-w-0 items-center gap-1" :title="project.path">
+          <span v-if="project?.path" class="inline-flex min-w-0 items-center gap-1" v-tooltip="project.path">
             <i class="i-jannchie-folder h-3.5 w-3.5" />{{ project.label }}
           </span>
           <TimeStamp v-if="stats.first" :ts="stats.first" mode="full" />
@@ -317,7 +317,7 @@ const metaOpen = ref(false)
             <span class="ink-soft">{{ t('common.metric.session') }}</span><span class="font-mono break-all">{{ info.session }}</span>
             <span class="ink-soft">{{ t('session.sessionView.source') }}</span><span class="font-mono break-all">{{ info.source }}</span>
             <template v-if="project?.path"><span class="ink-soft">{{ t('session.sessionView.cwd') }}</span><span class="font-mono break-all">{{ project.path }}</span></template>
-            <span class="ink-soft">{{ t('session.sessionView.machine') }}</span><span class="num" :title="info.machine">{{ machineName(info.machine) }}</span>
+            <span class="ink-soft">{{ t('session.sessionView.machine') }}</span><span class="num" v-tooltip="info.machine">{{ machineName(info.machine) }}</span>
             <span class="ink-soft">{{ t('session.sessionView.size') }}</span><span class="num">{{ tn('session.sessionView.lines', info.lines) }} · {{ fmtBytes(info.size) }}</span>
             <span class="ink-soft">{{ t('session.sessionView.modified') }}</span><TimeStamp :ts="info.mtime" mode="full" />
             <span class="ink-soft">{{ t('session.sessionView.captured') }}</span><TimeStamp :ts="info.captured_at" mode="full" />
@@ -384,7 +384,7 @@ const metaOpen = ref(false)
             :key="o.key"
             :href="`#${turnAnchorOf(o.key)}`"
             class="flex gap-2 rounded-md px-2 py-1 ink-soft surface-hover hover:ink-strong kbd-ring"
-            :title="o.text"
+            v-tooltip="o.text"
           >
             <span class="w-6 shrink-0 text-right num ink-soft">{{ o.n ?? '?' }}</span>
             <span class="min-w-0 truncate">{{ o.text }}</span>

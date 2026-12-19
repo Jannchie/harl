@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
@@ -46,9 +47,9 @@ const stats = computed(() => [
   >
     <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-4 @max-md:grid-cols-1">
       <div class="flex flex-col gap-3 @max-md:flex-row @max-md:gap-6">
-        <div v-for="s in stats" :key="s.key" :title="s.title">
+        <div v-for="s in stats" :key="s.key" v-tooltip="s.title">
           <div class="text-xs ink-soft">{{ s.label }}</div>
-          <div class="text-xl font-semibold leading-tight num">{{ s.value }}</div>
+          <div class="text-xl font-medium leading-tight num">{{ s.value }}</div>
         </div>
       </div>
       <!-- 分布：桶宽不等（越往后越宽），所以只画柱不画连续轴 -->
@@ -57,7 +58,7 @@ const stats = computed(() => [
           v-for="b in bars"
           :key="b.label"
           class="h-full min-w-0 flex flex-1 flex-col items-center gap-1"
-          :title="t('cards.turnDurations.barTitle', { label: b.label, turns: tn('common.metric.turnsN', b.n), pct: fmtPct(b.share) })"
+          v-tooltip="t('cards.turnDurations.barTitle', { label: b.label, turns: tn('common.metric.turnsN', b.n), pct: fmtPct(b.share) })"
         >
           <!-- 柱区单独占满剩余高度，百分比标签在柱顶上方，不会顶出卡片 -->
           <div class="min-h-0 w-full flex flex-1 flex-col items-center justify-end gap-0.5">
@@ -85,15 +86,15 @@ const stats = computed(() => [
               </RouterLink>
             </td>
             <td class="w-28 py-1 text-right text-xs ink-soft num @max-sm:hidden">{{ fmtDateTime(row.ts).slice(0, 16) }}</td>
-            <td class="w-24 py-1 text-right text-xs num @max-sm:hidden" :title="`${tn('common.metric.stepsN', row.steps)} · ${tn('common.metric.toolCallsN', row.tool_calls)}`">
+            <td class="w-24 py-1 text-right text-xs num @max-sm:hidden" v-tooltip="`${tn('common.metric.stepsN', row.steps)} · ${tn('common.metric.toolCallsN', row.tool_calls)}`">
               {{ tn('common.metric.stepsN', row.steps) }}
             </td>
             <td class="w-16 whitespace-nowrap py-1 text-right text-xs num" :class="{ 'ink-soft': row.unpriced }">{{ fmtMoney(row.cost_usd) }}</td>
             <td
               class="w-20 @md:w-52 whitespace-nowrap rounded-r-lg py-1 pl-3 pr-1 text-right text-xs num"
-              :title="t('cards.turnDurations.wallHint', { wall: fmtMs(row.wall_ms), active: fmtMs(row.active_ms) })"
+              v-tooltip="t('cards.turnDurations.wallHint', { wall: fmtMs(row.wall_ms), active: fmtMs(row.active_ms) })"
             >
-              <span class="font-semibold">{{ fmtMs(row.wall_ms) }}</span>
+              <span class="font-medium">{{ fmtMs(row.wall_ms) }}</span>
               <span class="ink-soft @max-md:hidden"> · {{ t('cards.turnDurations.active', { ms: fmtMs(row.active_ms) }) }}</span>
             </td>
           </tr>

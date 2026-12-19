@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ToolAgg } from '../../api'
@@ -110,7 +111,7 @@ function tip(r: Row): string {
         <tr
           v-for="r in rows"
           :key="r.name"
-          :title="tip(r)"
+          v-tooltip="tip(r)"
           class="cursor-pointer"
           :class="selected === r.name ? 'row-selected' : 'surface-hover'"
           @click="emit('pick', r.name)"

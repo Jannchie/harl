@@ -2,6 +2,7 @@
 // 一条横向堆叠条：每段一种类别；可以在末尾画斜纹的保留区（输出预留、自动压缩余量），再画几条竖线标记（自动压缩触发点）。
 // 分母大于各段之和时右边留空（上下文窗口没用满）；给了 freeLabel 这段空白也能悬停看剩多少。
 // 保留区和标记是叠在条上的（绝对定位），用量超过保留区起点时会盖在类别段上，和 dsh-context 一样。
+import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { fmtInt, fmtPct } from '../../lib/format'
 
@@ -78,28 +79,28 @@ const lines = (...xs: (string | undefined)[]) => xs.filter(Boolean).join('\n')
       type="button"
       class="h-full shrink-0 border-0 p-0 kbd-ring-flush"
       :style="{ width: pct(s.value), background: s.color }"
-      :title="`${s.label}\n${fmtInt(s.value)} · ${fmtPct(denom ? s.value / denom : 0)}`"
+      v-tooltip="`${s.label}\n${fmtInt(s.value)} · ${fmtPct(denom ? s.value / denom : 0)}`"
       :aria-label="`${s.label} ${fmtInt(s.value)}`"
       @click="emit('pick', s.key)"
     />
     <div
       class="flex-1"
       :class="{ 'free-hover': freeLabel && free > 0 }"
-      :title="freeLabel && free > 0 ? `${freeLabel}\n${fmtInt(free)} · ${fmtPct(ratio(free))}` : undefined"
+      v-tooltip="freeLabel && free > 0 ? `${freeLabel}\n${fmtInt(free)} · ${fmtPct(ratio(free))}` : undefined"
     />
     <div
       v-for="r in reserveBoxes"
       :key="r.key"
       class="hatch absolute inset-y-0"
       :style="{ left: r.left, width: r.width }"
-      :title="lines(r.label, `${fmtInt(r.value)} · ${fmtPct(ratio(r.value))}`, r.tip)"
+      v-tooltip="lines(r.label, `${fmtInt(r.value)} · ${fmtPct(ratio(r.value))}`, r.tip)"
     />
     <div
       v-for="m in markerLines"
       :key="m.key"
       class="marker absolute inset-y-0"
       :style="{ left: m.left }"
-      :title="lines(m.label, `${fmtInt(m.value)} · ${fmtPct(ratio(m.value))}`, m.tip)"
+      v-tooltip="lines(m.label, `${fmtInt(m.value)} · ${fmtPct(ratio(m.value))}`, m.tip)"
     />
   </div>
 </template>

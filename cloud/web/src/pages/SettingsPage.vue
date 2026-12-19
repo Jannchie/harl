@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 设置：每个面给谁看、只读 key、通行密钥、GitHub、已连接的应用（MCP）、界面语言和配色、退出和删号
-import { RSegmented } from '@roku-ui/vue'
+import { RSegmented, vTooltip } from '@roku-ui/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -257,7 +257,7 @@ async function confirmed() {
                 type="button"
                 class="icon-btn"
                 :disabled="lastPasskey"
-                :title="lastPasskey ? t('settings.lastPasskey') : t('common.remove')"
+                v-tooltip="lastPasskey ? t('settings.lastPasskey') : t('common.remove')"
                 :aria-label="`${t('common.remove')} ${passkeyName(p)}`"
                 @click="ask({ kind: 'passkey', item: p })"
               >
@@ -291,7 +291,7 @@ async function confirmed() {
               type="button"
               class="btn"
               :disabled="busy || !me.passkeys.length"
-              :title="me.passkeys.length ? undefined : t('settings.githubOnly')"
+              v-tooltip="me.passkeys.length ? undefined : t('settings.githubOnly')"
               @click="ask({ kind: 'github' })"
             >
               {{ t('settings.unlinkGithub') }}
@@ -339,7 +339,7 @@ async function confirmed() {
               </p>
             </div>
             <div class="list-row__actions">
-              <button type="button" class="icon-btn" :title="t('settings.revokeApp')" :aria-label="`${t('settings.revokeApp')} ${a.name}`" @click="ask({ kind: 'app', item: a })">
+              <button type="button" class="icon-btn" v-tooltip="t('settings.revokeApp')" :aria-label="`${t('settings.revokeApp')} ${a.name}`" @click="ask({ kind: 'app', item: a })">
                 <span class="i-jannchie-plug-off" aria-hidden="true" />
               </button>
             </div>

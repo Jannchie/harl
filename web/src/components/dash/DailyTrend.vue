@@ -10,7 +10,7 @@ import { fmtBig, fmtMoney, fmtMoneyExact, fmtMs, pad } from '../../lib/format'
 import { bucketOf, chartSummary, type DateRange, dateRange, granOf, localDate, modelPalette, OTHER, spanOf } from '../../lib/summaryModel'
 import { addTokens, zeroTokens } from '../../lib/tokens'
 import DashCard from './DashCard.vue'
-import { RSegmented } from '@roku-ui/vue'
+import { RSegmented, vTooltip } from '@roku-ui/vue'
 
 const props = defineProps<{
   daily: DailyAgg[]
@@ -268,7 +268,7 @@ const option = computed<EChartsOption>(() => {
       <RSegmented size="sm" v-model="mode" :label="t('dash.dailyTrend.metric')" :options="MODE_OPTIONS" />
     </template>
     <ul class="m-0 mb-2 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs ink-muted">
-      <li v-for="s in series" :key="s.name" class="flex items-center gap-1.5" :title="s.name">
+      <li v-for="s in series" :key="s.name" class="flex items-center gap-1.5" v-tooltip="s.name">
         <span class="h-2 w-2 shrink-0 rounded-full" :style="{ background: s.color }"></span>
         {{ modelLabel(s.name) }}
       </li>

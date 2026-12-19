@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 家族图：父会话链 → 当前 → 子孙，树形连线；每个直接子 agent 一个分支色，子孙沿用。
 // 悬停一张卡，它的祖先和子孙整条链高亮，其余变淡。卡片内容沿用原来的：组成条、请求数、峰值、费用、时长、进行中。
+import { vTooltip } from '@roku-ui/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
@@ -99,9 +100,9 @@ const modeLabel = (m: FleetAgent['mode']) => (m === 'one-shot' ? t('ctxFleet.gra
         >
           <div class="flex min-w-0 items-center gap-2">
             <i class="h-3.5 w-3.5 shrink-0" :class="r.a.role === 'child' ? 'i-jannchie-robot' : 'i-jannchie-chat ink-soft'" :style="r.a.role === 'child' ? { color: r.color } : undefined" aria-hidden="true" />
-            <span class="min-w-0 flex-1 truncate text-sm ink-strong" :title="r.a.info.title ?? undefined">{{ r.a.role === 'child' ? r.a.name : (r.a.info.title ?? r.a.name) }}</span>
+            <span class="min-w-0 flex-1 truncate text-sm ink-strong" v-tooltip="r.a.info.title ?? undefined">{{ r.a.role === 'child' ? r.a.name : (r.a.info.title ?? r.a.name) }}</span>
             <span v-if="r.a.role !== 'child'" class="shrink-0 rounded px-1.5 ink-soft surface">{{ r.a.role === 'current' ? t('ctx.fleet.current') : t('ctx.fleet.parent') }}</span>
-            <span v-if="r.a.mode" class="shrink-0 rounded px-1.5 ink-soft surface" :title="t('ctxFleet.graph.modeTip')">{{ modeLabel(r.a.mode) }}</span>
+            <span v-if="r.a.mode" class="shrink-0 rounded px-1.5 ink-soft surface" v-tooltip="t('ctxFleet.graph.modeTip')">{{ modeLabel(r.a.mode) }}</span>
             <span v-if="r.a.running" class="inline-flex shrink-0 items-center gap-1 ink-success">
               <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />{{ t('ctx.fleet.running') }}
             </span>
@@ -110,7 +111,7 @@ const modeLabel = (m: FleetAgent['mode']) => (m === 'one-shot' ? t('ctxFleet.gra
               type="button"
               class="shrink-0 rounded border-0 bg-transparent p-0.5 kbd-ring surface-hover"
               :class="selected === r.a.id ? 'ink-accent' : 'ink-soft'"
-              :title="selected === r.a.id ? t('ctxFleet.graph.unfocus') : t('ctxFleet.graph.focus')"
+              v-tooltip="selected === r.a.id ? t('ctxFleet.graph.unfocus') : t('ctxFleet.graph.focus')"
               :aria-label="selected === r.a.id ? t('ctxFleet.graph.unfocus') : t('ctxFleet.graph.focus')"
               :aria-pressed="selected === r.a.id"
               @click.prevent.stop="emit('select', selected === r.a.id ? null : r.a.id)"
@@ -136,7 +137,7 @@ const modeLabel = (m: FleetAgent['mode']) => (m === 'one-shot' ? t('ctxFleet.gra
               <span
                 v-if="occupancy(r) != null"
                 :class="occupancy(r)! >= 0.8 ? 'ink-danger' : ''"
-                :title="t('ctxFleet.graph.windowTip', { used: fmtBig(r.st.last), total: fmtBig(r.a.window) })"
+                v-tooltip="t('ctxFleet.graph.windowTip', { used: fmtBig(r.st.last), total: fmtBig(r.a.window) })"
               >{{ t('ctxFleet.graph.window', { pct: fmtPct(occupancy(r), 0) }) }}</span>
               <span>{{ fmtBig(r.st.billed) }} tok</span>
               <span>{{ fmtMoney(r.st.cost) }}</span>
