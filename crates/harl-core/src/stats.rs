@@ -5,6 +5,7 @@
 //!   含思考和流式输出的全过程。
 //! - 工具时间 = tool_result.ts − tool_call.ts，按 call_id 配对。
 //! - turn 的墙钟时间优先用显式时长（`duration_ms`），没有就按停止事件分段，累加每段首尾事件之差。
+//! - 恢复会话时补写的记录（`backfilled`）不算时间：它的 ts 是恢复的时刻，墙钟、模型、工具时间都只到中断前最后一个事件。
 //! - usage 每步取最后一份（Claude Code 同一 requestId 的每行都带一份快照，pfh 在 step_completed 上）。
 //! - 推理强度 / skill 按步归属：一步取它第一条带这个字段的模型事件。
 //! - skill 加载、shell 程序按事件归属到当时的 turn：加载见 composition::SkillLoad，程序见 programs（调用时计数，结果失败记 failures）。
@@ -317,7 +318,7 @@ impl Signals {
 }
 
 /// SessionStats 的口径版本：本文件的算法或任何 normalizer 的输出口径变了就 +1，index.db 里按 tree 缓存的旧统计自动作废
-pub const STATS_VERSION: u32 = 20;
+pub const STATS_VERSION: u32 = 21;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct SessionStats {
@@ -466,7 +467,10 @@ impl Folder {
         if let Some(cur) = &mut self.turn
             && ev.turn.is_some()
         {
-            if let Some(ts) = clock_ts {
+            // 会话在上一个事件之后断了，到恢复之间的时间不计
+            if ev.backfilled {
+                cur.close_segment();
+            } else if let Some(ts) = clock_ts {
                 cur.stat.ts.get_or_insert(ts);
                 cur.segment_start.get_or_insert(ts);
                 cur.last_ts = Some(ts);
@@ -510,7 +514,7 @@ impl Folder {
             if let Some(u) = &ev.usage {
                 s.usage = Some(u.clone());
             }
-            if ev.ts.is_some() {
+            if ev.ts.is_some() && !ev.backfilled {
                 s.last_ts = ev.ts;
             }
         }
@@ -578,7 +582,7 @@ impl Folder {
                         category: cat,
                         calls: 1,
                         failures: failed as u32,
-                        ms: ms_between(start, ev.ts),
+                        ms: if ev.backfilled { 0 } else { ms_between(start, ev.ts) },
                         last_ts: ev.ts,
                         sessions: 0,
                     };
@@ -751,6 +755,52 @@ mod tests {
         ]);
         assert_eq!((s.turns, s.steps, s.wall_ms), (1, 1, 7_205_000));
         assert_eq!(s.turn_stats[0].wall_ms, s.wall_ms);
+    }
+
+    const CALL: &str = r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-08T00:00:10Z","message":{"model":"m","content":[{"type":"tool_use","id":"c","name":"Bash","input":{"command":"cargo build"}}]}}"#;
+
+    #[test]
+    fn a_call_cut_off_by_the_session_ending_is_not_timed_until_the_resume() {
+        let s = stats_of(&[
+            r#"{"type":"user","promptId":"p","timestamp":"2026-12-08T00:00:00Z","message":{"content":"go"}}"#,
+            CALL,
+            r#"{"type":"user","timestamp":"2026-12-08T09:30:00Z","toolDenialKind":"interrupted","toolUseResult":"[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown.]","message":{"content":[{"type":"tool_result","tool_use_id":"c","is_error":true,"content":"[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown.]"}]}}"#,
+            r#"{"type":"assistant","isApiErrorMessage":false,"timestamp":"2026-12-08T09:30:00Z","message":{"model":"<synthetic>","content":[{"type":"text","text":"No response requested."}]}}"#,
+            r#"{"type":"user","promptId":"q","timestamp":"2026-12-08T09:30:20Z","message":{"content":"continue"}}"#,
+            r#"{"type":"assistant","requestId":"r2","timestamp":"2026-12-08T09:30:25Z","message":{"model":"m","content":"ok"}}"#,
+        ]);
+        assert_eq!(s.turn_stats.iter().map(|t| t.wall_ms).collect::<Vec<_>>(), [10_000, 5000]);
+        assert_eq!((s.wall_ms, s.model_ms, s.tool_ms), (15_000, 15_000, 0));
+        assert_eq!((s.tool_calls, s.tool_failures), (1, 1));
+    }
+
+    #[test]
+    fn a_prompt_left_unanswered_by_the_session_ending_is_not_timed_until_the_resume() {
+        let s = stats_of(&[
+            r#"{"type":"user","promptId":"p","timestamp":"2026-12-08T00:00:00Z","message":{"content":"go"}}"#,
+            r#"{"type":"attachment","attachment":{"type":"skill_listing"},"timestamp":"2026-12-08T00:00:01Z"}"#,
+            r#"{"type":"assistant","isApiErrorMessage":false,"timestamp":"2026-12-08T18:36:00Z","message":{"model":"<synthetic>","content":[{"type":"text","text":"No response requested."}]}}"#,
+            r#"{"type":"user","timestamp":"2026-12-08T18:40:00Z","message":{"content":"<task-notification>done"}}"#,
+            r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-08T18:40:04Z","message":{"model":"m","content":"ok"}}"#,
+        ]);
+        // 恢复后同一轮接着做的照常计
+        assert_eq!((s.turns, s.wall_ms, s.model_ms), (1, 5000, 4000));
+    }
+
+    #[test]
+    fn a_long_call_that_returns_or_is_stopped_live_is_timed_in_full() {
+        let hours = 3 * 3_600_000;
+        for result in [
+            r#"{"type":"user","timestamp":"2026-12-08T03:00:10Z","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":"built"}]}}"#,
+            r#"{"type":"user","timestamp":"2026-12-08T03:00:10Z","toolDenialKind":"interrupted","toolUseResult":"[Request interrupted by user for tool use]","message":{"content":[{"type":"tool_result","tool_use_id":"c","is_error":true,"content":"[Request interrupted by user for tool use]"}]}}"#,
+        ] {
+            let s = stats_of(&[
+                r#"{"type":"user","promptId":"p","timestamp":"2026-12-08T00:00:00Z","message":{"content":"go"}}"#,
+                CALL,
+                result,
+            ]);
+            assert_eq!((s.wall_ms, s.tool_ms), (hours + 10_000, hours));
+        }
     }
 
     #[test]
