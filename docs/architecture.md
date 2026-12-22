@@ -165,7 +165,8 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 - `reasoning` 是 output 里的推理部分：Codex 的 `reasoning_output_tokens`，dsh / pfh 的 `reasoningTokens`（截到不超过 output：pfh 有时报的是估值）；Claude Code 不报。
 - 工具调用失败只看 `Tool.status`（`Tool::failed`），不解析输出。会话页的上下文视图另认 shell 输出里的退出标记，所以它的失败数可以更多，见 [adr/0007](adr/0007-session-family-and-failure-rules.md)。
 - 模型时间 = 一步最后一条 assistant 事件 − 这步开始前最后一个事件（含思考与流式输出）；工具时间 = tool_result − tool_call；
-  turn 墙钟 = 显式时长（Claude Code `durationMs`）或 turn 内首尾之差。都是从时间戳推的近似。
+  turn 墙钟优先用显式时长（Claude Code `durationMs`），否则累加每段首尾之差。Claude Code 的 `stop_hook_summary` 结束一段，同一轮的下一条带时间戳的事件另起一段，不计中间等待后台通知的时间。回放的压缩摘要不把计时起点拨到上一条事件之前。都是从时间戳推的近似。
+- 同一台机器上的 Claude Code 原件与 SSH 镜像，只有会话文件名和快照 tree 都相同时才在会话视图和统计里合并；原始归档不变。
 - shell 程序（`harl-core::programs`，算法移植自 dsh-context）：按 shell 语法切段（引号、heredoc、`$()` / 括号深度、注释；PowerShell 另认反引号、here-string、`<# #>`），
   每段剥掉重定向、`cd X &&`、`VAR=val` / export、包装命令（env、sudo、time、nohup、nice、timeout……）后取第一个词，去路径和 .exe；关键字、函数定义、子 shell 记作 `shell` / `pwsh`。
   一次调用里的程序去重后各计一次，调用失败记到每个程序的 `failures`。Codex 的 `shell_command` / `exec_command` 工作目录是盘符路径时按 PowerShell 解析。

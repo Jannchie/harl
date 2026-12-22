@@ -4,7 +4,7 @@
 //! - step 的模型时间 = 这一步最后一条 assistant 事件的 ts − 这一步开始前最后一个事件的 ts（tool_result / 用户输入）。
 //!   含思考和流式输出的全过程。
 //! - 工具时间 = tool_result.ts − tool_call.ts，按 call_id 配对。
-//! - turn 的墙钟时间 = turn_completed 里显式给的时长（`duration_ms`），没有就 turn 内首尾事件之差。
+//! - turn 的墙钟时间优先用显式时长（`duration_ms`），没有就按停止事件分段，累加每段首尾事件之差。
 //! - usage 每步取最后一份（Claude Code 同一 requestId 的每行都带一份快照，pfh 在 step_completed 上）。
 //! - 推理强度 / skill 按步归属：一步取它第一条带这个字段的模型事件。
 //! - skill 加载、shell 程序按事件归属到当时的 turn：加载见 composition::SkillLoad，程序见 programs（调用时计数，结果失败记 failures）。
@@ -317,7 +317,7 @@ impl Signals {
 }
 
 /// SessionStats 的口径版本：本文件的算法或任何 normalizer 的输出口径变了就 +1，index.db 里按 tree 缓存的旧统计自动作废
-pub const STATS_VERSION: u32 = 19;
+pub const STATS_VERSION: u32 = 20;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct SessionStats {
@@ -413,7 +413,7 @@ struct Pending {
 struct TurnAcc {
     id: String,
     stat: TurnStat,
-    first_ts: Option<DateTime<Utc>>,
+    segment_start: Option<DateTime<Utc>>,
     last_ts: Option<DateTime<Utc>>,
     /// turn_completed 显式给的时长
     explicit_ms: Option<u64>,
@@ -443,7 +443,9 @@ pub struct Folder {
 
 impl Folder {
     pub fn push(&mut self, ev: &Event) {
-        if let Some(ts) = ev.ts {
+        // 回放的压缩摘要可能带着几小时前的时间戳，不把当前请求的起点拨回去。
+        let clock_ts = if ev.compact_summary() && ev.ts.is_some() { ev.ts.max(self.last_ts) } else { ev.ts };
+        if let Some(ts) = clock_ts {
             self.out.first_ts.get_or_insert(ts);
             self.out.last_ts = Some(ts);
         }
@@ -464,9 +466,14 @@ impl Folder {
         if let Some(cur) = &mut self.turn
             && ev.turn.is_some()
         {
-            if let Some(ts) = ev.ts {
-                cur.first_ts.get_or_insert(ts);
+            if let Some(ts) = clock_ts {
+                cur.stat.ts.get_or_insert(ts);
+                cur.segment_start.get_or_insert(ts);
                 cur.last_ts = Some(ts);
+            }
+            // stop_hook_summary 后仍可能收到后台通知，沿用原 turn；两段之间不计时。
+            if ev.kind == Kind::Hook {
+                cur.close_segment();
             }
             if ev.kind == Kind::TurnCompleted {
                 cur.explicit_ms = ev.duration_ms;
@@ -624,8 +631,8 @@ impl Folder {
             self.out.last_user = Some(one_line(t, LAST_USER_CHARS));
         }
 
-        if ev.ts.is_some() {
-            self.last_ts = ev.ts;
+        if clock_ts.is_some() {
+            self.last_ts = clock_ts;
         }
     }
 
@@ -641,9 +648,11 @@ impl Folder {
         if let Some(done) = cur.step.take() {
             finish_step(&mut cur.stat, &mut self.out, &mut self.steps_mix, done);
         }
+        cur.close_segment();
         cur.stat.id = cur.id;
-        cur.stat.ts = cur.first_ts;
-        cur.stat.wall_ms = cur.explicit_ms.unwrap_or_else(|| ms_between(cur.first_ts, cur.last_ts));
+        if let Some(ms) = cur.explicit_ms {
+            cur.stat.wall_ms = ms;
+        }
         self.out.wall_ms += cur.stat.wall_ms;
         self.out.turns += 1;
         self.out.turn_stats.push(cur.stat);
@@ -675,7 +684,11 @@ impl Folder {
 
 impl TurnAcc {
     fn new(id: String) -> Self {
-        Self { id, stat: TurnStat::default(), first_ts: None, last_ts: None, explicit_ms: None, step: None }
+        Self { id, stat: TurnStat::default(), segment_start: None, last_ts: None, explicit_ms: None, step: None }
+    }
+
+    fn close_segment(&mut self) {
+        self.stat.wall_ms += ms_between(self.segment_start.take(), self.last_ts.take());
     }
 }
 
@@ -724,6 +737,32 @@ mod tests {
     fn stats_of(lines: &[&str]) -> SessionStats {
         let evs = normalize::run(&claude::PROVIDER, "/h/.claude/projects/p/s.jsonl", lines);
         session_stats(&evs)
+    }
+
+    #[test]
+    fn claude_stops_between_notifications_but_keeps_long_running_work() {
+        let s = stats_of(&[
+            r#"{"type":"user","promptId":"p","timestamp":"2026-12-08T00:00:00Z","message":{"content":"go"}}"#,
+            r#"{"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-08T02:00:00Z"}"#,
+            r#"{"type":"user","timestamp":"2026-12-13T00:00:00Z","message":{"content":"<task-notification>done"}}"#,
+            r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-13T00:00:04Z","message":{"content":"ok"}}"#,
+            r#"{"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-13T00:00:05Z"}"#,
+            r#"{"type":"user","timestamp":"2026-12-14T00:00:00Z","message":{"content":"<task-notification>end"}}"#,
+        ]);
+        assert_eq!((s.turns, s.steps, s.wall_ms), (1, 1, 7_205_000));
+        assert_eq!(s.turn_stats[0].wall_ms, s.wall_ms);
+    }
+
+    #[test]
+    fn replayed_compact_summary_does_not_backdate_work() {
+        let s = stats_of(&[
+            r#"{"type":"system","subtype":"compact_boundary","timestamp":"2026-12-13T00:00:00Z"}"#,
+            r#"{"type":"user","isCompactSummary":true,"timestamp":"2026-12-08T00:00:00Z","message":{"content":"summary"}}"#,
+            r#"{"type":"attachment","attachment":{"type":"skill_listing"},"timestamp":"2026-12-13T00:00:01Z"}"#,
+            r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-13T00:00:05Z","message":{"content":"ok"}}"#,
+        ]);
+        assert_eq!(s.wall_ms, 5000);
+        assert_eq!(s.turn_stats[0].ts, s.first_ts);
     }
 
     #[test]
