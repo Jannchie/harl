@@ -288,9 +288,6 @@ async fn auto_update(up: Arc<Updater>, state: Shared) {
 /// 后台循环、`harl cloud upload`、`harl cloud preview` 都用它，三处认出来的一样
 pub fn chosen_projects(data_dir: &std::path::Path, c: &config::CloudConfig) -> cloud::Projects {
     let projects = cloud::Projects::new(c.project_dirs());
-    if c.project_repos().next().is_none() {
-        return projects;
-    }
     let repos = std::sync::Arc::new(crate::repo::Repos::open(data_dir));
-    projects.with_repos(c.project_repos(), std::sync::Arc::new(move |cwd: &str| repos.of(cwd)))
+    projects.with_repos(c.project_repos(), std::sync::Arc::new(move |path: &str| repos.id_of(path)))
 }

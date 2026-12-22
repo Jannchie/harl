@@ -8,16 +8,19 @@
 //! - usage 每步取最后一份（Claude Code 同一 requestId 的每行都带一份快照，pfh 在 step_completed 上）。
 //! - 推理强度 / skill 按步归属：一步取它第一条带这个字段的模型事件。
 //! - skill 加载、shell 程序按事件归属到当时的 turn：加载见 composition::SkillLoad，程序见 programs（调用时计数，结果失败记 failures）。
+//! - 工具调用动到的地方按 turn 累计，见 places。
 //! - 上下文组成见 composition：每步的估算按这步的实际 prompt 校准后累加（billed 的输入按类别拆开），会话末尾另记当前上下文。
 
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::churn::{self, Churn};
 use crate::composition::{self, Composer, Mix};
 use crate::event::{Event, Kind, Review, Role, Signal, ToolCategory, Usage, Verdict};
+use crate::places::{self, Places};
 use crate::programs;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -280,6 +283,9 @@ pub struct TurnStat {
     /// 编辑工具增删的行数和字符数，只算成功的调用（见 churn）
     #[serde(default, skip_serializing_if = "Churn::is_empty")]
     pub churn: Churn,
+    /// 工具调用动到的地方（见 places）。只在本机用来认 turn 属于哪个项目，不上传
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub places: Places,
 }
 
 /// 协作节点的计数（见 event::Signal）
@@ -311,7 +317,7 @@ impl Signals {
 }
 
 /// SessionStats 的口径版本：本文件的算法或任何 normalizer 的输出口径变了就 +1，index.db 里按 tree 缓存的旧统计自动作废
-pub const STATS_VERSION: u32 = 17;
+pub const STATS_VERSION: u32 = 19;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct SessionStats {
@@ -431,6 +437,8 @@ pub struct Folder {
     pending: HashMap<String, Pending>,
     composer: Composer,
     steps_mix: Vec<StepMix>,
+    /// 事件里最近一次写的工作目录
+    cwd: Option<String>,
 }
 
 impl Folder {
@@ -438,6 +446,11 @@ impl Folder {
         if let Some(ts) = ev.ts {
             self.out.first_ts.get_or_insert(ts);
             self.out.last_ts = Some(ts);
+        }
+        if let Some(cwd) = ev.ext.get("cwd").and_then(Value::as_str)
+            && self.cwd.as_deref() != Some(cwd)
+        {
+            self.cwd = Some(cwd.to_string());
         }
         // turn 边界
         match (&ev.turn, &mut self.turn) {
@@ -524,6 +537,8 @@ impl Folder {
                         for p in &progs {
                             record_use(&mut cur.stat.programs, p, ev.ts, None);
                         }
+                        let input = tool.input.as_ref();
+                        places::record_call(&mut cur.stat.places, &tool.name, category, input, self.cwd.as_deref());
                     }
                     let churn = churn::of_call(&tool.name, category, tool.input.as_ref());
                     let p = Pending { ts: ev.ts, name: tool.name.clone(), category, programs: progs, churn };
@@ -583,6 +598,9 @@ impl Folder {
         // dsh run_code 派发的嵌套调用：派发事件自带成败
         if let Some(c) = churn::of_dispatch(&ev.ext) {
             self.add_churn(&c);
+        }
+        if let Some(cur) = &mut self.turn {
+            places::record_dispatch(&mut cur.stat.places, &ev.ext, self.cwd.as_deref());
         }
 
         // 上下文组成、skill 加载

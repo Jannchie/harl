@@ -21,7 +21,7 @@ machines/<机器>.json
 ## 仓库结构
 
 ```
-crates/harl-core   库：hash / pack / store（raw 层）、event / normalize（canonical 层）、stats / composition / programs / resume（派生统计）
+crates/harl-core   库：hash / pack / store（raw 层）、event / normalize（canonical 层）、stats / composition / programs / places / resume（派生统计）
 crates/harl        CLI 二进制，含 serve（axum；web 的构建产物用 rust-embed 嵌进去）
 web                Vue 3 + Vite + TS + UnoCSS 的 UI：按项目分组的会话侧栏、对话 / 事件两种视图、用量仪表盘
 cloud              harl cloud 的服务端（Cloudflare Worker + D1）和它的 web app，见 cloud.md
@@ -36,7 +36,7 @@ docs/adr/          架构决策记录
 harl-core   hash ← pack ← store          raw 层：不知道 provider，也不知道事件。store/ 下 manifest（记录与"最新"规则）、
                                          derived（派生缓存表与 GC）是它的两个子模块
             event ← normalize ← resume   canonical 层：normalize 只用 store 的 Record
-            event ← composition / programs ← stats ← resume
+            event ← composition / programs / places ← stats ← resume
 
 harl        main      只有 clap 定义、分发和各子命令的打印
             daemon    serve / agent 的常驻部分：监听 + capture、同步、预热、上传到 cloud、自动更新；有 UI 时起 serve
@@ -49,7 +49,7 @@ harl        main      只有 clap 定义、分发和各子命令的打印
             head      会话头                            cloud    harl cloud 的客户端：要上传的小时桶（纯计算）、
             sync / update / service / config                     登录 / 登出、上传一轮。不碰存储，见 cloud.md
             term      终端输出约定                      common   harl 与 harlw 共用（数据目录、退出码……）
-            repo      工作目录 → git 仓库（远端地址），结果记在数据目录的 repos.json；只读文件，不碰存储
+            repo      路径 → git 仓库（远端地址），结果记在数据目录的 repos.json；只读文件，不碰存储
 
 web/src     locales ← i18n、api ← lib ← components ← views ← 入口（main / router / App）
             api.ts    契约类型和 fetch，不带界面文案；给人看的错误文案在 lib/errors.ts
@@ -175,6 +175,8 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 - 改动量（`harl-core::churn`）：编辑工具增删的行数、字符数，只算成功的调用，按结果所在的 turn 记。Claude Code 优先用结果里的 `toolUseResult.structuredPatch`
   （新建文件是 `type: create` 的 `content`），没有就看参数；`apply_patch` 的补丁也认嵌在 Codex shell / exec 里的（heredoc 或 JS 字符串）；
   dsh 不看 run_code 的代码，看它派发的嵌套调用（`tool/*-dispatch`）。shell 命令改的文件不计。只有 harl cloud 的上传用到，仪表盘还没显示。
+- 动到的地方（`harl-core::places`）：每个 turn 的工具调用碰了哪些目录，编辑和别的触碰分开计。只有 harl cloud 用它把 turn 归到项目
+  （规则见 [cloud.md](cloud.md) 的「项目」）；仪表盘、会话列表和 MCP 仍按会话启动的目录归。路径不上传。
 - 上下文组成（`harl-core::composition`）：重放事件流，口径同下面的上下文视图（七类、同样的字符估算和校准），每步在第一条模型事件之前拍快照，
   按这步的实际 prompt 校准后累加到 turn 的 `composition`；会话末尾另记当前上下文（最后一次请求的 prompt + 之后新增的估算）。
   和 web 的已知偏差：图片不估；快照点按 stats 的步边界（pfh 不带 assistant 角色的工具调用会晚一条）；都会在校准时被吸收（complete 时按比例摊开，否则落进 other）。

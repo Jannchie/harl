@@ -1,8 +1,10 @@
 //! harl cloud 的客户端一侧（docs/cloud.md）：要上传的内容（`rollup`，纯计算）、哪些项目带着名字上传（`projects`）、
+//! 每个 turn 归哪个项目（`attribution`）、
 //! 和云服务说话（`client`）、本机的登录凭据（`state`）。这里把它们接成登录、登出和上传。
 //!
 //! 整个模块不碰存储也不读配置：机器 id、数据目录、服务地址、选了的项目都由调用方给（`scripts/check-arch.mjs` 守着）。
 
+mod attribution;
 mod client;
 mod projects;
 mod rollup;

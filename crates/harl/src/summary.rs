@@ -507,6 +507,7 @@ impl Filter {
             review: t.review.clone(),
             skills: t.skills.clone(),
             programs: t.programs.clone(),
+            places: t.places.clone(),
             composition,
             ..*t
         }))

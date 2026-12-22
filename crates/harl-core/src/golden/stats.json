@@ -190,6 +190,11 @@
         "id": "p1",
         "model_ms": 9000,
         "peak_ctx": 1430,
+        "places": {
+          "E:/proj": {
+            "touches": 1
+          }
+        },
         "programs": {
           "cargo": {
             "failures": 1,
@@ -467,6 +472,12 @@
         "id": "t1",
         "model_ms": 7000,
         "peak_ctx": 80,
+        "places": {
+          "E:/proj": {
+            "edits": 1,
+            "touches": 1
+          }
+        },
         "programs": {
           "grep": {
             "failures": 1,
@@ -876,5 +887,5 @@
     "turns": 1,
     "wall_ms": 6000
   },
-  "stats_version": 17
+  "stats_version": 19
 }

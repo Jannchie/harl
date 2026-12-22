@@ -3,7 +3,7 @@
 //! 仪表盘按它把目录归成一个项目，选了要上传的项目也按它认，不用把每个目录都列出来。
 //!
 //! 目录删掉以后就读不到 `.git` 了（用完即删的 worktree 尤其如此），所以认出来的结果记在
-//! `<data_dir>/repos.json`：目录还在时记下，删了之后查它。缓存出现之前就删掉的目录，往上找到还在的那一层再认。
+//! `<data_dir>/repos.json`：目录还在时记下（记的是 `.git` 所在的那一层），删了之后往上逐层查它，查到还在的那一层就再认。
 //! 地址只在本机用：上传的始终是用户起的项目名。
 
 use std::collections::{BTreeMap, HashMap};
@@ -56,25 +56,30 @@ pub fn name_of(repo: &str) -> &str {
 
 /// 从 `dir` 往上找 `.git`，读它（worktree 和子模块顺着指向找到真正的仓库）的远端地址
 pub fn origin_of(dir: &Path) -> Option<String> {
-    let git = git_dir(dir)?;
-    let config = std::fs::read_to_string(common_dir(&git).join("config")).ok()?;
+    dir.ancestors().find(|d| has_git(d)).and_then(origin_at)
+}
+
+/// `dir` 是不是一个仓库的根。空壳的 `.git` 目录（仓库删剩下的）git 自己也不认，接着往上找
+fn has_git(dir: &Path) -> bool {
+    let g = dir.join(".git");
+    g.is_file() || g.join("HEAD").exists() || g.join("config").exists()
+}
+
+/// `root` 下的 `.git` 的远端地址
+fn origin_at(root: &Path) -> Option<String> {
+    let config = std::fs::read_to_string(common_dir(&git_dir(root)?).join("config")).ok()?;
     remote_url(&config).and_then(|u| normalize(&u))
 }
 
-/// `dir` 和它的上层里第一个 `.git`：目录就是它；文件（worktree、子模块）里写着 `gitdir: <路径>`
-fn git_dir(dir: &Path) -> Option<PathBuf> {
-    for d in dir.ancestors() {
-        let g = d.join(".git");
-        if g.is_dir() {
-            return Some(g);
-        }
-        if g.is_file() {
-            let text = std::fs::read_to_string(&g).ok()?;
-            let to = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
-            return Some(d.join(to));
-        }
+/// `root` 下的 `.git`：目录就是它；文件（worktree、子模块）里写着 `gitdir: <路径>`
+fn git_dir(root: &Path) -> Option<PathBuf> {
+    let g = root.join(".git");
+    if g.is_file() {
+        let text = std::fs::read_to_string(&g).ok()?;
+        let to = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
+        return Some(root.join(to));
     }
-    None
+    Some(g)
 }
 
 /// worktree 的 gitdir 里有 `commondir` 指回主仓库的 `.git`；配置在那边
@@ -110,13 +115,23 @@ fn remote_url(config: &str) -> Option<String> {
 /// 同一个目录多久之内不再重新认一次：仪表盘每次刷新都要把全部会话过一遍
 const FRESH: Duration = Duration::from_secs(300);
 
+/// 一个路径所在的仓库
+#[derive(Clone)]
+struct Repo {
+    /// `.git` 所在目录的键；从 repos.json 查到的是记下的那一层
+    root: String,
+    /// 远端地址；没有远端、读不了就是 None
+    origin: Option<String>,
+}
+
 /// 带缓存的认法。`of` 线程安全，serve 里各个请求共用一个
 pub struct Repos {
     file: Option<PathBuf>,
     /// 目录的键 → 认出来的仓库；落盘的那份
     known: Mutex<BTreeMap<String, String>>,
-    /// 进程内的：目录的键 → (什么时候认的, 结果)，没认出来的也记，免得反复去读
-    recent: Mutex<HashMap<String, (Instant, Option<String>)>>,
+    /// 进程内的：路径的键 → (什么时候认的, 结果)，没认出来的也记，免得反复去读。经过的每一层都记，
+    /// 同一个仓库里的几千个路径只有各自的那几层要碰文件
+    recent: Mutex<HashMap<String, (Instant, Option<Repo>)>>,
 }
 
 impl Repos {
@@ -129,35 +144,50 @@ impl Repos {
 
     /// 这个工作目录属于哪个仓库
     pub fn of(&self, cwd: &str) -> Option<String> {
-        let key = path_key(cwd);
-        if key.is_empty() {
+        self.find(cwd)?.origin
+    }
+
+    /// 认仓库用的标识：远端地址，没有远端的仓库是它的目录。文件的路径也行
+    pub fn id_of(&self, path: &str) -> Option<String> {
+        self.find(path).map(|r| r.origin.unwrap_or(r.root))
+    }
+
+    /// 从 `path` 往上逐层找：有 `.git` 的那一层就是；已经不在了的层查记下的
+    fn find(&self, path: &str) -> Option<Repo> {
+        if path_key(path).is_empty() {
             return None;
         }
         let mut recent = self.recent.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some((at, hit)) = recent.get(&key)
-            && at.elapsed() < FRESH
-        {
-            return hit.clone();
-        }
-        let hit = self.resolve(cwd, &key);
-        recent.insert(key, (Instant::now(), hit.clone()));
-        hit
-    }
-
-    fn resolve(&self, cwd: &str, key: &str) -> Option<String> {
-        let dir = Path::new(cwd);
-        if dir.is_dir() {
-            let hit = origin_of(dir);
-            if let Some(repo) = &hit {
-                self.remember(key, repo);
+        let mut passed = Vec::new();
+        let mut hit = None;
+        for dir in Path::new(path).ancestors() {
+            let key = path_key(&dir.to_string_lossy());
+            if let Some((at, r)) = recent.get(&key)
+                && at.elapsed() < FRESH
+            {
+                hit = r.clone();
+                break;
             }
-            return hit;
+            passed.push(key.clone());
+            if has_git(dir) {
+                let origin = origin_at(dir);
+                if let Some(repo) = &origin {
+                    self.remember(&key, repo);
+                }
+                hit = Some(Repo { root: key, origin });
+                break;
+            }
+            let known = || self.known.lock().unwrap_or_else(|p| p.into_inner()).get(&key).cloned();
+            if !dir.exists()
+                && let Some(repo) = known()
+            {
+                hit = Some(Repo { root: key, origin: Some(repo) });
+                break;
+            }
         }
-        // 目录已经没了：先查记下的，再从还在的上层认（删掉的 worktree 常常就在仓库里面）
-        if let Some(repo) = self.known.lock().unwrap_or_else(|p| p.into_inner()).get(key) {
-            return Some(repo.clone());
-        }
-        dir.ancestors().skip(1).find(|d| d.is_dir()).and_then(origin_of)
+        let now = Instant::now();
+        recent.extend(passed.into_iter().map(|key| (key, (now, hit.clone()))));
+        hit
     }
 
     fn remember(&self, key: &str, repo: &str) {
@@ -246,8 +276,27 @@ mod tests {
         // 删掉 worktree 之后，新开的进程查记下的
         std::fs::remove_dir_all(&wt).unwrap();
         assert_eq!(Repos::open(&root).of(&wt.to_string_lossy()), want);
+        assert_eq!(Repos::open(&root).of(&wt.join("src/x.rs").to_string_lossy()), want);
         // 从没认过、已经删掉的仓库内目录：往上找还在的那层
         assert_eq!(Repos::open(&root).of(&main.join(".claude/worktrees/gone").to_string_lossy()), want);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// 没有远端的仓库：仪表盘不按仓库归，但认得出是同一个地方；文件的路径也能认
+    #[test]
+    fn repositories_without_a_remote() {
+        let root = temp("local");
+        std::fs::create_dir_all(root.join("a/.git")).unwrap();
+        std::fs::create_dir_all(root.join("a/src")).unwrap();
+        std::fs::write(root.join("a/.git/config"), "[core]\n\tbare = false\n").unwrap();
+        std::fs::write(root.join("a/src/x.rs"), "").unwrap();
+        let repos = Repos::open(&root);
+        let file = root.join("a/src/x.rs");
+        assert_eq!(repos.of(&file.to_string_lossy()), None);
+        assert_eq!(repos.id_of(&file.to_string_lossy()), Some(path_key(&root.join("a").to_string_lossy())));
+        // 只剩个空壳的 `.git` 不是仓库
+        std::fs::create_dir_all(root.join("b/.git/info")).unwrap();
+        assert_eq!(repos.id_of(&root.join("b").to_string_lossy()), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

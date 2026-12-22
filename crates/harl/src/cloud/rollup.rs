@@ -8,7 +8,8 @@
 //!
 //! 归属和本地仪表盘同一口径（`summary::build`）：一个 turn 的全部数字记在它开始的那个小时，跨整点不拆；
 //! 没有时间戳的 turn 不计。所以 `usage` / `activity` 的全部桶加起来等于不带过滤的仪表盘合计（测试守着）。
-//! 按项目的两张表是同一批数字里属于所选项目的那部分，归属规则一样：它们永远是前两张表的子集。
+//! 按项目的两张表是同一批数字里属于所选项目的那部分，一个 turn 整个归一个项目（`attribution`）、会话数记在
+//! 它第一个 turn 的项目上：所以各项目加起来也不超过前两张表对应的行。
 
 use std::collections::BTreeMap;
 
@@ -18,6 +19,7 @@ use serde::Serialize;
 use harl_core::churn::Churn;
 use harl_core::stats::{ModelAgg, STATS_VERSION, TurnStat};
 
+use super::attribution::attribute;
 use super::projects::Projects;
 use crate::derived::Snapshot;
 
@@ -108,7 +110,7 @@ pub struct Upload {
     /// 全部会话，不管属于哪个项目
     pub usage: Vec<UsageRow>,
     pub activity: Vec<ActivityRow>,
-    /// 只有属于所选项目的会话；一个项目都没选就是空的
+    /// 只有属于所选项目的 turn；一个项目都没选就是空的
     pub project_usage: Vec<ProjectUsageRow>,
     pub project_activity: Vec<ProjectActivityRow>,
 }
@@ -120,20 +122,22 @@ fn hour_of(ts: DateTime<Utc>) -> DateTime<Utc> {
 
 /// 全部最新快照 → 上传内容。每条记录带着采集它的机器，所以拉下来的别的机器的会话记在那台机器名下，
 /// 两台机器都上报同一份数据也只是覆盖成相同的值。
-/// `projects` 是用户选了要带着名字上传的项目：工作目录落在其中的会话，同样的数字再按项目名记一份
+/// `projects` 是用户选了要带着名字上传的项目：归到其中的 turn，同样的数字再按项目名记一份
 pub fn rollup(snapshots: &[Snapshot], projects: &Projects) -> Upload {
     let mut usage: BTreeMap<(&str, DateTime<Utc>, &str, &str), ModelAgg> = BTreeMap::new();
     let mut activity: BTreeMap<(&str, DateTime<Utc>, &str), Activity> = BTreeMap::new();
     // 键里多一个项目名，其余和上面两张一样
     let mut project_usage: BTreeMap<(&str, DateTime<Utc>, &str, &str, &str), ModelAgg> = BTreeMap::new();
     let mut project_activity: BTreeMap<(&str, DateTime<Utc>, &str, &str), Activity> = BTreeMap::new();
-    for Snapshot { rec, stats, head } in snapshots {
+    for (Snapshot { rec, stats, .. }, owners) in snapshots.iter().zip(attribute(snapshots, projects)) {
         let (machine, provider) = (rec.machine.as_str(), rec.provider.as_str());
-        let project = projects.of(head.cwd.as_deref());
-        let mut started: Option<DateTime<Utc>> = None;
-        for t in &stats.turn_stats {
+        // 第一个 turn 的时间和项目
+        let mut started: Option<(DateTime<Utc>, Option<&str>)> = None;
+        for (t, project) in stats.turn_stats.iter().zip(owners) {
             let Some(ts) = t.ts else { continue };
-            started = Some(started.map_or(ts, |s| s.min(ts)));
+            if started.is_none_or(|(s, _)| ts < s) {
+                started = Some((ts, project));
+            }
             let hour = hour_of(ts);
             activity.entry((machine, hour, provider)).or_default().add_turn(t);
             if let Some(p) = project {
@@ -146,7 +150,7 @@ pub fn rollup(snapshots: &[Snapshot], projects: &Projects) -> Upload {
                 }
             }
         }
-        if let Some(ts) = started {
+        if let Some((ts, project)) = started {
             let hour = hour_of(ts);
             activity.entry((machine, hour, provider)).or_default().sessions_started += 1;
             if let Some(p) = project {
@@ -489,6 +493,49 @@ mod tests {
         assert_eq!(up.activity.len(), 2);
         drop(store);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // 一个会话先后做两个项目：各轮的数字归各轮的项目，会话只记在第一轮的项目上；各项目加起来不超过合计，
+    // 合计和没选项目时一样，动过的路径一个字都不出现在上传内容里
+    #[test]
+    fn a_session_split_between_projects() {
+        let at_place = |hour: u32, input: u64, dir: &str| {
+            let mut t = turn(Some(&format!("2026-10-14T{hour:02}:10:00Z")), "x", input);
+            t.places = [(dir.to_string(), harl_core::places::Touch { edits: 1, touches: 0 })].into();
+            t
+        };
+        let turns = vec![
+            at_place(9, 1, "E:/code/pulse/secret-dir"),
+            at_place(9, 2, "E:/code/sweep"),
+            at_place(10, 4, "E:/code/sweep/src"),
+            // 没线索：沿用上一轮
+            turn(Some("2026-10-14T10:20:00Z"), "x", 8),
+        ];
+        let snapshots = [
+            in_dir(snapshot("a", "codex", turns), "C:/Users/me"),
+            in_dir(snapshot("a", "codex", vec![at_place(9, 16, "E:/elsewhere")]), "C:/Users/me"),
+        ];
+        let up = rollup(&snapshots, &projects(&[("pulse", &["E:/code/pulse"]), ("sweep", &["E:/code/sweep"])]));
+        assert_eq!(
+            by_project(&up),
+            [
+                ("pulse".to_string(), "14T09".to_string(), 1, 1, 1),
+                ("sweep".to_string(), "14T09".to_string(), 0, 1, 2),
+                ("sweep".to_string(), "14T10".to_string(), 0, 2, 12),
+            ]
+        );
+        // 服务端的检查（cloud/src/ingest.ts 的 within）：同一个桶里各项目之和 ≤ 合计
+        for a in &up.activity {
+            let parts = up.project_activity.iter().filter(|p| (&p.machine, p.hour) == (&a.machine, a.hour));
+            let sum = parts.fold((0, 0, 0), |s, p| {
+                (s.0 + p.counts.sessions_started, s.1 + p.counts.turns, s.2 + p.counts.wall_ms)
+            });
+            assert!(sum.0 <= a.counts.sessions_started && sum.1 <= a.counts.turns && sum.2 <= a.counts.wall_ms);
+        }
+        let plain = rollup(&snapshots, &none());
+        assert_eq!((json!(up.usage), json!(up.activity)), (json!(plain.usage), json!(plain.activity)));
+        let sent = serde_json::to_string(&up).unwrap();
+        assert!(!sent.contains("secret-dir") && !sent.contains("places") && !sent.contains("E:/"));
     }
 
     #[test]
