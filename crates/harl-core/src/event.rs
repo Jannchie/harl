@@ -209,6 +209,9 @@ pub struct Event {
     /// 人和 agent 协作中的节点：插话、打断、上下文压缩
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signal: Option<Signal>,
+    /// 恢复会话时补写的记录：上次中断留下的缺口由它填上，ts 是恢复的时刻，不是事情发生的时刻
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub backfilled: bool,
     /// 哪些字段不是原文给的、是 normalizer 推断的（"turn"、"step"……）
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub inferred: Vec<&'static str>,

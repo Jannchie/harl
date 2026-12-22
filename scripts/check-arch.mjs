@@ -23,7 +23,8 @@ const RUST = [
       composition: ['event', 'normalize'],
       programs: [],
       churn: ['event', 'normalize'],
-      stats: ['event', 'churn', 'composition', 'programs'],
+      places: ['event', 'normalize'],
+      stats: ['event', 'churn', 'composition', 'places', 'programs'],
       resume: ['hash', 'normalize', 'stats', 'store'],
       // 整个模块都是测试
       golden: ['hash', 'normalize', 'stats'],

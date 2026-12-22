@@ -8,6 +8,7 @@ mod golden;
 pub mod hash;
 pub mod normalize;
 mod pack;
+pub mod places;
 pub mod programs;
 pub mod resume;
 pub mod stats;

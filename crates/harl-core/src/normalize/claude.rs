@@ -69,6 +69,11 @@ const INJECTED_PREFIXES: &[&str] = &[
     "[Request interrupted",
 ];
 
+/// 恢复会话时给没等到结果的调用补的结果。`toolDenialKind` 分不出来：用户当场打断的也是 `interrupted`
+const BACKFILLED_RESULT: &str = "[Tool call interrupted: the session ended before this call's result was recorded";
+/// 恢复会话时给没等到回复的消息补的占位回复，模型名是 `<synthetic>`（API 报错的占位也是，但另带 `isApiErrorMessage`）
+const BACKFILLED_REPLY: &str = "No response requested.";
+
 pub struct Normalizer {
     session: String,
     parent: Option<String>,
@@ -315,6 +320,8 @@ impl Normalizer {
 
         if let Some(mut tr) = parts.tool {
             tr.review = review_of(obj);
+            ev.backfilled = tr.failed()
+                && obj.get("toolUseResult").and_then(Value::as_str).is_some_and(|s| s.starts_with(BACKFILLED_RESULT));
             // Agent 调用的结果指向子会话
             if let Some(agent) = obj.get("toolUseResult").and_then(|r| r.get("agentId")).and_then(Value::as_str) {
                 ev.links.push(Link {
@@ -407,6 +414,9 @@ impl Normalizer {
         let parts = Parts::take(&mut m, Role::Assistant);
         ev.text = join_texts(parts.text);
         ev.reasoning = join_texts(parts.thinking);
+        ev.backfilled = ev.model.as_deref() == Some("<synthetic>")
+            && obj.get("isApiErrorMessage").and_then(Value::as_bool) != Some(true)
+            && ev.text.as_deref() == Some(BACKFILLED_REPLY);
         if let Some(t) = parts.tool {
             ev.kind = Kind::ToolCall;
             ev.tool = Some(t);

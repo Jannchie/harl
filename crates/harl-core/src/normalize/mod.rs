@@ -66,15 +66,22 @@ pub fn default_roots(home: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// 去掉被同一会话的新格式文件取代的记录。raw 层照旧全存，只是会话列表 / 统计不重复算
+/// 去掉同一会话的新格式已取代的记录和 Claude 的同机镜像。raw 层照旧全存。
 pub fn live(records: impl IntoIterator<Item = Record>) -> Vec<Record> {
     let records: Vec<Record> = records.into_iter().collect();
     let have: HashSet<(String, String)> = records.iter().map(|r| (r.machine.clone(), r.source.clone())).collect();
+    let mut seen = HashSet::new();
     records
         .into_iter()
         .filter(|r| {
             let newer = by_name(&r.provider).map(|p| (p.superseded_by)(&r.source)).unwrap_or_default();
             !newer.into_iter().any(|n| have.contains(&(r.machine.clone(), n)))
+        })
+        // Windows 的 projects/ssh-… 可能是本机 WSL 会话的逐字节副本。
+        // 只合并同机、同会话 id、同内容的 Claude 日志，不猜内容不同的分支。
+        .filter(|r| {
+            r.provider != claude::PROVIDER.name
+                || seen.insert((r.machine.clone(), file_stem(&r.source).to_owned(), r.tree.clone()))
         })
         .collect()
 }
@@ -520,6 +527,16 @@ mod tests {
             mtime: t,
             captured_at: t,
         }
+    }
+
+    #[test]
+    fn claude_mirror_counts_once_only_for_identical_session_on_same_machine() {
+        let original = rec("claude-code", "m", "/wsl/.claude/projects/p/s.jsonl");
+        let mirror = rec("claude-code", "m", "C:/home/.claude/projects/ssh-s/s.jsonl");
+        let other = rec("claude-code", "m", "/wsl/.claude/projects/p/t.jsonl");
+        let remote = Record { machine: "n".into(), ..mirror.clone() };
+        let fork = Record { tree: "changed".into(), source: "/other/s.jsonl".into(), ..mirror.clone() };
+        assert_eq!(live([original, mirror, other, remote, fork]).len(), 4);
     }
 
     fn dsh(machine: &str, file: &str) -> Record {

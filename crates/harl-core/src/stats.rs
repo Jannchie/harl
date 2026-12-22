@@ -4,20 +4,24 @@
 //! - step 的模型时间 = 这一步最后一条 assistant 事件的 ts − 这一步开始前最后一个事件的 ts（tool_result / 用户输入）。
 //!   含思考和流式输出的全过程。
 //! - 工具时间 = tool_result.ts − tool_call.ts，按 call_id 配对。
-//! - turn 的墙钟时间 = turn_completed 里显式给的时长（`duration_ms`），没有就 turn 内首尾事件之差。
+//! - turn 的墙钟时间优先用显式时长（`duration_ms`），没有就按停止事件分段，累加每段首尾事件之差。
+//! - 恢复会话时补写的记录（`backfilled`）不算时间：它的 ts 是恢复的时刻，墙钟、模型、工具时间都只到中断前最后一个事件。
 //! - usage 每步取最后一份（Claude Code 同一 requestId 的每行都带一份快照，pfh 在 step_completed 上）。
 //! - 推理强度 / skill 按步归属：一步取它第一条带这个字段的模型事件。
 //! - skill 加载、shell 程序按事件归属到当时的 turn：加载见 composition::SkillLoad，程序见 programs（调用时计数，结果失败记 failures）。
+//! - 工具调用动到的地方按 turn 累计，见 places。
 //! - 上下文组成见 composition：每步的估算按这步的实际 prompt 校准后累加（billed 的输入按类别拆开），会话末尾另记当前上下文。
 
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::churn::{self, Churn};
 use crate::composition::{self, Composer, Mix};
 use crate::event::{Event, Kind, Review, Role, Signal, ToolCategory, Usage, Verdict};
+use crate::places::{self, Places};
 use crate::programs;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -280,6 +284,9 @@ pub struct TurnStat {
     /// 编辑工具增删的行数和字符数，只算成功的调用（见 churn）
     #[serde(default, skip_serializing_if = "Churn::is_empty")]
     pub churn: Churn,
+    /// 工具调用动到的地方（见 places）。只在本机用来认 turn 属于哪个项目，不上传
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub places: Places,
 }
 
 /// 协作节点的计数（见 event::Signal）
@@ -311,7 +318,7 @@ impl Signals {
 }
 
 /// SessionStats 的口径版本：本文件的算法或任何 normalizer 的输出口径变了就 +1，index.db 里按 tree 缓存的旧统计自动作废
-pub const STATS_VERSION: u32 = 17;
+pub const STATS_VERSION: u32 = 21;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct SessionStats {
@@ -407,7 +414,7 @@ struct Pending {
 struct TurnAcc {
     id: String,
     stat: TurnStat,
-    first_ts: Option<DateTime<Utc>>,
+    segment_start: Option<DateTime<Utc>>,
     last_ts: Option<DateTime<Utc>>,
     /// turn_completed 显式给的时长
     explicit_ms: Option<u64>,
@@ -431,13 +438,22 @@ pub struct Folder {
     pending: HashMap<String, Pending>,
     composer: Composer,
     steps_mix: Vec<StepMix>,
+    /// 事件里最近一次写的工作目录
+    cwd: Option<String>,
 }
 
 impl Folder {
     pub fn push(&mut self, ev: &Event) {
-        if let Some(ts) = ev.ts {
+        // 回放的压缩摘要可能带着几小时前的时间戳，不把当前请求的起点拨回去。
+        let clock_ts = if ev.compact_summary() && ev.ts.is_some() { ev.ts.max(self.last_ts) } else { ev.ts };
+        if let Some(ts) = clock_ts {
             self.out.first_ts.get_or_insert(ts);
             self.out.last_ts = Some(ts);
+        }
+        if let Some(cwd) = ev.ext.get("cwd").and_then(Value::as_str)
+            && self.cwd.as_deref() != Some(cwd)
+        {
+            self.cwd = Some(cwd.to_string());
         }
         // turn 边界
         match (&ev.turn, &mut self.turn) {
@@ -451,9 +467,17 @@ impl Folder {
         if let Some(cur) = &mut self.turn
             && ev.turn.is_some()
         {
-            if let Some(ts) = ev.ts {
-                cur.first_ts.get_or_insert(ts);
+            // 会话在上一个事件之后断了，到恢复之间的时间不计
+            if ev.backfilled {
+                cur.close_segment();
+            } else if let Some(ts) = clock_ts {
+                cur.stat.ts.get_or_insert(ts);
+                cur.segment_start.get_or_insert(ts);
                 cur.last_ts = Some(ts);
+            }
+            // stop_hook_summary 后仍可能收到后台通知，沿用原 turn；两段之间不计时。
+            if ev.kind == Kind::Hook {
+                cur.close_segment();
             }
             if ev.kind == Kind::TurnCompleted {
                 cur.explicit_ms = ev.duration_ms;
@@ -490,7 +514,7 @@ impl Folder {
             if let Some(u) = &ev.usage {
                 s.usage = Some(u.clone());
             }
-            if ev.ts.is_some() {
+            if ev.ts.is_some() && !ev.backfilled {
                 s.last_ts = ev.ts;
             }
         }
@@ -524,6 +548,8 @@ impl Folder {
                         for p in &progs {
                             record_use(&mut cur.stat.programs, p, ev.ts, None);
                         }
+                        let input = tool.input.as_ref();
+                        places::record_call(&mut cur.stat.places, &tool.name, category, input, self.cwd.as_deref());
                     }
                     let churn = churn::of_call(&tool.name, category, tool.input.as_ref());
                     let p = Pending { ts: ev.ts, name: tool.name.clone(), category, programs: progs, churn };
@@ -556,7 +582,7 @@ impl Folder {
                         category: cat,
                         calls: 1,
                         failures: failed as u32,
-                        ms: ms_between(start, ev.ts),
+                        ms: if ev.backfilled { 0 } else { ms_between(start, ev.ts) },
                         last_ts: ev.ts,
                         sessions: 0,
                     };
@@ -584,6 +610,9 @@ impl Folder {
         if let Some(c) = churn::of_dispatch(&ev.ext) {
             self.add_churn(&c);
         }
+        if let Some(cur) = &mut self.turn {
+            places::record_dispatch(&mut cur.stat.places, &ev.ext, self.cwd.as_deref());
+        }
 
         // 上下文组成、skill 加载
         if let Some(load) = self.composer.push(ev) {
@@ -606,8 +635,8 @@ impl Folder {
             self.out.last_user = Some(one_line(t, LAST_USER_CHARS));
         }
 
-        if ev.ts.is_some() {
-            self.last_ts = ev.ts;
+        if clock_ts.is_some() {
+            self.last_ts = clock_ts;
         }
     }
 
@@ -623,9 +652,11 @@ impl Folder {
         if let Some(done) = cur.step.take() {
             finish_step(&mut cur.stat, &mut self.out, &mut self.steps_mix, done);
         }
+        cur.close_segment();
         cur.stat.id = cur.id;
-        cur.stat.ts = cur.first_ts;
-        cur.stat.wall_ms = cur.explicit_ms.unwrap_or_else(|| ms_between(cur.first_ts, cur.last_ts));
+        if let Some(ms) = cur.explicit_ms {
+            cur.stat.wall_ms = ms;
+        }
         self.out.wall_ms += cur.stat.wall_ms;
         self.out.turns += 1;
         self.out.turn_stats.push(cur.stat);
@@ -657,7 +688,11 @@ impl Folder {
 
 impl TurnAcc {
     fn new(id: String) -> Self {
-        Self { id, stat: TurnStat::default(), first_ts: None, last_ts: None, explicit_ms: None, step: None }
+        Self { id, stat: TurnStat::default(), segment_start: None, last_ts: None, explicit_ms: None, step: None }
+    }
+
+    fn close_segment(&mut self) {
+        self.stat.wall_ms += ms_between(self.segment_start.take(), self.last_ts.take());
     }
 }
 
@@ -706,6 +741,78 @@ mod tests {
     fn stats_of(lines: &[&str]) -> SessionStats {
         let evs = normalize::run(&claude::PROVIDER, "/h/.claude/projects/p/s.jsonl", lines);
         session_stats(&evs)
+    }
+
+    #[test]
+    fn claude_stops_between_notifications_but_keeps_long_running_work() {
+        let s = stats_of(&[
+            r#"{"type":"user","promptId":"p","timestamp":"2026-12-08T00:00:00Z","message":{"content":"go"}}"#,
+            r#"{"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-08T02:00:00Z"}"#,
+            r#"{"type":"user","timestamp":"2026-12-13T00:00:00Z","message":{"content":"<task-notification>done"}}"#,
+            r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-13T00:00:04Z","message":{"content":"ok"}}"#,
+            r#"{"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-13T00:00:05Z"}"#,
+            r#"{"type":"user","timestamp":"2026-12-14T00:00:00Z","message":{"content":"<task-notification>end"}}"#,
+        ]);
+        assert_eq!((s.turns, s.steps, s.wall_ms), (1, 1, 7_205_000));
+        assert_eq!(s.turn_stats[0].wall_ms, s.wall_ms);
+    }
+
+    const CALL: &str = r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-08T00:00:10Z","message":{"model":"m","content":[{"type":"tool_use","id":"c","name":"Bash","input":{"command":"cargo build"}}]}}"#;
+
+    #[test]
+    fn a_call_cut_off_by_the_session_ending_is_not_timed_until_the_resume() {
+        let s = stats_of(&[
+            r#"{"type":"user","promptId":"p","timestamp":"2026-12-08T00:00:00Z","message":{"content":"go"}}"#,
+            CALL,
+            r#"{"type":"user","timestamp":"2026-12-08T09:30:00Z","toolDenialKind":"interrupted","toolUseResult":"[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown.]","message":{"content":[{"type":"tool_result","tool_use_id":"c","is_error":true,"content":"[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown.]"}]}}"#,
+            r#"{"type":"assistant","isApiErrorMessage":false,"timestamp":"2026-12-08T09:30:00Z","message":{"model":"<synthetic>","content":[{"type":"text","text":"No response requested."}]}}"#,
+            r#"{"type":"user","promptId":"q","timestamp":"2026-12-08T09:30:20Z","message":{"content":"continue"}}"#,
+            r#"{"type":"assistant","requestId":"r2","timestamp":"2026-12-08T09:30:25Z","message":{"model":"m","content":"ok"}}"#,
+        ]);
+        assert_eq!(s.turn_stats.iter().map(|t| t.wall_ms).collect::<Vec<_>>(), [10_000, 5000]);
+        assert_eq!((s.wall_ms, s.model_ms, s.tool_ms), (15_000, 15_000, 0));
+        assert_eq!((s.tool_calls, s.tool_failures), (1, 1));
+    }
+
+    #[test]
+    fn a_prompt_left_unanswered_by_the_session_ending_is_not_timed_until_the_resume() {
+        let s = stats_of(&[
+            r#"{"type":"user","promptId":"p","timestamp":"2026-12-08T00:00:00Z","message":{"content":"go"}}"#,
+            r#"{"type":"attachment","attachment":{"type":"skill_listing"},"timestamp":"2026-12-08T00:00:01Z"}"#,
+            r#"{"type":"assistant","isApiErrorMessage":false,"timestamp":"2026-12-08T18:36:00Z","message":{"model":"<synthetic>","content":[{"type":"text","text":"No response requested."}]}}"#,
+            r#"{"type":"user","timestamp":"2026-12-08T18:40:00Z","message":{"content":"<task-notification>done"}}"#,
+            r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-08T18:40:04Z","message":{"model":"m","content":"ok"}}"#,
+        ]);
+        // 恢复后同一轮接着做的照常计
+        assert_eq!((s.turns, s.wall_ms, s.model_ms), (1, 5000, 4000));
+    }
+
+    #[test]
+    fn a_long_call_that_returns_or_is_stopped_live_is_timed_in_full() {
+        let hours = 3 * 3_600_000;
+        for result in [
+            r#"{"type":"user","timestamp":"2026-12-08T03:00:10Z","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":"built"}]}}"#,
+            r#"{"type":"user","timestamp":"2026-12-08T03:00:10Z","toolDenialKind":"interrupted","toolUseResult":"[Request interrupted by user for tool use]","message":{"content":[{"type":"tool_result","tool_use_id":"c","is_error":true,"content":"[Request interrupted by user for tool use]"}]}}"#,
+        ] {
+            let s = stats_of(&[
+                r#"{"type":"user","promptId":"p","timestamp":"2026-12-08T00:00:00Z","message":{"content":"go"}}"#,
+                CALL,
+                result,
+            ]);
+            assert_eq!((s.wall_ms, s.tool_ms), (hours + 10_000, hours));
+        }
+    }
+
+    #[test]
+    fn replayed_compact_summary_does_not_backdate_work() {
+        let s = stats_of(&[
+            r#"{"type":"system","subtype":"compact_boundary","timestamp":"2026-12-13T00:00:00Z"}"#,
+            r#"{"type":"user","isCompactSummary":true,"timestamp":"2026-12-08T00:00:00Z","message":{"content":"summary"}}"#,
+            r#"{"type":"attachment","attachment":{"type":"skill_listing"},"timestamp":"2026-12-13T00:00:01Z"}"#,
+            r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-13T00:00:05Z","message":{"content":"ok"}}"#,
+        ]);
+        assert_eq!(s.wall_ms, 5000);
+        assert_eq!(s.turn_stats[0].ts, s.first_ts);
     }
 
     #[test]
