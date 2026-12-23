@@ -15,7 +15,7 @@ use rust_i18n::t;
 use harl_core::normalize;
 use harl_core::store::{Record, Store};
 
-use crate::capture::{self, Changes};
+use crate::capture::{self, Changes, Roots};
 use crate::cloud;
 use crate::config::{self, UpdateConfig};
 use crate::derived;
@@ -135,17 +135,39 @@ struct AfterCapture {
 
 /// 后台线程：启动时 capture 一次，然后监听 roots，会话文件有变化就（防抖后）增量 capture。
 /// 监听器建不起来时先照常 capture 一次，再返回错误：agent 据此非零退出交给守护者退避重启，serve 只警告
-fn watch(state: Shared, roots: Vec<PathBuf>, after: AfterCapture) -> Result<()> {
+/// 默认根隔这么久重新找一次（见 `capture::Roots`）
+const RESCAN: Duration = Duration::from_secs(300);
+
+fn watch(state: Shared, given: Roots, after: AfterCapture) -> Result<()> {
+    let mut roots = given.resolve()?;
     let changes = Changes::watch(&roots);
     capture_now(&state, &roots, &after);
     if let Some(pool) = &after.warm {
         warm(pool, live_records(pool));
     }
-    let changes = changes?;
-    while changes.wait() {
-        capture_now(&state, &roots, &after);
+    let mut changes = changes?;
+    loop {
+        match changes.wait(RESCAN) {
+            None => return Ok(()),
+            Some(true) => capture_now(&state, &roots, &after),
+            Some(false) if given.rescans() => {
+                let Ok(now) = given.resolve() else { continue };
+                if now == roots {
+                    continue;
+                }
+                // 先换监听再扫：扫的同时新根里的写入也能收到。换不了就留着旧的，下一轮再试
+                match Changes::watch(&now) {
+                    Ok(c) => {
+                        changes = c;
+                        roots = now;
+                        capture_now(&state, &roots, &after);
+                    }
+                    Err(e) => warn(format!("{e:#}")),
+                }
+            }
+            Some(false) => {}
+        }
     }
-    Ok(())
 }
 
 /// 两轮上传之间隔多久；进程启动后先等一会儿，让第一轮 capture 先写完
@@ -200,7 +222,7 @@ pub struct Options {
     /// None：不起 HTTP，只采集（`harl agent`）
     pub http: Option<Http>,
     /// Some：后台监听这些目录并增量 capture
-    pub watch_roots: Option<Vec<PathBuf>>,
+    pub watch_roots: Option<Roots>,
     /// Some：后台同步到远端
     pub remote: Option<Remote>,
     /// 新版本检查（UI 上提示）和自动更新
