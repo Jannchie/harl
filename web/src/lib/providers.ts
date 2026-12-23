@@ -54,3 +54,13 @@ export const TOOL_ICON: Record<ToolCategory, string> = {
   meta: 'i-jannchie-sliders',
   other: 'i-jannchie-tools',
 }
+
+/** 接着这个会话干的命令：先进它的工作目录（Claude Code 按目录找会话），再让 agent 续上。
+ * 子 agent 续不了；不认识续接方式的 provider 给 null。`;` 在 PowerShell 和 POSIX shell 里都能连两条命令 */
+export function resumeCommand(provider: string, session: string, cwd: string | null | undefined, sub: boolean): string | null {
+  if (sub || session.startsWith('agent-')) return null
+  const run = provider === 'claude-code' ? `claude --resume ${session}` : provider === 'codex' ? `codex resume ${session}` : null
+  if (!run) return null
+  // 单引号在两种 shell 里都是原样；路径里本身有单引号时宁可不带 cd
+  return cwd && !cwd.includes("'") ? `cd '${cwd}'; ${run}` : run
+}
