@@ -671,7 +671,7 @@ fn main() -> Result<()> {
             mcp::stdio(&mcp::Ctx { store: &store, repos: &repos })
         }
         Cmd::Serve { host, port, open, no_watch, roots } => {
-            let roots = if *no_watch { None } else { Some(capture::roots_or_default(roots)?) };
+            let roots = if *no_watch { None } else { Some(capture::Roots::from_args(roots)) };
             let remote = config.remote.as_ref().map(sync::Remote::new).transpose()?;
             let http = Some(serve::Http { host: host.clone(), port: *port, open: *open });
             daemon::run(
@@ -695,7 +695,7 @@ fn main() -> Result<()> {
                 store,
                 daemon::Options {
                     http: None,
-                    watch_roots: Some(capture::roots_or_default(roots)?),
+                    watch_roots: Some(capture::Roots::from_args(roots)),
                     remote,
                     update: config.update.clone(),
                     cloud_upload: config.cloud.upload,

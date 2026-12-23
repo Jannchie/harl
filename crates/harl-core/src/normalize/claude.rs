@@ -20,6 +20,8 @@
 //! 会话 id 照样记成 `agent-<id>`。路径上看不出父会话时，子 agent 每行都带的 `sessionId`（`isSidechain: true`）
 //! 就是父会话；fork 出来的 agent 首行是 `fork-context-ref`，父会话在 `parentSessionId`。
 
+use std::path::{Path, PathBuf};
+
 use serde_json::{Map, Value};
 
 use super::{
@@ -32,11 +34,23 @@ use crate::hash::{hash, hex};
 
 pub static PROVIDER: Provider = Provider {
     name: "claude-code",
-    owns: |p| p.contains("/.claude/projects/"),
-    default_roots: |home| vec![home.join(".claude").join("projects")],
+    owns: |p| p.contains("/.claude/projects/") || config_projects().is_some_and(|d| p.starts_with(&d)),
+    default_roots,
     new: |path| Box::new(Normalizer::new(path)),
     superseded_by: |_| Vec::new(),
 };
+
+/// `CLAUDE_CONFIG_DIR` 换掉了 `~/.claude` 时，它下面的 `projects/`，写成 source 的形状（`/` 分隔、`/` 结尾）
+fn config_projects() -> Option<String> {
+    let dir = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty())?;
+    Some(format!("{}/", crate::store::source_key(&Path::new(&dir).join("projects"))))
+}
+
+/// `CLAUDE_CONFIG_DIR` 和这个 home 下的 `.claude`；对每个 home 都会带上 `CLAUDE_CONFIG_DIR`，重复的由调用方去掉
+fn default_roots(home: &Path) -> Vec<PathBuf> {
+    let env = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty()).map(PathBuf::from);
+    env.into_iter().chain([home.join(".claude")]).map(|d| d.join("projects")).collect()
+}
 
 /// 这些 attachment 描述的是"模型这一步实际收到了什么"
 const REQUEST_HEADER_ATTACHMENTS: &[&str] = &[

@@ -32,6 +32,31 @@ pub fn roots_or_default(roots: &[PathBuf]) -> Result<Vec<PathBuf>> {
     })
 }
 
+/// 常驻进程监听的根：命令行给了就一直用这些；没给就是各 provider 的默认根，隔一阵重新找一次，
+/// 之后才装上的 agent（先装 harl 再装 Codex）、后来才起来的 WSL 发行版不用重启就能采到
+pub enum Roots {
+    Given(Vec<PathBuf>),
+    Default,
+}
+
+impl Roots {
+    pub fn from_args(roots: &[PathBuf]) -> Self {
+        if roots.is_empty() { Self::Default } else { Self::Given(roots.to_vec()) }
+    }
+
+    pub fn resolve(&self) -> Result<Vec<PathBuf>> {
+        match self {
+            Self::Given(r) => Ok(r.clone()),
+            Self::Default => roots_or_default(&[]),
+        }
+    }
+
+    /// 根会不会变：只有默认根要重新找
+    pub fn rescans(&self) -> bool {
+        matches!(self, Self::Default)
+    }
+}
+
 /// 递归找出所有会话文件（.jsonl 和 .jsonl.zstd，包含子 agent 目录），按 source 去重：同一个文件不管从哪个 root、用什么写法找到都只算一个
 pub fn discover(roots: &[PathBuf]) -> Vec<Found> {
     let mut files: Vec<Found> = roots
@@ -168,14 +193,17 @@ impl Changes {
         Ok(Self { rx, _watchers: (native, poller) })
     }
 
-    /// 阻塞到有变化，再等到安静 QUIET 或者累计 MAX_DELAY。返回 false 表示不会再有信号了
-    pub fn wait(&self) -> bool {
-        if self.rx.recv().is_err() {
-            return false;
+    /// 阻塞到有变化，再等到安静 QUIET 或者累计 MAX_DELAY：Some(true)。
+    /// 过了 `idle` 一直没变化：Some(false)。None 表示不会再有信号了
+    pub fn wait(&self, idle: Duration) -> Option<bool> {
+        match self.rx.recv_timeout(idle) {
+            Ok(()) => {}
+            Err(mpsc::RecvTimeoutError::Timeout) => return Some(false),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return None,
         }
         let start = Instant::now();
         while start.elapsed() < MAX_DELAY && self.rx.recv_timeout(QUIET).is_ok() {}
-        true
+        Some(true)
     }
 }
 
