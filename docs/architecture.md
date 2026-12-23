@@ -119,6 +119,8 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 - HTTP：`harl serve` 的 `POST /mcp`。Streamable HTTP 的无状态用法：一条 JSON-RPC（或 2025-03-26 的一批）对一个 `application/json` 应答，
   不开 SSE、不发 `Mcp-Session-Id`；全是通知时回 202，`GET /mcp` 回 405。只在回环上听，不要登录，但校验 `Origin`：
   没有，或者是 localhost / 127.0.0.1 / [::1] 才放行，别的回 403（防 DNS rebinding）。`MCP-Protocol-Version` 给了但不认识的回 400。
+  这之外 serve 的每个请求（页面、`/api/*`、`/mcp`）还要求 `Host` 是 IP 字面量或 localhost，否则 403：
+  rebinding 时 Host 是攻击者的域名，挡住它，别的网页就读不走会话。
 - stdio：`harl mcp`，一行一条消息，stdout 只走协议。直接打开存储读，不需要 serve 在跑，也不 capture。
 
 协议版本认 2025-11-25、2025-06-18、2025-03-26，客户端要的不认识就回最新的。方法只有 `initialize`、`ping`、`tools/list`、`tools/call`。

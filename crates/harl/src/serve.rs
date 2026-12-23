@@ -465,12 +465,39 @@ fn origin_allowed(origin: Option<&str>) -> bool {
         return false;
     }
     match url.host() {
-        Some(url::Host::Domain(d)) => {
-            d.eq_ignore_ascii_case("localhost") || d.to_ascii_lowercase().ends_with(".localhost")
-        }
+        Some(url::Host::Domain(d)) => is_localhost(d),
         Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
         Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
+    }
+}
+
+fn is_localhost(domain: &str) -> bool {
+    domain.eq_ignore_ascii_case("localhost") || domain.to_ascii_lowercase().ends_with(".localhost")
+}
+
+/// 每个请求的 Host 头只能是 IP 字面量或 localhost。挡 DNS rebinding：别的网站把自己的域名解析到
+/// 127.0.0.1 之后，浏览器会把它当同源，GET 就能读走全部会话；这时 Host 是那个网站的域名。
+/// IP 不限于回环：`--host 0.0.0.0` 时局域网里按 IP 访问照常可用
+fn host_allowed(host: &str) -> bool {
+    let Ok(url) = url::Url::parse(&format!("http://{host}")) else { return false };
+    match url.host() {
+        Some(url::Host::Domain(d)) => is_localhost(d),
+        Some(url::Host::Ipv4(_) | url::Host::Ipv6(_)) => true,
+        None => false,
+    }
+}
+
+async fn local_host_only(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let host = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .or_else(|| req.uri().authority().map(|a| a.as_str()));
+    if host.is_some_and(host_allowed) {
+        next.run(req).await
+    } else {
+        (StatusCode::FORBIDDEN, t!("serve.host_forbidden")).into_response()
     }
 }
 
@@ -500,6 +527,7 @@ fn router(app: App, updater: Arc<Updater>) -> Router {
         .route("/api/sessions/{id}/raw", get(raw))
         .route("/mcp", post(mcp_post).get(mcp_get))
         .fallback(web)
+        .layer(axum::middleware::from_fn(local_host_only))
         .layer(Extension(updater))
         .with_state(app)
 }
@@ -554,6 +582,18 @@ mod tests {
         for bad in [Some("https://evil.example"), Some("null"), Some("http://127.0.0.1.evil.example"), Some("file://")]
         {
             assert!(!origin_allowed(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn host_ip_or_localhost_only() {
+        for ok in
+            ["localhost:7461", "LOCALHOST", "app.localhost:3000", "127.0.0.1:7461", "[::1]:7461", "192.168.1.5:7461"]
+        {
+            assert!(host_allowed(ok), "{ok}");
+        }
+        for bad in ["evil.example:7461", "127.0.0.1.evil.example", "localhost.evil.example", "", "a b"] {
+            assert!(!host_allowed(bad), "{bad}");
         }
     }
 
