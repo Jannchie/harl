@@ -20,6 +20,7 @@ import TimeStamp from '../components/TimeStamp.vue'
 import TurnBlock from '../components/TurnBlock.vue'
 import AtomSpinner from '../components/AtomSpinner.vue'
 import { RButton, RSegmented, vTooltip } from '@roku-ui/vue'
+import { resumeCommand } from '../lib/providers'
 
 // 上下文视图带 ECharts，单独切 chunk：只看对话不用下它
 const ContextView = defineAsyncComponent(() => import('../components/ctx/ContextView.vue'))
@@ -259,6 +260,8 @@ const fullTitle = computed(() => info.value?.title ?? title.value)
 usePageTitle(() => title.value)
 const provider = computed(() => info.value?.provider ?? events.value?.[0]?.provider ?? null)
 const project = computed(() => (info.value ? projectOf(info.value) : null))
+/** 接着这个会话干的命令（复制按钮和信息面板） */
+const resume = computed(() => info.value && resumeCommand(info.value.provider, info.value.session, info.value.cwd, !!info.value.parent_session))
 const metaOpen = ref(false)
 </script>
 
@@ -289,6 +292,7 @@ const metaOpen = ref(false)
           class="shrink-0"
           :options="VIEW_OPTIONS"
         />
+        <RButton v-if="resume" icon="i-jannchie-terminal" :copy="resume" :label="t('session.sessionView.copyResume')" :copied-label="t('session.sessionView.resumeCopied')" />
         <RButton icon="i-jannchie-info" :class="metaOpen ? 'surface-strong' : ''" :label="t('session.sessionView.info')" :aria-expanded="metaOpen" @click="metaOpen = !metaOpen" />
         <a :href="api.rawUrl(id)" target="_blank" rel="noopener" class="icon-btn" v-tooltip="t('session.sessionView.rawJsonl')" :aria-label="t('session.sessionView.rawJsonl')">
           <i class="i-jannchie-file-text" aria-hidden="true" />
@@ -317,6 +321,7 @@ const metaOpen = ref(false)
             <span class="ink-soft">{{ t('common.metric.session') }}</span><span class="font-mono break-all">{{ info.session }}</span>
             <span class="ink-soft">{{ t('session.sessionView.source') }}</span><span class="font-mono break-all">{{ info.source }}</span>
             <template v-if="project?.path"><span class="ink-soft">{{ t('session.sessionView.cwd') }}</span><span class="font-mono break-all">{{ project.path }}</span></template>
+            <template v-if="resume"><span class="ink-soft">{{ t('session.sessionView.resume') }}</span><span class="font-mono break-all select-all">{{ resume }}</span></template>
             <span class="ink-soft">{{ t('session.sessionView.machine') }}</span><span class="num" v-tooltip="info.machine">{{ machineName(info.machine) }}</span>
             <span class="ink-soft">{{ t('session.sessionView.size') }}</span><span class="num">{{ tn('session.sessionView.lines', info.lines) }} · {{ fmtBytes(info.size) }}</span>
             <span class="ink-soft">{{ t('session.sessionView.modified') }}</span><TimeStamp :ts="info.mtime" mode="full" />
