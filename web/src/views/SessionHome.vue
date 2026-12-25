@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { vTooltip } from '@roku-ui/vue'
+import { RTime, vTooltip } from '@roku-ui/vue'
 import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -9,7 +9,6 @@ import { providerDot, providerName } from '../lib/providers'
 import { forest } from '../lib/agents'
 import { bySession, loadSessions, machineName, sessions, sessionsError, status, statusError } from '../lib/sessions'
 import AtomSpinner from '../components/AtomSpinner.vue'
-import TimeStamp from '../components/TimeStamp.vue'
 
 const { t } = useI18n()
 
@@ -95,7 +94,7 @@ const recent = computed(() => forest(sessions.value ?? [], bySession.value).top.
           <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="providerDot(s.provider)" />
           <span class="min-w-0 flex-1 truncate" :class="s.title ? '' : 'ink-soft'">{{ s.title ?? s.session }}</span>
           <span class="shrink-0 truncate text-xs ink-soft max-sm:hidden">{{ projectOf(s).label }}</span>
-          <TimeStamp :ts="s.mtime" mode="rel" class="w-20 shrink-0 text-right text-xs ink-soft" />
+          <RTime :value="s.mtime" class="w-20 shrink-0 whitespace-nowrap text-right text-xs ink-soft tabular-nums" />
         </RouterLink>
       </div>
     </template>
