@@ -1095,8 +1095,8 @@ mod tests {
     /// 超过一个 frame（4 MiB），每行都不同
     fn big() -> Vec<u8> {
         let mut v = Vec::new();
-        for i in 0..120_000u32 {
-            writeln!(v, "{{\"i\":{i},\"t\":\"{}\"}}", "x".repeat((i % 50) as usize)).unwrap();
+        for i in 0..12_000u32 {
+            writeln!(v, "{{\"i\":{i},\"t\":\"{}\"}}", "x".repeat((i % 50) as usize * 16)).unwrap();
         }
         assert!(v.len() > 4 << 20);
         v
@@ -1156,7 +1156,7 @@ mod tests {
         assert_eq!(rec(&latest, &store, samples[0].0).lines, 0);
         assert_eq!(rec(&latest, &store, samples[1].0).lines, 2);
         assert_eq!(rec(&latest, &store, samples[2].0).lines, 2);
-        assert_eq!(rec(&latest, &store, samples[3].0).lines, 120_000);
+        assert_eq!(rec(&latest, &store, samples[3].0).lines, 12_000);
 
         // 第二轮：内容一样 Unchanged；追加一行 Changed，只多存新行、新的最后一块和新 tree
         let mut batch = store.batch().unwrap();
@@ -1248,13 +1248,13 @@ mod tests {
         let mut store = Store::open(t.0.clone()).unwrap();
         let src = "/h/.claude/projects/p/big.jsonl";
         let first = capture_all(&mut store, &[(src, big())]);
-        // 12 万行 = 118 块（117 满 + 1 个 192 行的尾块）+ 顶层
-        assert_eq!(first.new_chunks, 120_000 + 118 + 1);
+        // 1.2 万行 = 12 块（11 满 + 1 个 736 行的尾块）+ 顶层
+        assert_eq!(first.new_chunks, 12_000 + 12 + 1);
 
         let mut grown = big();
         grown.extend_from_slice(b"{\"z\":1}\n");
         let done = capture_all(&mut store, &[(src, grown.clone())]);
-        // 增量 = 新行 + 重写的尾块（193 × 32 B）+ 顶层（118 × 32 B），远小于平铺时的 3.7 MiB
+        // 增量 = 新行 + 重写的尾块（737 × 32 B）+ 顶层（12 × 32 B），远小于平铺时的 375 KiB
         assert_eq!(done.new_chunks, 3);
         assert!(done.stored_bytes < 64 << 10, "stored {} bytes", done.stored_bytes);
         assert_reconstructs(&store, &[(src, grown)]);
@@ -1666,7 +1666,7 @@ mod tests {
             let blocks = reader.blocks(r).unwrap();
             let sizes: Vec<usize> = blocks.iter().map(|b| reader.block_lines(b).unwrap().len()).collect();
             assert_eq!(sizes.iter().sum::<usize>(), all.len(), "{source}");
-            // 头两块、最后两块和越过末尾（big 有一百多块，每块都试一遍太慢）
+            // 头两块、最后两块和越过末尾（big 有十几块，中间的块走的是同一条路）
             let mut starts: Vec<usize> =
                 [0, 1, blocks.len().saturating_sub(2), blocks.len().saturating_sub(1), blocks.len()].into();
             starts.retain(|&b| b <= blocks.len());
