@@ -1,5 +1,5 @@
 export default {
-  /** 圆心第三行、没有活动的年份标题下：数字截到哪天 */
+  /** 数字截到哪天，写在年份旁边 */
   through: '截至 {date}',
   tokens: 'tokens',
   stat: {

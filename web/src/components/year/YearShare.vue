@@ -8,7 +8,6 @@ import { fmtBig } from '../../lib/format'
 import { scheme } from '../../lib/scheme'
 import { CARD_SIZE, drawYearCard, yearCardBlob } from '../../lib/yearCard'
 import type { CardOptions, YearReport } from '../../lib/yearTypes'
-import { personaText } from '../../lib/yearText'
 
 const props = defineProps<{ report: YearReport }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -32,7 +31,7 @@ const schemes = computed(() => [
 const size = computed(() => CARD_SIZE[options.format])
 const previewLabel = computed(() => {
   const r = props.report
-  const summary = `${personaText(r.persona).name}, ${fmtBig(r.totals.tokens)} ${t('yearCard.tokens')}`
+  const summary = `${fmtBig(r.totals.tokens)} ${t('yearCard.tokens')}`
   return t('yearCard.dialog.preview', { year: r.year, size: `${size.value.w} × ${size.value.h}`, summary })
 })
 

@@ -1,6 +1,6 @@
 // 年度报告的全部计算：一整年的 PricedSummary → YearReport（形状见 yearTypes.ts）。
-// 纯函数，不读时钟也不读界面语言，同样的输入一定得到同样的报告和同样的性格。
-import type { Provider, SessionInfo, Summary, Tokens } from '../api'
+// 纯函数，不读时钟也不读界面语言，同样的输入一定得到同样的报告。
+import type { Provider, SessionInfo, Summary } from '../api'
 import { forest } from './agents'
 import type { PricedSessionRow, PricedSummary } from './pricing'
 import { projectOf } from './project'
@@ -10,8 +10,6 @@ import type {
   Chronotype,
   FunFact,
   FunFactId,
-  Persona,
-  PersonaId,
   Ranked,
   RingBar,
   SessionRecord,
@@ -326,76 +324,6 @@ function buildFacts(s: PricedSummary, activeDays: number): FunFact[] {
   return [...first, ...rest].slice(0, MAX_FACTS)
 }
 
-// ---- 性格 ----
-
-/** 到 notable 记 1 分（算得上特点），到 extreme 记 2 分（少有人到） */
-const linear = (v: number, notable: number, extreme: number) => 1 + (v - notable) / (extreme - notable)
-/** 没有上限的计数用对数：翻倍的意义不随基数变，一个离谱的大数也不会压倒一切 */
-const logarithmic = (v: number, notable: number, extreme: number) =>
-  v > 0 ? 1 + Math.log(v / notable) / Math.log(extreme / notable) : 0
-
-/** 有效个数（逆 Simpson 指数）：十个模型里只有一个常用，算出来接近 1，不会因为试过很多就算多面手 */
-function effectiveCount(values: number[]): number {
-  const total = sum(values)
-  return total > 0 ? 1 / sum(values.map((v) => (v / total) ** 2)) : 0
-}
-
-function quantile(values: number[], q: number): number {
-  const xs = [...values].sort((a, b) => a - b)
-  return xs[Math.min(xs.length - 1, Math.floor(xs.length * q))] ?? 0
-}
-
-/** 一两天的数据里什么占比都很极端（周六装上试了试就成了"周末战士"），不够这些就不下判断 */
-const PERSONA_MIN_DAYS = 5
-const PERSONA_MIN_TURNS = 30
-
-function pickPersona(s: PricedSummary, r: Omit<YearReport, 'persona'>, rows: PricedSessionRow[]): Persona {
-  if (r.totals.activeDays < PERSONA_MIN_DAYS || r.totals.turns < PERSONA_MIN_TURNS) return { id: 'steady', value: 0 }
-  // 习惯看人开的会话；子 agent 的长短、轮数不是人决定的
-  const tops = rows.filter((x) => !x.parent_session)
-  const active = tops.map(activeMs)
-  const topTurns = sum(tops.map((x) => x.turns))
-  const tokensOf = (aggs: Record<string, { tokens: Tokens }>) =>
-    Object.entries(aggs)
-      .filter(([name]) => isRealModel(name))
-      .map(([, a]) => totalTokens(a.tokens))
-  const { chronotype, nightShare, weekendShare } = r.rhythm
-
-  const agentsPerSession = ratio(r.totals.subagents, tops.length)
-  const streak = r.streak.longest?.days ?? 0
-  const longHours = quantile(active, 0.9) / HOUR_MS
-  const compactions = ratio(sum(tops.map((x) => x.compactions)), tops.length)
-  const sessionsPerDay = ratio(tops.length, r.totals.activeDays)
-  const stepIns = ratio(s.totals.signals.steers + s.totals.signals.interrupts, topTurns)
-  const shellShare = ratio(s.by_category.shell?.calls ?? 0, r.totals.toolCalls)
-  const topShare = r.models[0]?.share ?? 0
-
-  // [哪一种, 分数, 写进说明的数]。顺序只在同分时起作用
-  const scores: [PersonaId, number, number][] = [
-    // 平均每个会话派 1 个就算常派，5 个是把自己当调度
-    ['commander', logarithmic(agentsPerSession, 1, 5), agentsPerSession],
-    // 每天都来，一个月算得上，一整年到头
-    ['streaker', logarithmic(streak, 30, 365), streak],
-    // 要长（最长的那一成干活超过 2 小时）也要塞满过上下文，两者平均：只有一次挂机很久的不算
-    ['marathoner', (Math.min(3, logarithmic(longHours, 2, 8)) + Math.min(3, linear(compactions, 0.5, 2))) / 2, longHours],
-    // 一天开很多个，而且多数几分钟就完
-    ['sprinter', quantile(active, 0.5) <= 5 * 60_000 ? logarithmic(sessionsPerDay, 6, 20) : 0, sessionsPerDay],
-    // 和时段类型说法要一致：页面上不能一边写"白天型"一边叫夜猫子
-    ['nightOwl', chronotype === 'nightOwl' || chronotype === 'aroundTheClock' ? linear(nightShare, 0.2, 0.45) : 0, nightShare],
-    // 均匀分布就有 2/7 = 0.286
-    ['weekendWarrior', linear(weekendShare, 0.36, 0.6), weekendShare],
-    ['polyglot', Math.max(linear(effectiveCount(tokensOf(s.by_model)), 4, 8), linear(effectiveCount(tokensOf(s.by_provider)), 2, 3.5)), r.totals.models],
-    // 人主动插手的次数按人开的会话的轮数算
-    ['backseatDriver', linear(stepIns, 0.08, 0.25), stepIns],
-    // Codex 几乎什么都走 shell，九成并不稀奇，所以起点定得高
-    ['shellWizard', linear(shellShare, 0.8, 1), shellShare],
-    // 只用一个模型是最常见的情形，最多给到 1.2 分，有别的特点就让位
-    ['loyalist', Math.min(1.2, linear(topShare, 0.9, 1)), topShare],
-  ]
-  const [id, score, value] = scores.reduce((a, b) => (b[1] > a[1] ? b : a))
-  return score >= 1 ? { id, value } : { id: 'steady', value: 0 }
-}
-
 // ---- 对外 ----
 
 /**
@@ -433,7 +361,7 @@ export function buildYearReport(
   const lines = [...Object.values(s.languages), s.other_lines]
   const linesAdded = sum(lines.map((c) => c.lines_added))
 
-  const report: Omit<YearReport, 'persona'> = {
+  return {
     year,
     ongoing,
     through: ongoing ? today : last,
@@ -472,7 +400,6 @@ export function buildYearReport(
     records: buildRecords(rows, bySession),
     facts: buildFacts(s, activeDays),
   }
-  return { ...report, persona: pickPersona(s, report, rows) }
 }
 
 function buildDebuts(daily: readonly Daily[], models: Map<string, number>): YearReport['debuts'] {

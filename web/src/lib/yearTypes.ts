@@ -43,26 +43,6 @@ export interface SessionRecord {
 /** 时段类型：按各小时的 turn 数判 */
 export type Chronotype = 'earlyBird' | 'daytime' | 'evening' | 'nightOwl' | 'aroundTheClock'
 
-/** 性格：每人恰好一个，从数据里最突出的一点来 */
-export type PersonaId =
-  | 'commander' // 大量派子 agent
-  | 'marathoner' // 单个会话特别长、压缩多
-  | 'sprinter' // 会话多而短
-  | 'nightOwl' // 深夜占比高
-  | 'weekendWarrior' // 周末占比高
-  | 'polyglot' // 用了很多模型 / harness
-  | 'loyalist' // 几乎只用一个模型
-  | 'backseatDriver' // 打断、插话多
-  | 'shellWizard' // shell 调用占比高
-  | 'streaker' // 连续天数长
-  | 'steady' // 都不突出
-
-/** value 是判成这一种的那个数，含义见 yearReport.ts 的 pickPersona；steady 没有 */
-export interface Persona {
-  id: PersonaId
-  value: number
-}
-
 /** 趣味换算。值是换算后的数，怎么说由文案定；数据不够（会得出 0.0x 这种没意思的数）就不放进来 */
 export interface FunFact {
   id: FunFactId
@@ -160,7 +140,6 @@ export interface YearReport {
   }
   /** 从有意思到没意思排，最多 6 条 */
   facts: FunFact[]
-  persona: Persona
 }
 
 /** 年轮：一年的每天是一圈上的一根线，长度是当天 tokens，颜色是当天主要的 provider。页面和分享图画的是同一个 */
