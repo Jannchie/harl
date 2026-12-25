@@ -1,5 +1,5 @@
-// 会话列表：侧栏和会话页共用一份，首次用到时拉；路由 id 是快照哈希，每次 capture 都会变，
-// 所以用的地方发现列表里没有当前 id 时会强制再拉一次（见 SessionView）。
+// 会话列表：侧栏和会话页共用一份，首次用到时拉；刚冒出来的会话不在里面，
+// 所以用的地方发现列表里没有当前这个时会强制再拉一次（见 SessionView）。
 import { computed, shallowRef } from 'vue'
 import { api, type SessionInfo, type Status } from '../api'
 import { describe } from './errors'
@@ -50,11 +50,11 @@ export function loadSessions(force = false): Promise<void> {
   statusRes.value = { kind: 'loading', prev: prevStatus }
   inflight = (async () => {
     const [s, st] = await Promise.allSettled([api.sessions(), api.status()])
+    // 先清再发布：看到新列表里没有要找的会话，马上强制重拉的，不能拿到这次已经做完的
+    inflight = null
     sessionsRes.value = settle(s, prevSessions)
     statusRes.value = settle(st, prevStatus)
-  })().finally(() => {
-    inflight = null
-  })
+  })()
   return inflight
 }
 
@@ -72,3 +72,18 @@ export const bySession = computed(() => {
   }
   return m
 })
+
+const byId = computed(() => new Map((sessions.value ?? []).map((s) => [s.id, s])))
+
+/** 会话页的路由参数（会话 id 或快照哈希）→ 列表项 */
+export const findSession = (id: string) => bySession.value.get(id) ?? byId.value.get(id) ?? null
+
+/** 快照哈希 → 会话页链接。快照哈希每次 capture 都会换，所以链接里用会话 id，收藏和分享的不会过期；
+ * 同名里不是最新的那几份只能用哈希指到 */
+export function sessionLink(id: string): { name: 'session'; params: { id: string } } {
+  const session = byId.value.get(id)?.session
+  return { name: 'session', params: { id: session && bySession.value.get(session)?.id === id ? session : id } }
+}
+
+/** 是快照哈希，不是会话 id */
+export const isSnapshotId = (id: string) => /^[0-9a-f]{64}$/.test(id)

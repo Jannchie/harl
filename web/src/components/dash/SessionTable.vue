@@ -10,6 +10,7 @@ import { providerDot, providerName } from '../../lib/providers'
 import { useSort, useTopN } from '../../lib/sort'
 import type { ListRow } from '../../lib/sessionRows'
 import SortTh from './SortTh.vue'
+import { sessionLink } from '../../lib/sessions'
 
 const props = defineProps<{ rows: ListRow[] }>()
 const router = useRouter()
@@ -34,7 +35,7 @@ const { sort, sorted } = useSort(
 const { shown, showAll, more } = useTopN(sorted, 15)
 
 function open(id: string) {
-  router.push({ name: 'session', params: { id } })
+  router.push(sessionLink(id))
 }
 
 /** 行里的链接：普通点击走路由；带修饰键（新标签 / 新窗口）交给浏览器。上千行时比 RouterLink 轻 */
@@ -73,7 +74,7 @@ const td = 'py-1.5 pl-4 text-right num'
                 <i v-if="r.s.parent_session" class="i-jannchie-tree-view h-3.5 w-3.5 shrink-0 ink-soft" v-tooltip="t('dash.category.agent')" role="img" :aria-label="t('dash.category.agent')" />
                 <!-- 整行可点是给鼠标的；键盘和读屏走这个链接（也能中键 / 新标签打开） -->
                 <a
-                  :href="`/s/${r.s.id}`"
+                  :href="router.resolve(sessionLink(r.s.id)).href"
                   class="min-w-0 truncate rounded kbd-ring"
                   :class="r.title ? 'ink-strong' : 'ink-soft'"
                   v-tooltip="r.s.title ?? r.title ?? undefined"

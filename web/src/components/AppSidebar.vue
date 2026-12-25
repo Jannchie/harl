@@ -10,7 +10,7 @@ import { usePref } from '../lib/prefs'
 import { projectOf } from '../lib/project'
 import { providerName } from '../lib/providers'
 import { cycleScheme, schemeMode } from '../lib/scheme'
-import { bySession, loadSessions, loading, machineName, sessions, sessionsError, status } from '../lib/sessions'
+import { bySession, loadSessions, loading, machineName, sessions, sessionsError, status, findSession } from '../lib/sessions'
 import AgentList from './AgentList.vue'
 import SearchResults from './SearchResults.vue'
 import SessionRow from './SessionRow.vue'
@@ -55,7 +55,7 @@ const now = useNow(30_000)
 /** 今天的零点：过了午夜才变，按时间分组只跟着它重算 */
 const today = computed(() => startOfDay(now.value))
 
-const activeId = computed(() => (route.name === 'session' ? String(route.params.id) : null))
+const activeId = computed(() => (route.name === 'session' ? (findSession(String(route.params.id))?.id ?? null) : null))
 
 const providers = computed(() => [...new Set((sessions.value ?? []).map((s) => s.provider))].sort())
 const providerOptions = computed(() => providers.value.map((p) => ({ value: p, label: providerName(p) })))

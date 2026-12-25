@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, markRaw, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, toRef, watch } from 'vue'
+import { computed, defineAsyncComponent, markRaw, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api, type Event } from '../api'
@@ -12,7 +12,7 @@ import { fmtBytes, fmtDuration, tn } from '../lib/format'
 import { truncate } from '../lib/text'
 import { projectOf } from '../lib/project'
 import { describe } from '../lib/errors'
-import { bySession, loadSessions, machineName, sessions, sessionsState } from '../lib/sessions'
+import { bySession, findSession, isSnapshotId, loadSessions, machineName, sessionLink, sessions, sessionsState } from '../lib/sessions'
 import EventRow from '../components/EventRow.vue'
 import ItemView from '../components/ItemView.vue'
 import ProviderTag from '../components/ProviderTag.vue'
@@ -25,9 +25,12 @@ import { resumeCommand } from '../lib/providers'
 // 上下文视图带 ECharts，单独切 chunk：只看对话不用下它
 const ContextView = defineAsyncComponent(() => import('../components/ctx/ContextView.vue'))
 
+/** 会话 id；以前的链接里是快照哈希，照样能打开 */
 const props = defineProps<{ id: string }>()
+/** 正在看的快照。会话还在写时列表会先拿到更新的，不自动换：内容重新加载会丢掉读到的位置 */
+const tree = ref('')
 // JsonBlock 按它取 slim 事件里省略掉的 base64
-provide(SNAPSHOT_ID, toRef(props, 'id'))
+provide(SNAPSHOT_ID, tree)
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
@@ -37,23 +40,25 @@ const error = ref<string | null>(null)
 
 onMounted(() => loadSessions())
 
-const info = computed(() => sessions.value?.find((s) => s.id === props.id) ?? null)
+const info = computed(() => findSession(props.id))
+const newer = computed(() => (info.value && tree.value && info.value.id !== tree.value ? info.value.id : null))
 const parent = computed(() => (info.value?.parent_session ? (bySession.value.get(info.value.parent_session) ?? null) : null))
 const children = computed(() =>
   info.value
-    ? (sessions.value ?? []).filter((s) => s.parent_session === info.value!.session && s.id !== props.id && bySession.value.get(s.session) === s)
+    ? (sessions.value ?? []).filter((s) => s.parent_session === info.value!.session && s.session !== info.value!.session && bySession.value.get(s.session) === s)
     : [],
 )
 
-// 路由 id 是快照哈希，每次 capture 都会换：列表是 capture 之前拉的就找不到当前 id。
-// 这种时候强制重拉一次；每个 id 只拉一次，真不在列表里（比如旧快照）也不会来回刷
+// 列表是这个会话出现之前拉的就找不到它：强制重拉一次；每个 id 只拉一次，真不在列表里也不会来回刷
 let refetchedFor: string | null = null
 watch(
   [() => props.id, () => sessionsState.value.kind, info],
   ([id, kind, i]) => {
-    if (kind !== 'ready' || i || refetchedFor === id) return
-    refetchedFor = id
-    void loadSessions(true)
+    if (kind !== 'ready' || i) return
+    if (refetchedFor !== id) {
+      refetchedFor = id
+      void loadSessions(true)
+    } else if (!isSnapshotId(id)) error.value = t('session.sessionView.notFound', { id })
   },
   { immediate: true },
 )
@@ -79,7 +84,31 @@ async function load(id: string) {
   }
 }
 
-watch(() => props.id, load, { immediate: true })
+watch(tree, (id) => id && load(id))
+// 换了会话就换快照；同一个会话只在还没定下来时定一次
+watch(
+  [() => props.id, info],
+  ([id, i], [was]) => {
+    if (id === was && tree.value) return
+    const next = isSnapshotId(id) ? id : (i?.id ?? '')
+    if (next === tree.value) return
+    tree.value = next
+    if (next) return
+    ac?.abort()
+    events.value = null
+    error.value = null
+  },
+  { immediate: true },
+)
+
+// 地址里是快照哈希（旧链接）：认出是哪个会话就换成会话 id，看到的是它现在的内容。旧快照不在列表里，会话 id 从事件里看
+const canonical = computed(() => {
+  if (!isSnapshotId(props.id)) return null
+  const s = info.value ?? bySession.value.get(events.value?.[0]?.session ?? '')
+  const to = s && sessionLink(s.id)
+  return to && to.params.id !== props.id ? to : null
+})
+watch(canonical, (to) => to && void router.replace({ ...to, query: route.query, hash: route.hash }), { immediate: true })
 onUnmounted(() => ac?.abort())
 
 const VIEW_OPTIONS = computed(() => [
@@ -273,7 +302,7 @@ const metaOpen = ref(false)
         <template v-if="parent || info?.parent_session">
           <RouterLink
             v-if="parent"
-            :to="{ name: 'session', params: { id: parent.id } }"
+            :to="sessionLink(parent.id)"
             class="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs ink-muted surface surface-hover kbd-ring"
             :title="sessionTitle(parent) ?? parent.session"
           >
@@ -292,9 +321,10 @@ const metaOpen = ref(false)
           class="shrink-0"
           :options="VIEW_OPTIONS"
         />
+        <RButton v-if="newer" icon="i-jannchie-refresh" :label="t('session.sessionView.loadNewer')" @click="tree = newer" />
         <RButton v-if="resume" icon="i-jannchie-terminal" :copy="resume" :label="t('session.sessionView.copyResume')" :copied-label="t('session.sessionView.resumeCopied')" />
         <RButton icon="i-jannchie-info" :class="metaOpen ? 'surface-strong' : ''" :label="t('session.sessionView.info')" :aria-expanded="metaOpen" @click="metaOpen = !metaOpen" />
-        <a :href="api.rawUrl(id)" target="_blank" rel="noopener" class="icon-btn" v-tooltip="t('session.sessionView.rawJsonl')" :aria-label="t('session.sessionView.rawJsonl')">
+        <a :href="api.rawUrl(tree)" target="_blank" rel="noopener" class="icon-btn" v-tooltip="t('session.sessionView.rawJsonl')" :aria-label="t('session.sessionView.rawJsonl')">
           <i class="i-jannchie-file-text" aria-hidden="true" />
         </a>
       </div>
@@ -327,7 +357,7 @@ const metaOpen = ref(false)
             <span class="ink-soft">{{ t('session.sessionView.modified') }}</span><TimeStamp :ts="info.mtime" mode="full" />
             <span class="ink-soft">{{ t('session.sessionView.captured') }}</span><TimeStamp :ts="info.captured_at" mode="full" />
           </template>
-          <span class="ink-soft">{{ t('session.sessionView.snapshot') }}</span><span class="font-mono break-all">{{ id }}</span>
+          <span class="ink-soft">{{ t('session.sessionView.snapshot') }}</span><span class="font-mono break-all">{{ tree }}</span>
           <template v-if="events">
             <span class="ink-soft">{{ t('session.sessionView.events') }}</span>
             <span class="num">{{ tn('session.sessionView.eventCount', stats.events) }}<template v-if="grouped?.hidden">{{ tn('session.sessionView.eventsHidden', grouped.hidden) }}</template></span>
@@ -338,7 +368,7 @@ const metaOpen = ref(false)
               <RouterLink
                 v-for="c in children"
                 :key="c.id"
-                :to="{ name: 'session', params: { id: c.id } }"
+                :to="sessionLink(c.id)"
                 class="inline-flex items-center gap-1 ink-accent hover:underline"
               >
                 <i class="i-jannchie-robot h-3.5 w-3.5 shrink-0" /><span class="truncate">{{ sessionTitle(c) ?? c.session }}</span>

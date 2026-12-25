@@ -13,6 +13,7 @@ import MarkdownText from '../../MarkdownText.vue'
 import ProviderTag from '../../ProviderTag.vue'
 import { RSegmented, vTooltip } from '@roku-ui/vue'
 import TimeStamp from '../../TimeStamp.vue'
+import { sessionLink } from '../../../lib/sessions'
 
 const props = defineProps<{ model: FleetModel; selected: string | null; picked: string | null }>()
 const emit = defineEmits<{ pick: [key: string | null]; select: [id: string | null] }>()
@@ -140,7 +141,7 @@ const modeLabel = (m: string | null | undefined) =>
             {{ t('ctxFleet.inspector.log', { name: sourceAgent?.name ?? rec.source }) }} ·
             <RouterLink
               v-if="sourceAgent"
-              :to="{ name: 'session', params: { id: sourceAgent.info.id }, query: { view: 'events' } }"
+              :to="{ ...sessionLink(sourceAgent.info.id), query: { view: 'events' } }"
               class="num ink-muted kbd-ring"
             >{{ t('ctxFleet.inspector.seq', { n: rec.seq }) }}</RouterLink>
             <span v-else class="num">{{ t('ctxFleet.inspector.seq', { n: rec.seq }) }}</span>
@@ -188,7 +189,7 @@ const modeLabel = (m: string | null | undefined) =>
                 </button>
                 <RouterLink
                   v-if="p.agent.role !== 'current'"
-                  :to="{ name: 'session', params: { id: p.agent.info.id }, query: { view: 'context' } }"
+                  :to="{ ...sessionLink(p.agent.info.id), query: { view: 'context' } }"
                   class="rounded px-1.5 ink-muted kbd-ring surface surface-hover"
                 >{{ t('ctxFleet.inspector.open') }}</RouterLink>
               </span>

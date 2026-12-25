@@ -6,6 +6,8 @@ export default {
   },
   sessionView: {
     viewLabel: 'View',
+    loadNewer: 'New content, click to load',
+    notFound: 'No such session: {id}',
     viewChat: 'Chat',
     parent: 'Parent session',
     parentMissing: 'Parent session not archived',
