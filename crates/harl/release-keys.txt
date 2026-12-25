@@ -1,0 +1,2 @@
+# 发布包签名的公钥（Ed25519，十六进制），一行一把，任何一把核对得过就行。由 `node scripts/sign.mjs keygen` 写入。
+# 一把都没有时 `harl update` 只校验 sha256。

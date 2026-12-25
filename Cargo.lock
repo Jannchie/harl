@@ -883,6 +883,7 @@ name = "harl"
 version = "0.16.1"
 dependencies = [
  "anyhow",
+ "aws-lc-rs",
  "axum",
  "chrono",
  "clap",

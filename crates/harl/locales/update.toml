@@ -40,6 +40,16 @@ en = "%{tag} has no %{name}.sha256"
 zh-CN = "%{tag} 没有 %{name}.sha256"
 ja = "%{tag} に %{name}.sha256 がありません"
 
+["update.no_signature"]
+en = "%{tag} has no signature for %{name}; not installing it"
+zh-CN = "%{tag} 没有 %{name} 的签名，不安装"
+ja = "%{tag} に %{name} の署名がないため、インストールしません"
+
+["update.bad_signature"]
+en = "the signature of %{name} is not valid; aborted"
+zh-CN = "%{name} 的签名核对不过，已放弃"
+ja = "%{name} の署名が正しくありません。中止しました"
+
 ["update.checksum_mismatch"]
 en = "sha256 of %{name} does not match (%{got} ≠ %{want}); aborted"
 zh-CN = "%{name} 的 sha256 对不上（%{got} ≠ %{want}），已放弃"

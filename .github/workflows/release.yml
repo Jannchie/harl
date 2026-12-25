@@ -1,6 +1,7 @@
 # 推一个 v* tag（和 Cargo.toml 的 workspace 版本一致）就构建各平台的包并发 GitHub Release。
 # 包名和内容是 `harl update` / 安装脚本的契约（crates/harl/src/update.rs、scripts/install.*）：
-#   harl-<target>.zip（Windows）/ harl-<target>.tar.gz，里面是 harl 和 harlw；旁边 <包名>.sha256
+#   harl-<target>.zip（Windows）/ harl-<target>.tar.gz，里面是 harl 和 harlw；旁边 <包名>.sha256 和 <包名>.sig
+# 签名放在最后一个 job：构建要跑依赖的安装和编译脚本，私钥不给它们看见。密钥怎么来见 scripts/sign.mjs
 name: release
 
 on:
@@ -92,6 +93,13 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 签名
+        env:
+          HARL_SIGNING_KEY: ${{ secrets.HARL_SIGNING_KEY }}
+        run: node scripts/sign.mjs sign "${GITHUB_REF_NAME#v}" dist
       - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
