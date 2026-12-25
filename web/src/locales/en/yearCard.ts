@@ -14,6 +14,8 @@ export default {
   },
   topModels: 'Top models',
   topModel: 'Top model',
+  topLanguages: 'Top languages',
+  topLanguage: 'Top language',
   /** 价格目录不认识的模型 */
   otherModel: 'Custom model',
   peak: 'Busiest at {time}',

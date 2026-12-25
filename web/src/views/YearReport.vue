@@ -7,9 +7,9 @@ import AtomSpinner from '../components/AtomSpinner.vue'
 import YearCalendar from '../components/year/YearCalendar.vue'
 import YearFacts from '../components/year/YearFacts.vue'
 import YearHands from '../components/year/YearHands.vue'
+import YearLanguages from '../components/year/YearLanguages.vue'
 import YearModels from '../components/year/YearModels.vue'
 import YearOpening from '../components/year/YearOpening.vue'
-import YearProjects from '../components/year/YearProjects.vue'
 import YearRecords from '../components/year/YearRecords.vue'
 import YearRhythm from '../components/year/YearRhythm.vue'
 import YearScale from '../components/year/YearScale.vue'
@@ -155,10 +155,10 @@ const openDay = (date: string) => void router.push({ name: 'dashboard', query: {
         <YearCalendar :report="report" />
         <YearRhythm :report="report" />
         <YearModels :report="report" />
+        <YearLanguages :report="report" />
         <YearHands :report="report" />
         <YearFacts :report="report" />
         <YearRecords :report="report" />
-        <YearProjects :report="report" />
       </div>
       <YearShare v-model:open="sharing" :report="report" />
     </div>

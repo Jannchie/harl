@@ -1,8 +1,8 @@
 // 年度报告里趣味换算、性格、时段类型的说法。页面和分享图共用；数字按大小选单位，文案在 locales/*/yearText.ts。
 // 读 locale，要在 computed / 模板里调用，切换语言才会跟着变
 import { locale, t } from '../i18n'
-import { fmtInt, fmtMoney, fmtPct } from './format'
-import type { Chronotype, FunFact, PersonaId } from './yearTypes'
+import { fmtInt, fmtPct, fmtShare } from './format'
+import type { Chronotype, FunFact, Persona } from './yearTypes'
 
 /** 换算出来的数：小的留一位小数，大的取整。不用 fmtBig：「414 本」比「0.4k」好懂 */
 function fmtAmount(n: number): string {
@@ -28,8 +28,6 @@ export function factText(f: FunFact): { value: string; label: string } {
       return { value: unit('yearText.unit.days', f.value), label: label() }
     case 'parallel':
       return { value: unit('yearText.unit.agents', f.value), label: label() }
-    case 'cacheSaved':
-      return { value: fmtMoney(f.value), label: label() }
     case 'failures':
       return { value: unit('yearText.unit.times', f.value), label: label({ rate: fmtPct(f.extra ?? 0) }) }
     case 'reviewsBlocked':
@@ -39,8 +37,13 @@ export function factText(f: FunFact): { value: string; label: string } {
   }
 }
 
-export function personaText(id: PersonaId): { name: string; line: string } {
-  return { name: t(`yearText.persona.${id}.name`), line: t(`yearText.persona.${id}.line`) }
+/** name 是哪一种，line 用判定它的那个数说明为什么 */
+export function personaText({ id, value }: Persona): { name: string; line: string } {
+  const n =
+    id === 'nightOwl' || id === 'weekendWarrior' || id === 'loyalist' || id === 'shellWizard'
+      ? fmtShare(value)
+      : fmtAmount(id === 'backseatDriver' ? value * 100 : value)
+  return { name: t(`yearText.persona.${id}.name`), line: t(`yearText.persona.${id}.line`, { n }) }
 }
 
 export function chronotypeText(c: Chronotype): string {

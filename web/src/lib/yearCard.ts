@@ -450,7 +450,7 @@ const columns = (x: number, w: number, n: number, gap: number) => {
 }
 
 function drawPortrait(s: Scene) {
-  const { p, r, o } = s
+  const { p, r } = s
   const { w: W, h: H } = CARD_SIZE.portrait
   const M = 72
   const w = W - M * 2
@@ -482,15 +482,17 @@ function drawPortrait(s: Scene) {
 
   // 榜单和作息：有几块分几栏
   const models = r.models.filter((m) => m.value > 0)
+  const languages = r.languages
   const busy = r.rhythm.hours.some((n) => n > 0)
-  // 省下的钱也是费用：关了费用就不提。最多 3 条，横着排
+  // 最多 3 条，横着排
   const facts = r.facts
-    .filter((f) => Number.isFinite(f.value) && (o.showCost || f.id !== 'cacheSaved'))
+    .filter((f) => Number.isFinite(f.value))
     .slice(0, 3)
     .map(factText)
-  const rows = Math.min(facts.length ? 3 : 5, Math.max(models.length, busy ? 3 : 0))
+  const rows = Math.min(facts.length ? 3 : 5, Math.max(models.length, languages.length, busy ? 3 : 0))
   const blocks: ((x: number, y: number, bw: number, h: number) => void)[] = []
   if (models.length) blocks.push((x, y, bw) => drawList(p, t('yearCard.topModels'), models.slice(0, rows).map((m) => ({ name: cardModel(m.name), share: m.share })), x, y, bw))
+  if (languages.length) blocks.push((x, y, bw) => drawList(p, t('yearCard.topLanguages'), languages.slice(0, rows), x, y, bw))
   if (busy) blocks.push((x, y, bw, h) => drawRhythm(s, x, y, bw, h))
   if (blocks.length) {
     const h = 20 + LIST_ROW * rows
@@ -578,6 +580,7 @@ function drawLandscape(s: Scene) {
   const model = r.models.find((m) => m.value > 0)
   const named: Stat[] = []
   if (model) named.push({ value: cardModel(model.name), label: t('yearCard.topModel') })
+  if (r.languages[0]) named.push({ value: r.languages[0].name, label: t('yearCard.topLanguage') })
   const rows: Stat[][] = []
   for (let i = 0; i < cells.length; i += 2) rows.push(cells.slice(i, i + 2))
   if (named.length) rows.push(named)

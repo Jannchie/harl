@@ -1,14 +1,16 @@
 // 年度报告的全部计算：一整年的 PricedSummary → YearReport（形状见 yearTypes.ts）。
 // 纯函数，不读时钟也不读界面语言，同样的输入一定得到同样的报告和同样的性格。
 import type { Provider, SessionInfo, Summary, Tokens } from '../api'
-import { forest, sessionTitle } from './agents'
+import { forest } from './agents'
 import type { PricedSessionRow, PricedSummary } from './pricing'
 import { projectOf } from './project'
+import { localDate } from './summaryModel'
 import { totalTokens } from './tokens'
 import type {
   Chronotype,
   FunFact,
   FunFactId,
+  Persona,
   PersonaId,
   Ranked,
   RingBar,
@@ -198,6 +200,11 @@ function buildRhythm(s: PricedSummary): YearReport['rhythm'] {
   }
 }
 
+/** summary.languages 里认不出语言的那一项 */
+const OTHER_LANGUAGE = 'Other'
+/** 写进临时目录的文件：多是跑一次就扔的脚本，不算写的代码 */
+const SCRATCH = 'Scratch'
+
 // ---- 会话纪录 ----
 
 /** 同一个快照存在几个路径下时 summary 会给几行，id（内容哈希）相同，留一行 */
@@ -205,29 +212,16 @@ function uniqueRows(rows: readonly PricedSessionRow[]): PricedSessionRow[] {
   return [...new Map(rows.map((r) => [r.id, r])).values()]
 }
 
-function projectLabel(s: { cwd?: string | null; repo?: string | null }): string | null {
-  const p = projectOf(s)
-  return p.key ? p.label : null
-}
+const record = (r: PricedSessionRow, value: number): SessionRecord => ({ id: r.id, date: localDate(new Date(r.first_ts ?? r.last_ts!)), value })
 
 function buildRecords(
   s: PricedSummary,
   rows: PricedSessionRow[],
   bySession: Map<string, SessionInfo>,
 ): YearReport['records'] {
-  const infoById = new Map([...bySession.values()].map((x) => [x.id, x]))
   const rowById = new Map(rows.map((r) => [r.id, r]))
   const tops = rows.filter((r) => !r.parent_session)
 
-  const record = (r: PricedSessionRow, value: number): SessionRecord => {
-    const info = infoById.get(r.id)
-    return {
-      id: r.id,
-      title: (info && sessionTitle(info)) ?? r.title,
-      project: projectLabel(r),
-      value,
-    }
-  }
   // 纪录先在人开的会话里找，一个都没有才轮到子 agent
   const best = (value: (r: PricedSessionRow) => number): SessionRecord | null => {
     const r = maxBy(tops, value) ?? maxBy(rows, value)
@@ -238,7 +232,7 @@ function buildRecords(
     longest: best(workedMs),
     biggest: best((r) => totalTokens(r.tokens)),
     mostAgents: mostAgents(rowById, bySession),
-    longestTurn: longestTurn(s, tops.length ? tops : rows, rowById, record),
+    longestTurn: longestTurn(s, tops.length ? tops : rows, rowById),
   }
 }
 
@@ -251,10 +245,10 @@ function mostAgents(
   bySession: Map<string, SessionInfo>,
 ): SessionRecord | null {
   const { top, kids } = forest([...bySession.values()], bySession)
-  // 只数这一年有活动的
-  const count = (s: SessionInfo) => (kids.get(s.id) ?? []).filter((k) => rowById.has(k.id)).length
+  // 只数这一年有活动的，会话自己也得在这一年里
+  const count = (s: SessionInfo) => (rowById.has(s.id) ? (kids.get(s.id) ?? []).filter((k) => rowById.has(k.id)).length : 0)
   const best = maxBy(top, count)
-  return best && { id: best.id, title: sessionTitle(best), project: projectLabel(best), value: count(best) }
+  return best && record(rowById.get(best.id)!, count(best))
 }
 
 /**
@@ -265,7 +259,6 @@ function longestTurn(
   s: PricedSummary,
   scope: PricedSessionRow[],
   rowById: Map<string, PricedSessionRow>,
-  record: (r: PricedSessionRow, value: number) => SessionRecord,
 ): SessionRecord | null {
   const inScope = new Set(scope.map((r) => r.id))
   const seen = scope.filter((r) => r.turns === 1).map((row) => ({ row, ms: workedMs(row) }))
@@ -290,7 +283,7 @@ const WAR_AND_PEACE_WORDS = 587_000
 /** 普通人打字的速度，约每分钟 40 词 */
 const TYPING_WPM = 40
 
-type FactKind = 'output' | 'time' | 'money' | 'human' | 'limits' | 'craft'
+type FactKind = 'output' | 'time' | 'human' | 'limits' | 'craft'
 
 /**
  * min：低于它就没意思，不放。ref：稀松平常的量，出奇的程度是超出它几个数量级，
@@ -302,7 +295,6 @@ const FACT_RULES: Record<FunFactId, { kind: FactKind; min: number; ref: number }
   workdays: { kind: 'time', min: 1, ref: 10 },
   // 并行 2 个就已经少见，参考值取得低
   parallel: { kind: 'time', min: 1, ref: 0.05 },
-  cacheSaved: { kind: 'money', min: 1, ref: 100 },
   gitRuns: { kind: 'craft', min: 10, ref: 500 },
   searches: { kind: 'craft', min: 20, ref: 500 },
   edits: { kind: 'craft', min: 20, ref: 1000 },
@@ -322,7 +314,6 @@ function buildFacts(s: PricedSummary, activeDays: number): FunFact[] {
     { id: 'typing', value: words / TYPING_WPM / 60 / 24 },
     { id: 'workdays', value: working / (8 * HOUR_MS) },
     { id: 'parallel', value: ratio(working, activeDays * DAY_MS) },
-    { id: 'cacheSaved', value: t.nocache_usd - t.cost_usd },
     { id: 'gitRuns', value: s.programs.git?.n ?? 0 },
     { id: 'failures', value: t.tool_failures, extra: ratio(t.tool_failures, t.tool_calls) },
     { id: 'compactions', value: t.signals.compactions },
@@ -368,8 +359,8 @@ function quantile(values: number[], q: number): number {
 const PERSONA_MIN_DAYS = 5
 const PERSONA_MIN_TURNS = 30
 
-function pickPersona(s: PricedSummary, r: Omit<YearReport, 'persona'>, rows: PricedSessionRow[]): PersonaId {
-  if (r.totals.activeDays < PERSONA_MIN_DAYS || r.totals.turns < PERSONA_MIN_TURNS) return 'steady'
+function pickPersona(s: PricedSummary, r: Omit<YearReport, 'persona'>, rows: PricedSessionRow[]): Persona {
+  if (r.totals.activeDays < PERSONA_MIN_DAYS || r.totals.turns < PERSONA_MIN_TURNS) return { id: 'steady', value: 0 }
   // 习惯看人开的会话；子 agent 的长短、轮数不是人决定的
   const tops = rows.filter((x) => !x.parent_session)
   const active = tops.map(activeMs)
@@ -380,30 +371,39 @@ function pickPersona(s: PricedSummary, r: Omit<YearReport, 'persona'>, rows: Pri
       .map(([, a]) => totalTokens(a.tokens))
   const { chronotype, nightShare, weekendShare } = r.rhythm
 
-  // 顺序只在同分时起作用
-  const scores: [PersonaId, number][] = [
+  const agentsPerSession = ratio(r.totals.subagents, tops.length)
+  const streak = r.streak.longest?.days ?? 0
+  const longHours = quantile(active, 0.9) / HOUR_MS
+  const compactions = ratio(sum(tops.map((x) => x.compactions)), tops.length)
+  const sessionsPerDay = ratio(tops.length, r.totals.activeDays)
+  const stepIns = ratio(s.totals.signals.steers + s.totals.signals.interrupts, topTurns)
+  const shellShare = ratio(s.by_category.shell?.calls ?? 0, r.totals.toolCalls)
+  const topShare = r.models[0]?.share ?? 0
+
+  // [哪一种, 分数, 写进说明的数]。顺序只在同分时起作用
+  const scores: [PersonaId, number, number][] = [
     // 平均每个会话派 1 个就算常派，5 个是把自己当调度
-    ['commander', logarithmic(ratio(r.totals.subagents, tops.length), 1, 5)],
+    ['commander', logarithmic(agentsPerSession, 1, 5), agentsPerSession],
     // 每天都来，一个月算得上，一整年到头
-    ['streaker', logarithmic(r.streak.longest?.days ?? 0, 30, 365)],
+    ['streaker', logarithmic(streak, 30, 365), streak],
     // 要长（最长的那一成干活超过 2 小时）也要塞满过上下文，两者平均：只有一次挂机很久的不算
-    ['marathoner', (Math.min(3, logarithmic(quantile(active, 0.9) / HOUR_MS, 2, 8)) + Math.min(3, linear(ratio(sum(tops.map((x) => x.compactions)), tops.length), 0.5, 2))) / 2],
+    ['marathoner', (Math.min(3, logarithmic(longHours, 2, 8)) + Math.min(3, linear(compactions, 0.5, 2))) / 2, longHours],
     // 一天开很多个，而且多数几分钟就完
-    ['sprinter', quantile(active, 0.5) <= 5 * 60_000 ? logarithmic(ratio(tops.length, r.totals.activeDays), 6, 20) : 0],
+    ['sprinter', quantile(active, 0.5) <= 5 * 60_000 ? logarithmic(sessionsPerDay, 6, 20) : 0, sessionsPerDay],
     // 和时段类型说法要一致：页面上不能一边写"白天型"一边叫夜猫子
-    ['nightOwl', chronotype === 'nightOwl' || chronotype === 'aroundTheClock' ? linear(nightShare, 0.2, 0.45) : 0],
+    ['nightOwl', chronotype === 'nightOwl' || chronotype === 'aroundTheClock' ? linear(nightShare, 0.2, 0.45) : 0, nightShare],
     // 均匀分布就有 2/7 = 0.286
-    ['weekendWarrior', linear(weekendShare, 0.36, 0.6)],
-    ['polyglot', Math.max(linear(effectiveCount(tokensOf(s.by_model)), 4, 8), linear(effectiveCount(tokensOf(s.by_provider)), 2, 3.5))],
+    ['weekendWarrior', linear(weekendShare, 0.36, 0.6), weekendShare],
+    ['polyglot', Math.max(linear(effectiveCount(tokensOf(s.by_model)), 4, 8), linear(effectiveCount(tokensOf(s.by_provider)), 2, 3.5)), r.totals.models],
     // 人主动插手的次数按人开的会话的轮数算
-    ['backseatDriver', linear(ratio(s.totals.signals.steers + s.totals.signals.interrupts, topTurns), 0.08, 0.25)],
+    ['backseatDriver', linear(stepIns, 0.08, 0.25), stepIns],
     // Codex 几乎什么都走 shell，九成并不稀奇，所以起点定得高
-    ['shellWizard', linear(ratio(s.by_category.shell?.calls ?? 0, r.totals.toolCalls), 0.8, 1)],
+    ['shellWizard', linear(shellShare, 0.8, 1), shellShare],
     // 只用一个模型是最常见的情形，最多给到 1.2 分，有别的特点就让位
-    ['loyalist', Math.min(1.2, linear(r.models[0]?.share ?? 0, 0.9, 1))],
+    ['loyalist', Math.min(1.2, linear(topShare, 0.9, 1)), topShare],
   ]
-  const [id, score] = scores.reduce((a, b) => (b[1] > a[1] ? b : a))
-  return score >= 1 ? id : 'steady'
+  const [id, score, value] = scores.reduce((a, b) => (b[1] > a[1] ? b : a))
+  return score >= 1 ? { id, value } : { id: 'steady', value: 0 }
 }
 
 // ---- 对外 ----
@@ -437,15 +437,11 @@ export function buildYearReport(
     .map(([name, u]) => [name, u.n] as const)
   const skills = Object.entries(s.skills).map(([name, u]) => [name, u.n] as const)
 
-  // 项目按键归并（同名的两个目录是两个项目），tokens 用没去重的行：分母是总 tokens，两边同一口径
-  const projects = new Map<string, { label: string; tokens: number }>()
-  for (const r of s.sessions) {
-    const p = projectOf(r)
-    if (!p.key) continue
-    const had = projects.get(p.key)
-    if (had) had.tokens += totalTokens(r.tokens)
-    else projects.set(p.key, { label: p.label, tokens: totalTokens(r.tokens) })
-  }
+  // 同名的两个目录是两个项目，按键数
+  const projects = new Set(s.sessions.map((r) => projectOf(r).key).filter(Boolean))
+
+  const languages = Object.entries(s.languages).filter(([name]) => name !== SCRATCH)
+  const linesAdded = sum(languages.map(([, c]) => c.lines_added))
 
   const report: Omit<YearReport, 'persona'> = {
     year,
@@ -465,6 +461,8 @@ export function buildYearReport(
       activeDays,
       projects: projects.size,
       models: models.size,
+      linesAdded,
+      linesRemoved: sum(languages.map(([, c]) => c.lines_removed)),
     },
     days,
     months: buildMonths(days, byDate),
@@ -477,12 +475,10 @@ export function buildYearReport(
     tools: rank(tools, sum(tools.map(([, n]) => n))),
     programs: rank(programs, sum(programs.map(([, n]) => n))),
     skills: rank(skills, sum(skills.map(([, n]) => n))),
-    projects: [...projects.values()]
-      .filter((p) => p.tokens > 0)
-      .sort((a, b) => b.tokens - a.tokens || (a.label < b.label ? -1 : 1))
-      .slice(0, TOP)
-      .map((p) => ({ name: p.label, value: p.tokens, share: ratio(p.tokens, tokens) })),
-    noProjectShare: tokens > 0 ? Math.max(0, 1 - sum([...projects.values()].map((p) => p.tokens)) / tokens) : 0,
+    languages: rank(
+      languages.filter(([name]) => name !== OTHER_LANGUAGE).map(([name, c]) => [name, c.lines_added] as const),
+      linesAdded,
+    ).map(({ name, value, share }) => ({ name, added: value, removed: s.languages[name]!.lines_removed, share })),
     debuts: buildDebuts(s.daily, models),
     records: buildRecords(s, rows, bySession),
     facts: buildFacts(s, activeDays),

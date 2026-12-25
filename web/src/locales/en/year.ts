@@ -52,6 +52,7 @@ export default {
     perDay: '{n} per active day on average.',
     programs: 'Shell programs',
     tools: 'Tools',
+    skills: 'Most used skills',
   },
   facts: 'More numbers',
   records: {
@@ -61,15 +62,12 @@ export default {
     mostAgents: 'Most subagents',
     longestTurn: 'Longest single turn',
     agents: '{n} agent | {n} agents',
-    untitled: 'Untitled session',
   },
-  projects: {
-    top: '{project} had the highest usage',
-    only: 'All usage was in {project}',
-    list: 'Share of tokens by project',
-    rest: '{n} other project | {n} other projects',
-    unknown: 'No project',
-    skills: 'Most used skills',
-    times: '{n} time | {n} times',
+  languages: {
+    title: '{added} lines added, {removed} removed',
+    note: 'Counts what edit tools wrote. Temporary files and files changed by shell commands are not included.',
+    list: 'Share of added lines by language',
+    rest: 'Other languages',
+    lines: '{n} lines',
   },
 } satisfies typeof zh

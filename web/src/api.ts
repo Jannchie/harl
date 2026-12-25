@@ -199,6 +199,14 @@ export interface ToolAgg {
   sessions?: number
 }
 
+/** 编辑工具增删的行数和字符数；shell 命令改的文件不在内 */
+export interface Churn {
+  lines_added: number
+  lines_removed: number
+  chars_added: number
+  chars_removed: number
+}
+
 /** skill 加载 / shell 程序的使用表项 */
 export interface UseAgg {
   /** skill：加载次数；程序：用到它的 shell 调用次数（一次调用里出现多次只算一次） */
@@ -385,6 +393,8 @@ export interface Summary {
   skills: Record<string, UseAgg>
   /** shell 命令用到的程序（`cd x && npm test | tee log` → npm、tee）：次数、失败、最后一次、会话数 */
   programs: Record<string, UseAgg>
+  /** 语言 → 改动量；认不出语言的在 `Other`，临时目录里的文件不分语言，都在 `Scratch` */
+  languages: Record<string, Churn>
   /** 范围内全部 prompt 按上下文组成拆开 */
   composition: Mix
   /** 只包含有数据的日期，中间可能有空洞 */

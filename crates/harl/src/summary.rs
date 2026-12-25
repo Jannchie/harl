@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeZone, Timelike, Utc};
 use serde::Serialize;
 
+use harl_core::churn::{self, ByLanguage};
 use harl_core::composition::Mix;
 use harl_core::event::ToolCategory;
 use harl_core::normalize;
@@ -244,6 +245,8 @@ pub struct Summary {
     pub skills: UseTable,
     /// shell 命令用到的程序：次数、失败、最后一次、会话数
     pub programs: UseTable,
+    /// 语言 → 编辑工具增删的行数和字符数。口径见 harl-core::churn：shell 命令改的文件不在内
+    pub languages: ByLanguage,
     /// 范围内全部 prompt 按上下文组成拆开（billed 输入的组成）
     pub composition: Mix,
     pub daily: Vec<Day>,
@@ -274,6 +277,7 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
     let mut by_skill = ByTag::new();
     let mut skills = UseTable::new();
     let mut programs = UseTable::new();
+    let mut languages = ByLanguage::new();
     let mut composition = Mix::default();
     // 本地日期 → Day；NaiveDate 的顺序和 YYYY-MM-DD 字符串一致，输出时才格式化
     let mut days: BTreeMap<NaiveDate, Day> = BTreeMap::new();
@@ -390,6 +394,7 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
             }
             stats::merge_uses(&mut row_skills, &t.skills);
             stats::merge_uses(&mut programs, &t.programs);
+            churn::merge(&mut languages, &t.languages);
             for (name, u) in &t.skills {
                 *slot(&mut row.skills, name) += u.n;
                 *slot(&mut d.skills, name) += u.n;
@@ -468,6 +473,7 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
         by_skill,
         skills,
         programs,
+        languages,
         composition,
         daily,
         hourly: hourly.into_values().collect(),
@@ -507,6 +513,7 @@ impl Filter {
             review: t.review.clone(),
             skills: t.skills.clone(),
             programs: t.programs.clone(),
+            languages: t.languages.clone(),
             places: t.places.clone(),
             composition,
             ..*t
@@ -688,6 +695,7 @@ mod tests {
         let t = TurnStat {
             composition: Mix { system: 15, user: 15, ..Default::default() },
             programs: UseTable::from([("git".into(), stats::UseAgg { n: 2, ..Default::default() })]),
+            languages: ByLanguage::from([("Rust".into(), churn::Churn { lines_added: 3, ..Default::default() })]),
             ..turn()
         };
         let picked = only(&["b"]).pick(&t).unwrap();
@@ -695,6 +703,7 @@ mod tests {
         assert_eq!(picked.composition.sum(), 10);
         assert_eq!((picked.composition.system, picked.composition.user), (5, 5));
         assert_eq!(picked.programs["git"].n, 2);
+        assert_eq!(picked.languages["Rust"].lines_added, 3);
     }
 
     #[test]

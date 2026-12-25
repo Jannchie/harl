@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { fmtInt } from '../../lib/format'
 import type { YearReport } from '../../lib/yearTypes'
 
-// 动手：跑得最多的那个命令行程序单独讲，其余是两张安静的清单
+// 动手：跑得最多的那个命令行程序单独讲，其余是几张安静的清单
 const props = defineProps<{ report: YearReport }>()
 const { t } = useI18n()
 
@@ -21,6 +21,7 @@ const lists = computed(() =>
   [
     { key: 'programs', title: t('year.hands.programs'), items: props.report.programs },
     { key: 'tools', title: t('year.hands.tools'), items: props.report.tools },
+    { key: 'skills', title: t('year.hands.skills'), items: props.report.skills },
   ].filter((l) => l.items.length > 1),
 )
 </script>
@@ -33,7 +34,7 @@ const lists = computed(() =>
     </i18n-t>
     <p v-if="perDay > 1" class="m-0 mt-4 text-base ink-muted num">{{ t('year.hands.perDay', { n: fmtInt(perDay) }) }}</p>
 
-    <div v-if="lists.length" class="mt-10 grid gap-x-16 gap-y-10 @md:grid-cols-2">
+    <div v-if="lists.length" class="mt-10 grid gap-x-12 gap-y-10 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))]">
       <div v-for="l in lists" :key="l.key">
         <h3 class="m-0 text-base font-medium">{{ l.title }}</h3>
         <ol class="m-0 mt-3 list-none p-0">

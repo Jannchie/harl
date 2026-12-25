@@ -5,9 +5,9 @@ import { RouterLink } from 'vue-router'
 import { fmtBig, fmtMs, tn } from '../../lib/format'
 import type { YearReport } from '../../lib/yearTypes'
 
-// 单场纪录：每行点进那个会话
+// 单场纪录：每行点进那个会话。会话标题和项目不写在这里，截图会带出去
 const props = defineProps<{ report: YearReport }>()
-const { t } = useI18n()
+const { t, d } = useI18n()
 
 const FORMATS = {
   longest: (v: number) => fmtMs(v),
@@ -18,7 +18,7 @@ const FORMATS = {
 const rows = computed(() =>
   (['longest', 'longestTurn', 'biggest', 'mostAgents'] as const).flatMap((key) => {
     const s = props.report.records[key]
-    return s && s.value > 0 ? [{ key, s, label: t(`year.records.${key}`), value: FORMATS[key](s.value) }] : []
+    return s && s.value > 0 ? [{ key, s, label: t(`year.records.${key}`), value: FORMATS[key](s.value), day: d(new Date(`${s.date}T00:00:00`), { month: 'long', day: 'numeric' }) }] : []
   }),
 )
 </script>
@@ -35,8 +35,7 @@ const rows = computed(() =>
         >
           <span class="min-w-0">
             <span class="block text-sm ink-soft">{{ r.label }}</span>
-            <span class="mt-0.5 block truncate text-base">{{ r.s.title ?? t('year.records.untitled') }}</span>
-            <span v-if="r.s.project" class="block truncate text-xs ink-soft">{{ r.s.project }}</span>
+            <span class="mt-0.5 block text-base num">{{ r.day }}</span>
           </span>
           <span class="whitespace-nowrap text-2xl font-medium num">{{ r.value }}</span>
         </RouterLink>

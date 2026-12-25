@@ -18,7 +18,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::churn::{self, Churn};
+use crate::churn::{self, ByLanguage, Churn};
 use crate::composition::{self, Composer, Mix};
 use crate::event::{Event, Kind, Review, Role, Signal, ToolCategory, Usage, Verdict};
 use crate::places::{self, Places};
@@ -284,6 +284,9 @@ pub struct TurnStat {
     /// 编辑工具增删的行数和字符数，只算成功的调用（见 churn）
     #[serde(default, skip_serializing_if = "Churn::is_empty")]
     pub churn: Churn,
+    /// churn 按文件的语言分开，加起来就是 churn
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub languages: ByLanguage,
     /// 工具调用动到的地方（见 places）。只在本机用来认 turn 属于哪个项目，不上传
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub places: Places,
@@ -318,7 +321,7 @@ impl Signals {
 }
 
 /// SessionStats 的口径版本：本文件的算法或任何 normalizer 的输出口径变了就 +1，index.db 里按 tree 缓存的旧统计自动作废
-pub const STATS_VERSION: u32 = 21;
+pub const STATS_VERSION: u32 = 22;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct SessionStats {
@@ -407,7 +410,7 @@ struct Pending {
     /// shell 调用用到的程序（结果失败时记到它们头上）
     programs: Vec<String>,
     /// 按参数算的改动量，结果成功才记
-    churn: Churn,
+    churn: ByLanguage,
 }
 
 #[derive(Clone)]
@@ -562,7 +565,7 @@ impl Folder {
                             name: tool.name.clone(),
                             category: tool.category.unwrap_or_default(),
                             programs: Vec::new(),
-                            churn: Churn::default(),
+                            churn: ByLanguage::new(),
                         });
                     let name = if name.is_empty() { tool.name.clone() } else { name };
                     let failed = tool.failed();
@@ -640,10 +643,12 @@ impl Folder {
         }
     }
 
-    fn add_churn(&mut self, c: &Churn) {
-        self.out.churn.add(c);
+    fn add_churn(&mut self, by: &ByLanguage) {
+        let c = churn::total(by);
+        self.out.churn.add(&c);
         if let Some(cur) = &mut self.turn {
-            cur.stat.churn.add(c);
+            cur.stat.churn.add(&c);
+            churn::merge(&mut cur.stat.languages, by);
         }
     }
 

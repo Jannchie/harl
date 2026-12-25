@@ -52,6 +52,7 @@ export default {
     perDay: '活動日あたり平均 {n} 回。',
     programs: 'シェルのプログラム',
     tools: 'ツール',
+    skills: 'よく使った skill',
   },
   facts: 'その他の数値',
   records: {
@@ -61,15 +62,12 @@ export default {
     mostAgents: '最多サブエージェント',
     longestTurn: '最長の 1 ターン',
     agents: '{n} 個',
-    untitled: '無題のセッション',
   },
-  projects: {
-    top: '使用量が最も多いのは {project}',
-    only: '使用量はすべて {project}',
-    list: 'プロジェクト別の tokens の割合',
-    rest: 'ほか {n} プロジェクト',
-    unknown: 'プロジェクト不明',
-    skills: 'よく使った skill',
-    times: '{n} 回',
+  languages: {
+    title: '追加 {added} 行、削除 {removed} 行',
+    note: '編集ツールで書いた分のみ。一時ファイルとシェルコマンドで変更したファイルは含みません。',
+    list: '言語別の追加行数の割合',
+    rest: 'その他の言語',
+    lines: '{n} 行',
   },
 } satisfies typeof zh
