@@ -2,7 +2,6 @@ import type zh from '../zh-CN/yearCard'
 
 export default {
   through: 'through {date}',
-  empty: 'No sessions on record',
   tokens: 'tokens',
   stat: {
     sessions: 'Sessions',

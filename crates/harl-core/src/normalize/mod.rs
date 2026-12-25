@@ -36,6 +36,8 @@ pub struct Provider {
     /// 同一会话被迁移成新格式后，旧文件还留着：这里给出所有可能取代它的更新格式文件（可能跳过中间版本迁移），
     /// 其中任何一个也在存储里时旧的不进会话视图
     superseded_by: fn(&str) -> Vec<String>,
+    /// 会在同一台机器上被整份镜像到别的路径时，给出认镜像用的会话 id；不会的给 None
+    mirror_id: fn(&str) -> Option<String>,
 }
 
 impl Provider {
@@ -66,7 +68,7 @@ pub fn default_roots(home: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// 去掉同一会话的新格式已取代的记录和 Claude 的同机镜像。raw 层照旧全存。
+/// 去掉同一会话的新格式已取代的记录和同机镜像。raw 层照旧全存。
 pub fn live(records: impl IntoIterator<Item = Record>) -> Vec<Record> {
     let records: Vec<Record> = records.into_iter().collect();
     let have: HashSet<(String, String)> = records.iter().map(|r| (r.machine.clone(), r.source.clone())).collect();
@@ -77,11 +79,10 @@ pub fn live(records: impl IntoIterator<Item = Record>) -> Vec<Record> {
             let newer = by_name(&r.provider).map(|p| (p.superseded_by)(&r.source)).unwrap_or_default();
             !newer.into_iter().any(|n| have.contains(&(r.machine.clone(), n)))
         })
-        // Windows 的 projects/ssh-… 可能是本机 WSL 会话的逐字节副本。
-        // 只合并同机、同会话 id、同内容的 Claude 日志，不猜内容不同的分支。
+        // 只合并同机、同会话 id、同内容的，不猜内容不同的分支
         .filter(|r| {
-            r.provider != claude::PROVIDER.name
-                || seen.insert((r.machine.clone(), claude::session_id(&r.source).to_owned(), r.tree.clone()))
+            let id = by_name(&r.provider).and_then(|p| (p.mirror_id)(&r.source));
+            id.is_none_or(|id| seen.insert((r.provider.clone(), r.machine.clone(), id, r.tree.clone())))
         })
         .collect()
 }

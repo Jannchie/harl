@@ -2,7 +2,6 @@ import type zh from '../zh-CN/yearCard'
 
 export default {
   through: '{date} 時点',
-  empty: 'この年のセッションはありません',
   tokens: 'トークン',
   stat: {
     sessions: 'セッション',

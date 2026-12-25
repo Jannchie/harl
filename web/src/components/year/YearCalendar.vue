@@ -2,14 +2,13 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { fmtBig, fmtInt, fmtMs, fmtShare, monthNames, tn } from '../../lib/format'
+import { fmtBig, fmtInt, fmtMonthDay, fmtMs, fmtShare, monthNames, tn } from '../../lib/format'
 import type { YearReport } from '../../lib/yearTypes'
 
 // 日历上的故事：十二根月柱，下面是同一根时间轴，标出最忙的一天、最长的连续和最长的空档，位置和月柱对得上
 const props = defineProps<{ report: YearReport }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
 
-const dayName = (date: string) => d(new Date(`${date}T00:00:00`), { month: 'long', day: 'numeric' })
 const dayLink = (date: string) => ({ name: 'dashboard', query: { from: date, to: date } })
 
 const months = computed(() => {
@@ -17,7 +16,6 @@ const months = computed(() => {
   const short = monthNames('short')
   return props.report.months.map((m) => ({
     ...m,
-    // 轴下面地方窄，只写数字；完整的名字给读屏
     name: short[m.month - 1]!,
     height: max > 0 ? m.tokens / max : 0,
     top: max > 0 && m.tokens === max,
@@ -25,9 +23,8 @@ const months = computed(() => {
 })
 /** 只有一个月有活动时，「哪个月最多」没什么可说 */
 const topMonth = computed(() => {
-  const active = props.report.months.filter((m) => m.tokens > 0)
-  if (active.length < 2) return null
-  const top = active.reduce((a, b) => (b.tokens > a.tokens ? b : a))
+  const top = months.value.find((m) => m.top)
+  if (!top || months.value.filter((m) => m.tokens > 0).length < 2) return null
   return t('year.calendar.topMonth', {
     month: monthNames('long')[top.month - 1]!,
     pct: fmtShare(top.tokens / props.report.totals.tokens),
@@ -51,7 +48,7 @@ const spans = computed(() => {
       left,
       width: at(s.to, true) - left,
       text: tn(`year.calendar.${key}`, s.days),
-      range: t('year.calendar.span', { from: dayName(s.from), to: dayName(s.to) }),
+      range: t('year.calendar.span', { from: fmtMonthDay(s.from), to: fmtMonthDay(s.to) }),
     })
   }
   return out
@@ -64,9 +61,9 @@ const spans = computed(() => {
       <template #date>
         <RouterLink
           :to="dayLink(report.busiestDay.date)"
-          :aria-label="t('year.calendar.openDay', { date: dayName(report.busiestDay.date) })"
+          :aria-label="t('year.calendar.openDay', { date: fmtMonthDay(report.busiestDay.date) })"
           class="rounded text-inherit underline decoration-1 decoration-[var(--line-3)] underline-offset-6 kbd-ring hover:decoration-[var(--text)]"
-          >{{ dayName(report.busiestDay.date) }}</RouterLink
+          >{{ fmtMonthDay(report.busiestDay.date) }}</RouterLink
         >
       </template>
     </i18n-t>

@@ -13,7 +13,7 @@ const TONES = [100, 72, 52, 38, 28]
 const parts = computed(() =>
   props.report.languages.map((l, i) => ({
     ...l,
-    lines: t('year.languages.lines', { n: fmtBig(l.added) }),
+    lines: t('year.languages.lines', { n: fmtBig(l.value) }),
     color: `color-mix(in srgb, var(--text) ${TONES[i] ?? 28}%, var(--surface))`,
   })),
 )

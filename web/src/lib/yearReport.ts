@@ -30,7 +30,7 @@ const sum = (xs: readonly number[]) => xs.reduce((a, x) => a + x, 0)
 /** 分母是 0 时算 0：稀疏的年份不能冒出 NaN */
 const ratio = (a: number, b: number) => (b > 0 ? a / b : 0)
 const activeMs = (x: { model_ms: number; tool_ms: number }) => x.model_ms + x.tool_ms
-/** 单个会话或单轮干了多久：同时跑的工具各计各的，加起来会超过实际经过的时间，所以以墙钟为上限 */
+/** 单个会话干了多久：同时跑的工具各计各的，加起来会超过实际经过的时间，所以以墙钟为上限 */
 const workedMs = (x: { model_ms: number; tool_ms: number; wall_ms: number }) => Math.min(activeMs(x), x.wall_ms)
 /** 全年 agent 干活的时间：工具时间里有一部分是在等人回答（user 类），那时没在干活 */
 const workingMs = (s: PricedSummary) => Math.max(0, activeMs(s.totals) - (s.by_category.user?.ms ?? 0))
@@ -83,7 +83,11 @@ function rank(entries: Iterable<readonly [string, number]>, total: number): Rank
 
 function maxBy<T>(xs: readonly T[], value: (x: T) => number): T | null {
   let best: T | null = null
-  for (const x of xs) if (value(x) > (best ? value(best) : 0)) best = x
+  let top = 0
+  for (const x of xs) {
+    const v = value(x)
+    if (v > top) [best, top] = [x, v]
+  }
   return best
 }
 
@@ -115,8 +119,8 @@ function providerFromRows(date: string, rows: readonly PricedSessionRow[], tzOff
 function buildDays(year: number, byDate: Map<string, Daily>, rows: readonly PricedSessionRow[], tzOffsetMin: number): YearDay[] {
   return datesOf(year).map((date) => {
     const d = byDate.get(date)
-    if (!d) return { date, turns: 0, tokens: 0, cost_usd: 0, active_ms: 0, provider: null }
-    return { date, turns: d.turns, tokens: totalTokens(d.tokens), cost_usd: d.cost_usd, active_ms: activeMs(d), provider: mainProvider(d) ?? providerFromRows(date, rows, tzOffsetMin) }
+    if (!d) return { date, turns: 0, tokens: 0, active_ms: 0, provider: null }
+    return { date, turns: d.turns, tokens: totalTokens(d.tokens), active_ms: activeMs(d), provider: mainProvider(d) ?? providerFromRows(date, rows, tzOffsetMin) }
   })
 }
 
@@ -131,10 +135,7 @@ function buildMonths(days: YearDay[], byDate: Map<string, Daily>): YearMonth[] {
     }
     return {
       month: i + 1,
-      turns: sum(inMonth.map((d) => d.turns)),
       tokens: sum(inMonth.map((d) => d.tokens)),
-      cost_usd: sum(inMonth.map((d) => d.cost_usd)),
-      activeDays: inMonth.filter((d) => d.turns > 0).length,
       topModel: rank(models, 0)[0]?.name ?? null,
     }
   })
@@ -200,25 +201,11 @@ function buildRhythm(s: PricedSummary): YearReport['rhythm'] {
   }
 }
 
-/** summary.languages 里认不出语言的那一项 */
-const OTHER_LANGUAGE = 'Other'
-/** 写进临时目录的文件：多是跑一次就扔的脚本，不算写的代码 */
-const SCRATCH = 'Scratch'
-
 // ---- 会话纪录 ----
-
-/** 同一个快照存在几个路径下时 summary 会给几行，id（内容哈希）相同，留一行 */
-function uniqueRows(rows: readonly PricedSessionRow[]): PricedSessionRow[] {
-  return [...new Map(rows.map((r) => [r.id, r])).values()]
-}
 
 const record = (r: PricedSessionRow, value: number): SessionRecord => ({ id: r.id, date: localDate(new Date(r.first_ts ?? r.last_ts!)), value })
 
-function buildRecords(
-  s: PricedSummary,
-  rows: PricedSessionRow[],
-  bySession: Map<string, SessionInfo>,
-): YearReport['records'] {
+function buildRecords(rows: PricedSessionRow[], bySession: Map<string, SessionInfo>): YearReport['records'] {
   const rowById = new Map(rows.map((r) => [r.id, r]))
   const tops = rows.filter((r) => !r.parent_session)
 
@@ -232,7 +219,7 @@ function buildRecords(
     longest: best(workedMs),
     biggest: best((r) => totalTokens(r.tokens)),
     mostAgents: mostAgents(rowById, bySession),
-    longestTurn: longestTurn(s, tops.length ? tops : rows, rowById),
+    longestTurn: best((r) => r.longest_turn_ms),
   }
 }
 
@@ -249,29 +236,6 @@ function mostAgents(
   const count = (s: SessionInfo) => (rowById.has(s.id) ? (kids.get(s.id) ?? []).filter((k) => rowById.has(k.id)).length : 0)
   const best = maxBy(top, count)
   return best && record(rowById.get(best.id)!, count(best))
-}
-
-/**
- * 单轮干活时间最长。汇总里没有每一轮的明细，能看到的只有墙钟最慢的几轮和只有一轮的会话。
- * 干活时间不超过墙钟，所以看得见的最长者只要不短于榜上最后一轮的墙钟，就没有更长的了；证明不了就是 null，不把"看得见的里面最长"说成最长
- */
-function longestTurn(
-  s: PricedSummary,
-  scope: PricedSessionRow[],
-  rowById: Map<string, PricedSessionRow>,
-): SessionRecord | null {
-  const inScope = new Set(scope.map((r) => r.id))
-  const seen = scope.filter((r) => r.turns === 1).map((row) => ({ row, ms: workedMs(row) }))
-  const slow = s.turn_durations.slowest
-  for (const t of slow) {
-    const row = rowById.get(t.session_id)
-    if (row && inScope.has(row.id)) seen.push({ row, ms: Math.min(t.active_ms, t.wall_ms) })
-  }
-  const best = maxBy(seen, (x) => x.ms)
-  if (!best) return null
-  const allVisible = s.totals.turns <= slow.length
-  if (!allVisible && best.ms < (slow[slow.length - 1]?.wall_ms ?? Infinity)) return null
-  return record(best.row, best.ms)
 }
 
 // ---- 趣味换算 ----
@@ -410,16 +374,16 @@ function pickPersona(s: PricedSummary, r: Omit<YearReport, 'persona'>, rows: Pri
 
 /**
  * s 是按 `from=YYYY-01-01&to=YYYY-12-31` 请求来的汇总，today 是本地日期 YYYY-MM-DD。
- * bySession 是会话列表（lib/sessions.ts）：只有它能把子 agent 对到派它的会话上，不给的话 records.mostAgents 是 null
+ * bySession 是会话列表（lib/sessions.ts）：只有它能把子 agent 对到派它的会话上，是空的话 records.mostAgents 是 null
  */
 export function buildYearReport(
   s: PricedSummary,
   year: number,
   today: string,
-  bySession: Map<string, SessionInfo> = new Map(),
+  bySession: Map<string, SessionInfo>,
 ): YearReport {
   const byDate = new Map(s.daily.map((d) => [d.date, d]))
-  const rows = uniqueRows(s.sessions)
+  const rows = s.sessions
   const days = buildDays(year, byDate, rows, s.tz_offset_min)
   const last = days[days.length - 1]!.date
   const ongoing = today >= days[0]!.date && today <= last
@@ -438,10 +402,10 @@ export function buildYearReport(
   const skills = Object.entries(s.skills).map(([name, u]) => [name, u.n] as const)
 
   // 同名的两个目录是两个项目，按键数
-  const projects = new Set(s.sessions.map((r) => projectOf(r).key).filter(Boolean))
+  const projects = new Set(rows.map((r) => projectOf(r).key).filter(Boolean))
 
-  const languages = Object.entries(s.languages).filter(([name]) => name !== SCRATCH)
-  const linesAdded = sum(languages.map(([, c]) => c.lines_added))
+  const lines = [...Object.values(s.languages), s.other_lines]
+  const linesAdded = sum(lines.map((c) => c.lines_added))
 
   const report: Omit<YearReport, 'persona'> = {
     year,
@@ -462,7 +426,7 @@ export function buildYearReport(
       projects: projects.size,
       models: models.size,
       linesAdded,
-      linesRemoved: sum(languages.map(([, c]) => c.lines_removed)),
+      linesRemoved: sum(lines.map((c) => c.lines_removed)),
     },
     days,
     months: buildMonths(days, byDate),
@@ -475,12 +439,9 @@ export function buildYearReport(
     tools: rank(tools, sum(tools.map(([, n]) => n))),
     programs: rank(programs, sum(programs.map(([, n]) => n))),
     skills: rank(skills, sum(skills.map(([, n]) => n))),
-    languages: rank(
-      languages.filter(([name]) => name !== OTHER_LANGUAGE).map(([name, c]) => [name, c.lines_added] as const),
-      linesAdded,
-    ).map(({ name, value, share }) => ({ name, added: value, removed: s.languages[name]!.lines_removed, share })),
+    languages: rank(Object.entries(s.languages).map(([name, c]) => [name, c.lines_added] as const), linesAdded),
     debuts: buildDebuts(s.daily, models),
-    records: buildRecords(s, rows, bySession),
+    records: buildRecords(rows, bySession),
     facts: buildFacts(s, activeDays),
   }
   return { ...report, persona: pickPersona(s, report, rows) }

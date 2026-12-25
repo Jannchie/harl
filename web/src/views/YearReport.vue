@@ -15,6 +15,7 @@ import YearRhythm from '../components/year/YearRhythm.vue'
 import YearScale from '../components/year/YearScale.vue'
 import YearShare from '../components/year/YearShare.vue'
 import { describe } from '../lib/errors'
+import { fmtMonthDay } from '../lib/format'
 import { ensurePricing, priceSummary } from '../lib/pricing'
 import { bySession, loadSessions } from '../lib/sessions'
 import { localDate } from '../lib/summaryModel'
@@ -22,7 +23,7 @@ import { usePageTitle } from '../lib/title'
 import { buildYearReport, defaultYear, yearsOf } from '../lib/yearReport'
 import type { YearReport } from '../lib/yearTypes'
 
-const { t, d } = useI18n()
+const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
@@ -96,7 +97,7 @@ onUnmounted(() => ac.abort())
 const title = computed(() => t('year.title', { year: year.value }))
 usePageTitle(() => title.value)
 const through = computed(() =>
-  report.value?.ongoing ? t('year.through', { date: d(new Date(`${report.value.through}T00:00:00`), { month: 'long', day: 'numeric' }) }) : null,
+  report.value?.ongoing ? t('year.through', { date: fmtMonthDay(report.value.through) }) : null,
 )
 /** 归档里什么都没有，和「这一年没有」分开说 */
 const empty = computed(() => years.value?.length === 0)

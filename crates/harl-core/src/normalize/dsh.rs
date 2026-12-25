@@ -40,6 +40,7 @@ pub static PROVIDER: Provider = Provider {
     default_roots: |home: &Path| -> Vec<PathBuf> { vec![home.join(".dsh").join("sessions")] },
     new: |path| Box::new(Normalizer::new(path)),
     superseded_by: newer_versions,
+    mirror_id: |_| None,
 };
 
 pub struct Normalizer {

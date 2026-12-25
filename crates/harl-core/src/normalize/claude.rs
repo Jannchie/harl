@@ -38,6 +38,8 @@ pub static PROVIDER: Provider = Provider {
     default_roots,
     new: |path| Box::new(Normalizer::new(path)),
     superseded_by: |_| Vec::new(),
+    // Windows 的 projects/ssh-… 可能是本机 WSL 会话的逐字节副本
+    mirror_id: |path| Some(session_id(path).to_owned()),
 };
 
 /// `CLAUDE_CONFIG_DIR` 换掉了 `~/.claude` 时，它下面的 `projects/`，写成 source 的形状（`/` 分隔、`/` 结尾）
@@ -103,7 +105,7 @@ pub struct Normalizer {
 }
 
 /// 文件名里的会话 id。ssh 镜像把 workflow 的 agent 叫 `workflow-agent-<id>`，和原文件的 `agent-<id>` 是同一个会话
-pub(super) fn session_id(path: &str) -> &str {
+fn session_id(path: &str) -> &str {
     let stem = file_stem(path);
     stem.strip_prefix("workflow-").filter(|s| s.starts_with("agent-")).unwrap_or(stem)
 }

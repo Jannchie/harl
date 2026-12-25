@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeZone, Timelike, Utc};
 use serde::Serialize;
 
-use harl_core::churn::{self, ByLanguage};
+use harl_core::churn::{self, ByLanguage, Churn};
 use harl_core::composition::Mix;
 use harl_core::event::ToolCategory;
 use harl_core::normalize;
@@ -106,6 +106,8 @@ pub struct SessionRow {
     pub by_model: BTreeMap<String, ModelAgg>,
     /// 单步最大的 prompt（新输入 + 缓存读写），即上下文最满的时候
     pub peak_ctx: u64,
+    /// 干活最久的一轮：模型时间 + 工具时间，以墙钟为上限（同时跑的工具各计各的，加起来会超过）
+    pub longest_turn_ms: u64,
     pub compactions: u32,
     /// 最后一条人打的消息（单行、最多 200 字符）；整个会话的，不受范围影响
     pub last_user: Option<String>,
@@ -245,8 +247,11 @@ pub struct Summary {
     pub skills: UseTable,
     /// shell 命令用到的程序：次数、失败、最后一次、会话数
     pub programs: UseTable,
-    /// 语言 → 编辑工具增删的行数和字符数。口径见 harl-core::churn：shell 命令改的文件不在内
+    /// 语言 → 编辑工具增删的行数和字符数。口径见 harl-core::churn：shell 命令改的文件不在内；
+    /// 临时目录里的也不算，多是跑一次就扔的脚本
     pub languages: ByLanguage,
+    /// 同一口径下认不出语言的文件
+    pub other_lines: Churn,
     /// 范围内全部 prompt 按上下文组成拆开（billed 输入的组成）
     pub composition: Mix,
     pub daily: Vec<Day>,
@@ -357,6 +362,7 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
             row.last_ts = row.last_ts.max(Some(ts));
             row.tool_failures += t.tool_failures;
             row.peak_ctx = row.peak_ctx.max(t.peak_ctx);
+            row.longest_turn_ms = row.longest_turn_ms.max((t.model_ms + t.tool_ms).min(t.wall_ms));
             row.compactions += t.signals.compactions;
             totals.review.add(&t.review);
             totals.signals.add(&t.signals);
@@ -450,6 +456,8 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
     }
     sessions.sort_by_key(|s| std::cmp::Reverse(s.last_ts));
     by_provider.retain(|_, p| p.sessions > 0);
+    languages.remove(churn::SCRATCH);
+    let other_lines = languages.remove(churn::OTHER).unwrap_or_default();
 
     let daily = days
         .into_iter()
@@ -474,6 +482,7 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
         skills,
         programs,
         languages,
+        other_lines,
         composition,
         daily,
         hourly: hourly.into_values().collect(),
@@ -648,6 +657,10 @@ mod tests {
         assert_eq!(row_b.tools["Bash"], 1);
         assert_eq!(row_b.last_user.as_deref(), Some("go"));
         assert_eq!(row_b.ctx_parts.sum(), row_b.ctx);
+        // 干活的时间不超过墙钟，也不超过各轮之和
+        assert!(
+            row_b.longest_turn_ms > 0 && row_b.longest_turn_ms <= row_b.wall_ms.min(row_b.model_ms + row_b.tool_ms)
+        );
 
         // 只看 9-19：npm 不在了
         let d = |s: &str| Some(s.parse::<NaiveDate>().unwrap());

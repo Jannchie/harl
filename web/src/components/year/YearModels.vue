@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { fmtShare, monthNames, tn } from '../../lib/format'
+import { fmtMonthDay, fmtShare, monthNames, tn } from '../../lib/format'
 import { modelLabel } from '../../lib/pricing'
 import type { YearReport } from '../../lib/yearTypes'
 
 // 模型：左边是排名，右边是一张十二行的月历，连着几个月同一个主力就并成一块，新模型写在它第一次出现的那块里
 const props = defineProps<{ report: YearReport }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
 
 const top = computed(() => props.report.models[0])
 const single = computed(() => props.report.totals.models <= 1)
@@ -39,7 +39,7 @@ const reigns = computed(() => {
     const r = out.find((o) => month >= o.from && month < o.from + o.months.length)
     r?.debuts.push({
       model: x.model,
-      text: t('year.models.debut', { model: modelLabel(x.model), date: d(new Date(`${x.date}T00:00:00`), { month: 'long', day: 'numeric' }) }),
+      text: t('year.models.debut', { model: modelLabel(x.model), date: fmtMonthDay(x.date) }),
     })
   }
   return out

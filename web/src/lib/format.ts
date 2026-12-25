@@ -33,6 +33,11 @@ export function fmtMonthYear(d: Date): string {
   return dateFmt({ year: 'numeric', month: 'long' }).format(d)
 }
 
+/** 几月几日，date 是 YYYY-MM-DD。month 默认写全名，weekday 要才写 */
+export function fmtMonthDay(date: string, o: Pick<Intl.DateTimeFormatOptions, 'month' | 'weekday'> = {}): string {
+  return dateFmt({ month: 'long', day: 'numeric', ...o }).format(new Date(`${date}T00:00:00`))
+}
+
 /** 带星期的完整日期 */
 export function fmtDayFull(d: Date): string {
   return dateFmt({ dateStyle: 'full' }).format(d)

@@ -2,12 +2,12 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { fmtBig, fmtMs, tn } from '../../lib/format'
+import { fmtBig, fmtMonthDay, fmtMs, tn } from '../../lib/format'
 import type { YearReport } from '../../lib/yearTypes'
 
 // 单场纪录：每行点进那个会话。会话标题和项目不写在这里，截图会带出去
 const props = defineProps<{ report: YearReport }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
 
 const FORMATS = {
   longest: (v: number) => fmtMs(v),
@@ -18,7 +18,7 @@ const FORMATS = {
 const rows = computed(() =>
   (['longest', 'longestTurn', 'biggest', 'mostAgents'] as const).flatMap((key) => {
     const s = props.report.records[key]
-    return s && s.value > 0 ? [{ key, s, label: t(`year.records.${key}`), value: FORMATS[key](s.value), day: d(new Date(`${s.date}T00:00:00`), { month: 'long', day: 'numeric' }) }] : []
+    return s ? [{ key, s, label: t(`year.records.${key}`), value: FORMATS[key](s.value), day: fmtMonthDay(s.date) }] : []
   }),
 )
 </script>
