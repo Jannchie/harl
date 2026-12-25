@@ -63,7 +63,7 @@ stdio にしか対応しないクライアントでは次のようにする（�
 claude mcp add harl -- harl mcp
 ```
 
-ツール: `list_projects`、`list_sessions`、`search_sessions`、`read_session`、`usage_summary`（トークンと時間。費用は含まない）、`storage_status`。`search_sessions` は会話の内容をあいまい検索します。
+ツール: `list_projects`、`list_sessions`、`search_sessions`、`read_session`、`usage_summary`（トークン、時間、API 換算の費用）、`storage_status`。`search_sessions` は会話の内容をあいまい検索します。
 
 ## バッジとカード
 

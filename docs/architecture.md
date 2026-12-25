@@ -43,6 +43,7 @@ harl        main      只有 clap 定义、分发和各子命令的打印
             serve     HTTP：路由、读句柄池、响应缓存、静态文件
             api       /api/status（serve、mcp、harl status 共用）和 /api/sessions 的形状
             mcp       MCP 的协议和只读工具；HTTP 挂在 serve 的 /mcp，stdio 是 harl mcp
+            pricing   编进来的价目表和费用折算，只有 mcp 用
             search    会话搜索：全文索引（search.db）、分词、打分、片段；/api/search 和 mcp 共用，见下面「搜索」
             capture   扫描、存快照、文件变化信号        events   一个快照的事件流、slim 占位与原文
             derived   stats / head 的缓存、预热、GC     summary  仪表盘聚合（纯计算，不碰存储）
@@ -136,7 +137,9 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 | `usage_summary` | `summary::build` 的 totals / by_provider / by_model / by_tool，可按天 |
 | `storage_status` | `api::status`（同 `/api/status`、`harl status`） |
 
-费用不在后端算（价格目录只在 web 端，见 `web/src/lib/pricing.ts`），`usage_summary` 只给按模型拆开的 tokens。
+费用由 `pricing` 折算，口径同页面（按天、按模型折算再相加，见下面「统计口径」）：`usage_summary` 的各处、会话和项目都带 `cost_usd`，没有价格的模型给 null 并列在 `cost.unpriced_models`，不当成 0 元。
+价目表 `crates/harl/src/prices.json` 由 `pnpm --filter harl-web run prices` 用 llm-pricing 生成，编进二进制，运行时不联网；发版构建时刷新一次，拉不到就用仓库里的。
+和页面的差别：分时价（DeepSeek 的峰谷）用一周的平均价；发版之后才出的模型在升级之前是未定价。
 时间参数和 `/api/summary` 同义：`from` / `to` 是本地日期，另有 `since`（RFC 3339）和 `days`（最近 N 天）；时区默认取本机的，`tz_offset_min` 可改。
 项目参数先按项目键精确匹配，对不上再按路径片段匹配，一个都对不上是错误（不当成"不限"）。
 
@@ -163,7 +166,7 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 
 - usage 每步取最后一份（Claude Code 同一 requestId 的每行都带快照，pfh 在 step_completed 上，dsh 在 assistant/message 上）。
   Codex 不写调用边界，一步从 usage 上报推断（`token_usage_record`，老版本是去重后的 `token_count`）；它的 input 含缓存，已换成不含缓存的口径。
-- 后端不算钱，只出 (model, tokens, 时间)；费用由 web 端用 [llm-pricing](https://github.com/Jannchie/llm-pricing) 按各家一方 API 价折成**等价费用**（`web/src/lib/pricing.ts`）：目录来自 models.dev，联网拉不到用库内置快照；按天窗口算，峰谷价 / 历史价能对上。目录里没有的模型记为未定价，费用 0。
+- `/api/summary` 不带费用，只出 (model, tokens, 时间)（MCP 的费用见上面「MCP」）；费用由 web 端用 [llm-pricing](https://github.com/Jannchie/llm-pricing) 按各家一方 API 价折成**等价费用**（`web/src/lib/pricing.ts`）：目录来自 models.dev，联网拉不到用库内置快照；按天窗口算，峰谷价 / 历史价能对上。目录里没有的模型记为未定价，费用 0。
 - `reasoning` 是 output 里的推理部分：Codex 的 `reasoning_output_tokens`，dsh / pfh 的 `reasoningTokens`（截到不超过 output：pfh 有时报的是估值）；Claude Code 不报。
 - 工具调用失败只看 `Tool.status`（`Tool::failed`），不解析输出。会话页的上下文视图另认 shell 输出里的退出标记，所以它的失败数可以更多，见 [adr/0007](adr/0007-session-family-and-failure-rules.md)。
 - 模型时间 = 一步最后一条 assistant 事件 − 这步开始前最后一个事件（含思考与流式输出）；工具时间 = tool_result − tool_call；

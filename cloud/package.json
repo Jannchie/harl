@@ -18,7 +18,7 @@
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
     "harl-ui": "workspace:*",
-    "llm-pricing": "^0.20.0",
+    "llm-pricing": "^0.21.0",
     "vue": "^3.5.43",
     "vue-i18n": "11.4.14"
   },
