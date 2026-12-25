@@ -1,4 +1,4 @@
-//! 代码改动量：agent 通过编辑工具增删了多少行、多少字符。纯函数，Folder 按工具调用的成败累计（失败的不算）。
+//! 代码改动量：agent 通过编辑工具增删了多少行、多少字符，按文件的语言分开。纯函数，Folder 按工具调用的成败累计（失败的不算）。
 //!
 //! 来源按可信度取：
 //! - Claude Code 的 tool_result 行带 `toolUseResult.structuredPatch`（Edit / MultiEdit / 覆盖写的 Write 都有），
@@ -9,6 +9,8 @@
 //! - dsh 的 run_code 不看参数（代码里写了什么不等于执行了什么），用它逐个派发的嵌套调用（`tool/*-dispatch`）
 //!
 //! 字符数按 Unicode 字符计，不含换行；行数不含补丁里的上下文行。agent 用 shell 命令（sed、脚本）改的文件统计不到。
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -69,11 +71,123 @@ impl Churn {
     }
 }
 
-/// Codex 的 apply_patch 补丁正文
-fn patch(text: &str) -> Churn {
+/// 语言 → 改动量。只留语言名，路径不往外带
+pub type ByLanguage = BTreeMap<String, Churn>;
+
+/// 按扩展名认不出语言的文件，或者看不到路径
+pub const OTHER: &str = "Other";
+
+/// 临时目录里的文件，什么语言都算这一类：多是跑一次就扔的脚本，和写进项目的代码不是一回事
+pub const SCRATCH: &str = "Scratch";
+
+fn is_scratch(path: &str) -> bool {
+    const DIRS: [&str; 5] = ["/tmp/", "/var/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/"];
+    DIRS.iter().any(|d| path.starts_with(d))
+        || path.contains("/appdata/local/temp/")
+        || path.contains("/scratchpad/")
+        // Windows 上看 WSL 的 /tmp：//wsl.localhost/<发行版>/tmp/
+        || path.strip_prefix("//wsl").is_some_and(|r| r.split('/').nth(2) == Some("tmp"))
+}
+
+/// 文件的语言，按文件名和扩展名认
+pub fn language(path: &str) -> &'static str {
+    let path = path.replace('\\', "/").to_ascii_lowercase();
+    if is_scratch(&path) {
+        return SCRATCH;
+    }
+    let name = path.rsplit('/').next().unwrap_or(&path);
+    match name {
+        "dockerfile" | "containerfile" => return "Dockerfile",
+        "makefile" | "gnumakefile" => return "Makefile",
+        "cmakelists.txt" => return "CMake",
+        _ => {}
+    }
+    match name.rsplit_once('.').map_or("", |(_, ext)| ext) {
+        "rs" => "Rust",
+        "ts" | "tsx" | "mts" | "cts" => "TypeScript",
+        "js" | "jsx" | "mjs" | "cjs" => "JavaScript",
+        "vue" => "Vue",
+        "svelte" => "Svelte",
+        "astro" => "Astro",
+        "py" | "pyi" => "Python",
+        "ipynb" => "Jupyter Notebook",
+        "go" => "Go",
+        "java" => "Java",
+        "kt" | "kts" => "Kotlin",
+        "scala" => "Scala",
+        "swift" => "Swift",
+        "dart" => "Dart",
+        "c" | "h" => "C",
+        "cc" | "cpp" | "cxx" | "hh" | "hpp" => "C++",
+        "cs" => "C#",
+        "rb" => "Ruby",
+        "php" => "PHP",
+        "lua" => "Lua",
+        "zig" => "Zig",
+        "ex" | "exs" => "Elixir",
+        "hs" => "Haskell",
+        "jl" => "Julia",
+        "r" => "R",
+        "sh" | "bash" | "zsh" | "fish" => "Shell",
+        "ps1" | "psm1" => "PowerShell",
+        "sql" => "SQL",
+        "graphql" | "gql" => "GraphQL",
+        "proto" => "Protocol Buffers",
+        "glsl" | "wgsl" | "hlsl" | "vert" | "frag" => "Shader",
+        "html" | "htm" => "HTML",
+        "css" => "CSS",
+        "scss" | "sass" | "less" => "Sass/Less",
+        "svg" | "xml" => "XML",
+        "tex" | "bib" => "TeX",
+        "typ" => "Typst",
+        "md" | "mdx" | "markdown" => "Markdown",
+        "json" | "jsonc" | "json5" | "jsonl" => "JSON",
+        "yaml" | "yml" => "YAML",
+        "toml" => "TOML",
+        "tf" | "hcl" => "HCL",
+        "nix" => "Nix",
+        _ => OTHER,
+    }
+}
+
+pub fn merge(into: &mut ByLanguage, from: &ByLanguage) {
+    for (lang, c) in from {
+        match into.get_mut(lang) {
+            Some(have) => have.add(c),
+            None => drop(into.insert(lang.clone(), *c)),
+        }
+    }
+}
+
+pub fn total(by: &ByLanguage) -> Churn {
     let mut c = Churn::default();
-    text.lines().for_each(|l| c.diff_line(l.strip_suffix('\r').unwrap_or(l)));
+    by.values().for_each(|x| c.add(x));
     c
+}
+
+/// 一个文件的改动
+fn in_file(path: Option<&str>, c: Churn) -> ByLanguage {
+    let lang = path.map_or(OTHER, language);
+    if c.is_empty() { ByLanguage::new() } else { ByLanguage::from([(lang.to_owned(), c)]) }
+}
+
+/// Codex 的 apply_patch 补丁正文，一个补丁可以改好几个文件
+fn patch(text: &str) -> ByLanguage {
+    const FILE: [&str; 3] = ["*** Add File: ", "*** Update File: ", "*** Move to: "];
+    let mut by = ByLanguage::new();
+    let mut lang = OTHER;
+    for l in text.lines().map(|l| l.strip_suffix('\r').unwrap_or(l)) {
+        if let Some(path) = FILE.iter().find_map(|p| l.strip_prefix(p)) {
+            lang = language(path.trim_end());
+        } else {
+            let mut c = Churn::default();
+            c.diff_line(l);
+            if !c.is_empty() {
+                by.entry(lang.to_owned()).or_default().add(&c);
+            }
+        }
+    }
+    by
 }
 
 /// 参数里的字符串字段
@@ -91,7 +205,7 @@ fn object(input: &Value) -> Option<Map<String, Value>> {
 }
 
 /// 按名字认的编辑工具，看参数
-fn of_edit(name: &str, input: &Value) -> Churn {
+fn of_edit(name: &str, input: &Value) -> ByLanguage {
     let mut c = Churn::default();
     if name == "apply_patch" {
         // custom tool 的 input 是补丁原文；也有放在 input / patch 字段里的
@@ -101,7 +215,8 @@ fn of_edit(name: &str, input: &Value) -> Churn {
         };
         return text.map(|t| patch(&t)).unwrap_or_default();
     }
-    let Some(a) = object(input) else { return c };
+    let Some(a) = object(input) else { return ByLanguage::new() };
+    let path = s(&a, &["file_path", "filePath", "path", "notebook_path"]);
     if let Some(Value::Array(edits)) = a.get("edits") {
         for e in edits.iter().filter_map(Value::as_object) {
             c.replaced(
@@ -109,7 +224,7 @@ fn of_edit(name: &str, input: &Value) -> Churn {
                 s(e, &["new_string", "newString"]).unwrap_or(""),
             );
         }
-        return c;
+        return in_file(path, c);
     }
     let command = s(&a, &["command"]);
     if let Some(new) = s(&a, &["new_string", "newString", "new_str"]) {
@@ -121,11 +236,11 @@ fn of_edit(name: &str, input: &Value) -> Churn {
     } else if let Some(text) = s(&a, &["content", "file_text", "new_source", "contents"]) {
         c.all_added(text);
     }
-    c
+    in_file(path, c)
 }
 
 /// shell 命令和 Codex 的 exec 代码里嵌着的补丁
-fn embedded(v: &Value, c: &mut Churn) {
+fn embedded(v: &Value, c: &mut ByLanguage) {
     match v {
         Value::String(t) => {
             let mut rest = t.as_str();
@@ -134,7 +249,7 @@ fn embedded(v: &Value, c: &mut Churn) {
                 let end = body.find("*** End Patch").map_or(body.len(), |e| e + "*** End Patch".len());
                 // 后面紧跟换行才是补丁原文；`\n` 两个字符的是 JS 字符串，交给下面
                 if body["*** Begin Patch".len()..].starts_with(['\n', '\r']) {
-                    c.add(&patch(&body[..end]));
+                    merge(c, &patch(&body[..end]));
                 }
                 rest = &body[end..];
             }
@@ -142,7 +257,7 @@ fn embedded(v: &Value, c: &mut Churn) {
             while let Some(i) = rest.find("apply_patch(") {
                 rest = &rest[i + "apply_patch(".len()..];
                 if let Some((text, n)) = js_string(rest.trim_start()) {
-                    c.add(&patch(&text));
+                    merge(c, &patch(&text));
                     rest = &rest.trim_start()[n..];
                 }
             }
@@ -189,24 +304,24 @@ fn js_string(src: &str) -> Option<(String, usize)> {
 }
 
 /// 一次工具调用按参数算出的改动量；结果成功了才记（见 Folder）
-pub fn of_call(name: &str, category: crate::event::ToolCategory, input: Option<&Value>) -> Churn {
+pub fn of_call(name: &str, category: crate::event::ToolCategory, input: Option<&Value>) -> ByLanguage {
     use crate::event::ToolCategory::{Edit, Shell};
-    let Some(input) = input else { return Churn::default() };
+    let Some(input) = input else { return ByLanguage::new() };
     let name = name.to_ascii_lowercase();
     match category {
         Edit => of_edit(&name, input),
         // run_code 的代码不看，看它派发的嵌套调用
         Shell if name != "run_code" => {
-            let mut c = Churn::default();
-            embedded(input, &mut c);
-            c
+            let mut by = ByLanguage::new();
+            embedded(input, &mut by);
+            by
         }
-        _ => Churn::default(),
+        _ => ByLanguage::new(),
     }
 }
 
 /// Claude Code 结果行上实际落盘的 diff；没有就 None，退回按参数算
-pub fn of_result(ext: &Map<String, Value>) -> Option<Churn> {
+pub fn of_result(ext: &Map<String, Value>) -> Option<ByLanguage> {
     let r = ext.get("toolUseResult")?.as_object()?;
     let mut c = Churn::default();
     match r.get("structuredPatch") {
@@ -222,11 +337,11 @@ pub fn of_result(ext: &Map<String, Value>) -> Option<Churn> {
         Some(Value::Array(_)) => {}
         _ => return None,
     }
-    Some(c)
+    Some(in_file(s(r, &["filePath"]), c))
 }
 
 /// dsh run_code 里派发的一次嵌套调用（`tool/ptc-dispatch` / `tool/code-dispatch`）；失败的不算
-pub fn of_dispatch(ext: &Map<String, Value>) -> Option<Churn> {
+pub fn of_dispatch(ext: &Map<String, Value>) -> Option<ByLanguage> {
     let ty = ext.get("type")?.as_str()?;
     if ty != "tool/ptc-dispatch" && ty != "tool/code-dispatch" {
         return None;
@@ -249,6 +364,46 @@ mod tests {
 
     fn c(la: u64, lr: u64, ca: u64, cr: u64) -> Churn {
         Churn { lines_added: la, lines_removed: lr, chars_added: ca, chars_removed: cr }
+    }
+
+    /// 下面几个只看合计；分语言见 split_by_language
+    fn of_call(name: &str, category: crate::event::ToolCategory, input: Option<&Value>) -> Churn {
+        total(&super::of_call(name, category, input))
+    }
+    fn of_result(ext: &Map<String, Value>) -> Option<Churn> {
+        super::of_result(ext).map(|by| total(&by))
+    }
+    fn of_dispatch(ext: &Map<String, Value>) -> Option<Churn> {
+        super::of_dispatch(ext).map(|by| total(&by))
+    }
+
+    #[test]
+    fn split_by_language() {
+        let lines = |by: ByLanguage| -> Vec<(String, u64, u64)> {
+            by.into_iter().map(|(l, c)| (l, c.lines_added, c.lines_removed)).collect()
+        };
+        let row = |l: &str, a, r| (l.to_string(), a, r);
+        // 一个补丁改几个文件，各归各的；改名按新名字算
+        let p = "*** Begin Patch\n*** Add File: a.MD\n+# A\n*** Delete File: gone.py\n*** Update File: src\\b.rs\n@@\n-x\n+y\n*** Update File: c.js\n*** Move to: c.tsx\n+z\n*** End Patch";
+        let want = vec![row("Markdown", 1, 0), row("Rust", 1, 1), row("TypeScript", 1, 0)];
+        assert_eq!(lines(super::of_call("apply_patch", Edit, Some(&json!(p)))), want);
+        let write = json!({"file_path":"/x/Dockerfile","content":"FROM a"});
+        assert_eq!(lines(super::of_call("Write", Edit, Some(&write))), [row("Dockerfile", 1, 0)]);
+        let ext = json!({"toolUseResult":{"filePath":"C:\\p\\App.vue","structuredPatch":[{"lines":["-a","+b","+c"]}]}});
+        assert_eq!(lines(super::of_result(ext.as_object().unwrap()).unwrap()), [row("Vue", 2, 1)]);
+        for tmp in [
+            r"C:\Users\me\AppData\Local\Temp\x\a.py",
+            "/tmp/a.py",
+            r"\\wsl.localhost\Ubuntu\tmp\a.py",
+            "/home/me/scratchpad/a.py",
+        ] {
+            assert_eq!(language(tmp), SCRATCH, "{tmp}");
+        }
+        // 项目里叫 tmp 的目录不算
+        assert_eq!(language("/home/me/app/tmp/a.py"), "Python");
+        // 认不出的归到 Other，不丢：各语言加起来就是合计
+        let odd = json!({"path":"LICENSE","file_text":"x"});
+        assert_eq!(lines(super::of_call("create_file", Edit, Some(&odd))), [row(OTHER, 1, 0)]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 // 年度报告的数据形状。由 lib/yearReport.ts 从一整年的 PricedSummary 算出来，页面（views/YearReport.vue）
 // 和分享图（lib/yearCard.ts）都只读它，不再碰 summary：两处的数字一定对得上。
-// 这里只有数据，不带界面文案；要给人看的名字（会话标题、项目名）标了 private，分享图不画。
+// 这里只有数据，不带界面文案。会话标题、项目名和路径一概不放进来：整份报告都可能被截图发出去。
 import type { Provider } from '../api'
 
 /** 一天：没有活动的日子也在，全是 0 */
@@ -36,12 +36,21 @@ export interface Ranked {
   share: number
 }
 
-/** 一个会话的纪录。title / project 是 private */
+/** 一个会话的纪录；只说哪天开始的，要看是哪个会话就点进去 */
 export interface SessionRecord {
   id: string
-  title: string | null
-  project: string | null
+  /** 本地日期 YYYY-MM-DD */
+  date: string
   value: number
+}
+
+/** 一种语言的改动，行数 */
+export interface LanguageShare {
+  name: string
+  added: number
+  removed: number
+  /** 占全部新增行数的比例，0–1 */
+  share: number
 }
 
 /** 时段类型：按各小时的 turn 数判 */
@@ -61,6 +70,12 @@ export type PersonaId =
   | 'streaker' // 连续天数长
   | 'steady' // 都不突出
 
+/** value 是判成这一种的那个数，含义见 yearReport.ts 的 pickPersona；steady 没有 */
+export interface Persona {
+  id: PersonaId
+  value: number
+}
+
 /** 趣味换算。值是换算后的数，怎么说由文案定；数据不够（会得出 0.0x 这种没意思的数）就不放进来 */
 export interface FunFact {
   id: FunFactId
@@ -73,7 +88,6 @@ export type FunFactId =
   | 'typing' // 输出按每分钟 40 词打字，不停歇要几天
   | 'workdays' // agent 干活时间折成几个 8 小时工作日
   | 'parallel' // agent 干活时间 ÷ 有活动的日子的 24 小时：平均同时有几个 agent 在跑（≥1 才有意思）
-  | 'cacheSaved' // 提示缓存省下的美元
   | 'gitRuns' // 跑了几次 git
   | 'failures' // 工具失败次数；extra 是失败率 0–1
   | 'compactions' // 上下文塞满压缩了几次
@@ -106,6 +120,8 @@ export interface YearReport {
     activeDays: number
     projects: number
     models: number
+    linesAdded: number
+    linesRemoved: number
   }
   /** 1 月 1 日到 12 月 31 日，每天一项；没到的日子也在（全 0） */
   days: YearDay[]
@@ -137,10 +153,8 @@ export interface YearReport {
   /** shell 程序：解析命令得来的，去掉了不像程序名的 */
   programs: Ranked[]
   skills: Ranked[]
-  /** private：项目名。value 是 tokens */
-  projects: Ranked[]
-  /** 认不出项目的会话（日志里没有工作目录）占全年 tokens 的比例 */
-  noProjectShare: number
+  /** 按新增行数从大到小，最多 5 种；认不出语言的不上榜，但算在分母里 */
+  languages: LanguageShare[]
   /** 每个模型第一次出现在这一年的哪天，按日期排；太多时只留用得最多的 8 个 */
   debuts: { model: string; date: string }[]
   records: {
@@ -155,7 +169,7 @@ export interface YearReport {
   }
   /** 从有意思到没意思排，最多 6 条 */
   facts: FunFact[]
-  persona: PersonaId
+  persona: Persona
 }
 
 /** 年轮：一年的每天是一圈上的一根线，长度是当天 tokens，颜色是当天主要的 provider。页面和分享图画的是同一个 */

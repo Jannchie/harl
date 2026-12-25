@@ -13,6 +13,8 @@ export default {
   },
   topModels: '常用模型',
   topModel: '最常用的模型',
+  topLanguages: '常用语言',
+  topLanguage: '最常写的语言',
   /** 价格目录不认识的模型 */
   otherModel: '自建模型',
   peak: '{time} 最忙',

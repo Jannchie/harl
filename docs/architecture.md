@@ -179,7 +179,8 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
   `source` 在汇总时按路径推断：`bundled:` 前缀、`/plugins/` 下、会话 cwd 下（project），其余算 user。
 - 改动量（`harl-core::churn`）：编辑工具增删的行数、字符数，只算成功的调用，按结果所在的 turn 记。Claude Code 优先用结果里的 `toolUseResult.structuredPatch`
   （新建文件是 `type: create` 的 `content`），没有就看参数；`apply_patch` 的补丁也认嵌在 Codex shell / exec 里的（heredoc 或 JS 字符串）；
-  dsh 不看 run_code 的代码，看它派发的嵌套调用（`tool/*-dispatch`）。shell 命令改的文件不计。只有 harl cloud 的上传用到，仪表盘还没显示。
+  dsh 不看 run_code 的代码，看它派发的嵌套调用（`tool/*-dispatch`）。shell 命令改的文件不计。
+  按文件名和扩展名分语言（`churn::language`），认不出的归到 `Other`，临时目录里的文件归到 `Scratch`（报告不算它们）；路径不留。合计给 harl cloud 上传，分语言的在 `/api/summary` 的 `languages`，年度报告用；语言不上传。
 - 动到的地方（`harl-core::places`）：每个 turn 的工具调用碰了哪些目录，编辑和别的触碰分开计。只有 harl cloud 用它把 turn 归到项目
   （规则见 [cloud.md](cloud.md) 的「项目」）；仪表盘、会话列表和 MCP 仍按会话启动的目录归。路径不上传。
 - 上下文组成（`harl-core::composition`）：重放事件流，口径同下面的上下文视图（七类、同样的字符估算和校准），每步在第一条模型事件之前拍快照，

@@ -14,6 +14,8 @@ export default {
   },
   topModels: 'よく使ったモデル',
   topModel: '最多のモデル',
+  topLanguages: 'よく書いた言語',
+  topLanguage: '最も書いた言語',
   /** 价格目录不认识的模型 */
   otherModel: 'カスタムモデル',
   peak: 'ピークは {time}',

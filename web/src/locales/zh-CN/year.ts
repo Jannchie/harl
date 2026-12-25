@@ -50,6 +50,7 @@ export default {
     perDay: '活跃日平均 {n} 次。',
     programs: '命令行程序',
     tools: '工具',
+    skills: '常用的 skill',
   },
   facts: '更多数据',
   records: {
@@ -59,15 +60,12 @@ export default {
     mostAgents: '子 agent 最多',
     longestTurn: '单轮最长',
     agents: '{n} 个',
-    untitled: '未命名会话',
   },
-  projects: {
-    top: '{project} 用量最高',
-    only: '用量全部来自 {project}',
-    list: '各项目的 tokens 占比',
-    rest: '其余 {n} 个项目',
-    unknown: '无项目',
-    skills: '常用的 skill',
-    times: '{n} 次',
+  languages: {
+    title: '新增 {added} 行，删除 {removed} 行',
+    note: '只统计编辑工具写入的内容，不含临时文件，也不含命令行改动的文件。',
+    list: '各语言占新增行数的比例',
+    rest: '其他语言',
+    lines: '{n} 行',
   },
 }

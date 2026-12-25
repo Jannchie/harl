@@ -33,7 +33,7 @@ harl service install    # 登录后自动运行 harl serve，进程退出时自�
 
 打开 http://127.0.0.1:7461。服务启动时先 capture 已有会话，之后监听会话目录并增量 capture。如需在前台运行，使用 `harl serve --open`。
 
-仪表盘按 git 仓库对会话分组（同一仓库的所有 clone 和 worktree 计为一个项目），并显示每个会话的 tokens、费用、时长、上下文占用和完整对话。年度报告（`/year`）回顾一整年，并能导出成图片分享；图片里不会出现项目名和会话标题。
+仪表盘按 git 仓库对会话分组（同一仓库的所有 clone 和 worktree 计为一个项目），并显示每个会话的 tokens、费用、时长、上下文占用和完整对话。年度报告（`/year`）回顾一整年，并能导出成图片分享；报告和图片都不会出现项目名和会话标题。
 
 运行中的服务会自动安装新版本。在 `~/.harl/config.toml` 中设置 `[update] auto = false` 可改为仅提示，也可以手动执行 `harl update`。
 
