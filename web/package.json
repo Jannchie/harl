@@ -12,7 +12,7 @@
     "prices": "node scripts/prices.mjs"
   },
   "dependencies": {
-    "@roku-ui/vue": "1.0.0-alpha.19",
+    "@roku-ui/vue": "1.0.0-alpha.20",
     "echarts": "^6.1.0",
     "harl-ui": "workspace:*",
     "llm-pricing": "^0.21.0",

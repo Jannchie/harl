@@ -6,8 +6,8 @@ import { fmtClock, fmtDateTime, fmtRelative } from '../lib/format'
 const props = withDefaults(
   defineProps<{
     ts?: string | null
-    /** clock: HH:mm:ss；full: 日期+时间；rel: 相对时间 */
-    mode?: 'clock' | 'full' | 'rel'
+    /** clock: HH:mm:ss；full: 日期+时间。相对时间用 roku-ui 的 RTime */
+    mode?: 'clock' | 'full'
   }>(),
   { mode: 'clock', ts: null },
 )
@@ -15,7 +15,6 @@ const props = withDefaults(
 const text = computed(() => {
   if (!props.ts) return '–'
   if (props.mode === 'full') return fmtDateTime(props.ts)
-  if (props.mode === 'rel') return fmtRelative(props.ts)
   return fmtClock(props.ts)
 })
 /** 悬停 / 聚焦时才算：事件流里每行都有时间戳，绝大多数不会被悬停 */
