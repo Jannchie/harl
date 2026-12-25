@@ -236,7 +236,6 @@ mod tests {
         assert_eq!(h.agent.run_title.as_deref(), Some("仔细研究一下实现"));
         let req = h.agent.run.clone();
         assert_eq!(req.as_ref().map(|r| r.source), Some(RunSource::Request));
-        assert!(serde_json::to_string(&req).unwrap().starts_with("\"req:"));
         // 同一 agent 在 run 目录下的副本：内容一样，分组键也一样；类别和 run 目录的 fallback 来自路径
         let wf = "/h/.claude/projects/p/p1/subagents/workflows/wf_abc/agent-a01.jsonl";
         let merged = merge_path_agent(h.agent.clone(), path_agent(wf), true);

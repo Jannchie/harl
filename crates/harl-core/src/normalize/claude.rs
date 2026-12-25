@@ -818,10 +818,10 @@ mod tests {
         assert_eq!((n.identity().1.as_deref(), n.agent().kind), (Some("p0"), AgentKind::Subagent));
         // 主会话：sessionId 就是自己
         let main = super::super::run(&PROVIDER, PATH, &[&line("sess-1", false)]);
-        assert!(main[0].parent_session.is_none());
+        assert_eq!((main[0].session.as_str(), main[0].parent_session.as_deref()), ("sess-1", None));
         // 路径上的父会话优先
         let ev = super::super::run(&PROVIDER, SUB_PATH, &[&line("other", true)]).remove(0);
-        assert_eq!(ev.parent_session.as_deref(), Some("sess-1"));
+        assert_eq!((ev.session.as_str(), ev.parent_session.as_deref()), ("agent-abc", Some("sess-1")));
     }
 
     // fork 出来的 agent：首行 fork-context-ref 带 parentSessionId
@@ -843,16 +843,5 @@ mod tests {
         let j = Normalizer::new("/h/.claude/projects/p/s1/subagents/workflows/wf_ab-1/journal.jsonl");
         assert_eq!(j.path_agent().kind, Some(AgentKind::Journal));
         assert_eq!(Normalizer::new(SUB_PATH).path_agent(), PathAgent::default());
-    }
-
-    // subagent 文件：session 是 agent-<id>，parent 是上级目录名
-    #[test]
-    fn subagent_path_sets_parent() {
-        let ev = super::super::run(&PROVIDER, SUB_PATH, &[&user("p1", "x")]).remove(0);
-        assert_eq!(ev.session, "agent-abc");
-        assert_eq!(ev.parent_session.as_deref(), Some("sess-1"));
-        let ev = run(&[&user("p1", "x")]).remove(0);
-        assert_eq!(ev.session, "sess-1");
-        assert!(ev.parent_session.is_none());
     }
 }

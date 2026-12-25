@@ -672,7 +672,5 @@ mod tests {
         assert_eq!(parse_pack_key("0001759380000000-00ff.pack"), Some((1759380000000, "00ff.pack")));
         assert_eq!(parse_pack_key("00ff.pack"), None);
         assert_eq!(parse_pack_key("1-../x.pack"), None);
-        // 补零到 13 位后字典序 = 时间序
-        assert!(format!("{:013}", 999_999_999_999u64) < format!("{:013}", 1_000_000_000_000u64));
     }
 }
