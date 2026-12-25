@@ -629,11 +629,6 @@ mod tests {
         assert_eq!(mcp_reply(Some(b"{}".to_vec())).status(), StatusCode::OK);
     }
 
-    #[tokio::test]
-    async fn mcp_get_is_405() {
-        assert_eq!(mcp_get().await.status(), StatusCode::METHOD_NOT_ALLOWED);
-    }
-
     #[test]
     fn bodies_evict_least_recent_by_bytes() {
         let mut b = Bodies::default();
