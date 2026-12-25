@@ -12,7 +12,7 @@ export default {
     sessions: 'session | sessions',
     sessionsSub: 'session, {sub} run by subagents | sessions, {sub} of them run by subagents',
     active: 'of agent working time, parallel sessions added up',
-    cost: 'at API list prices, not an actual bill',
+    cost: 'at API list prices',
     unpriced: 'Excludes {tokens} tokens with no price data',
     turns: '{n} turn | {n} turns',
     toolCalls: '{n} tool call | {n} tool calls',
@@ -22,8 +22,7 @@ export default {
   calendar: {
     busiest: '{date} had the highest usage',
     busiestBody: '{tokens} tokens, {turns}, and {time} of agent work.',
-    outweighs: 'That is more than {from} to {to} combined ({n} active day). | That is more than {from} to {to} combined ({n} active days).',
-    topMonth: '{month} was the highest month, with {pct} of the year’s tokens.',
+    outweighs: 'More than {from} to {to} combined.',
     months: 'Tokens by month',
     streak: '{n} day in a row | {n} days in a row',
     break: '{n} day without activity, the longest gap | {n} days without activity, the longest gap',
@@ -32,12 +31,8 @@ export default {
   },
   rhythm: {
     peak: '{hour} is the busiest hour',
-    type: 'Schedule: {type}.',
-    night: '{pct} of turns started between midnight and 5 am.',
     hours: 'Turns started in each hour',
     weekdays: 'By day of the week',
-    weekend: 'Weekends account for {pct}.',
-    weekendNone: 'No turns on weekends.',
   },
   models: {
     top: '{model} accounts for {pct} of tokens',
@@ -50,7 +45,6 @@ export default {
   hands: {
     ran: '{name} ran {n} time | {name} ran {n} times',
     called: '{name} was called {n} time | {name} was called {n} times',
-    perDay: '{n} per active day on average.',
     programs: 'Shell programs',
     tools: 'Tools',
     skills: 'Most used skills',
@@ -66,7 +60,7 @@ export default {
   },
   languages: {
     title: '{added} lines added, {removed} removed',
-    note: 'Counts what edit tools wrote. Temporary files and files changed by shell commands are not included.',
+    note: 'Excludes temporary files and files changed by shell commands',
     list: 'Share of added lines by language',
     rest: 'Other languages',
     lines: '{n} lines',

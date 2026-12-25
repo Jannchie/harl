@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RButton } from '@roku-ui/vue'
 import { useI18n } from 'vue-i18n'
-import { fmtShare, tn } from '../../lib/format'
+import { fmtShare } from '../../lib/format'
 import { providerDot, providerName } from '../../lib/providers'
 import type { YearReport } from '../../lib/yearTypes'
 import YearRing from './YearRing.vue'
@@ -24,7 +24,6 @@ const { t } = useI18n()
         <span v-if="report.providers.length > 1" class="ink-soft num">{{ fmtShare(p.share) }}</span>
       </li>
     </ul>
-    <p v-if="report.heavyDays.length" class="m-0 mt-3 text-center text-sm ink-muted num">{{ tn('yearText.heavyDays', report.heavyDays.length) }}</p>
     <div class="mt-6 text-center">
       <RButton variant="primary" icon="i-jannchie-image" @click="emit('share')">{{ t('year.share') }}</RButton>
     </div>

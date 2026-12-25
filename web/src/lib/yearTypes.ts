@@ -40,9 +40,6 @@ export interface SessionRecord {
   value: number
 }
 
-/** 时段类型：按各小时的 turn 数判 */
-export type Chronotype = 'earlyBird' | 'daytime' | 'evening' | 'nightOwl' | 'aroundTheClock'
-
 /** 趣味换算。值是换算后的数，怎么说由文案定；数据不够（会得出 0.0x 这种没意思的数）就不放进来 */
 export interface FunFact {
   id: FunFactId
@@ -101,8 +98,8 @@ export interface YearReport {
     longestBreak: { days: number; from: string; to: string } | null
   }
   busiestDay: YearDay | null
-  /** 最忙那天的 tokens 比年初这一段加起来还多：从第一个活跃日起能抵到哪天，days 是其中的活跃天数。抵不了几天就是 null */
-  busiestOutweighs: { from: string; to: string; days: number } | null
+  /** 最忙那天的 tokens 比年初这一段加起来还多：从第一个活跃日起能抵到哪天。抵不了几天就是 null */
+  busiestOutweighs: { from: string; to: string } | null
   /** 用得最多的若干天，加起来刚够全年 tokens 的一半，按日期排。用量分散、说不上集中时是空的 */
   heavyDays: string[]
   rhythm: {
@@ -112,10 +109,6 @@ export interface YearReport {
     weekdays: number[]
     peakHour: number
     peakWeekday: number
-    /** 0–5 点的 turn 占比 */
-    nightShare: number
-    weekendShare: number
-    chronotype: Chronotype
   }
   /** 各榜按 value 从大到小，最多 5 项 */
   models: Ranked[]

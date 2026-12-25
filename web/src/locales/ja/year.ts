@@ -12,7 +12,7 @@ export default {
     sessions: 'セッション',
     sessionsSub: 'セッション。うち {sub} 件はサブエージェント',
     active: 'エージェントの作業時間。並行分はそれぞれ加算',
-    cost: 'API の定価で換算。実際の請求額ではありません',
+    cost: 'API の定価で換算',
     unpriced: '価格データのない {tokens} tokens は含みません',
     turns: '{n} ターン',
     toolCalls: 'ツール呼び出し {n} 回',
@@ -22,8 +22,7 @@ export default {
   calendar: {
     busiest: '使用量が最も多かったのは{date}',
     busiestBody: '{tokens} tokens、{turns}、エージェントの作業は {time}。',
-    outweighs: '{from}〜{to}の合計（稼働 {n} 日）を上回る量。',
-    topMonth: '使用量が最も多い月は{month}で、年間 tokens の {pct}。',
+    outweighs: '{from}〜{to}の合計を上回る。',
     months: '月ごとの tokens',
     streak: '最長 {n} 日連続',
     break: '最長の空白は {n} 日',
@@ -32,12 +31,8 @@ export default {
   },
   rhythm: {
     peak: '開始が最も多いのは {h} 時台',
-    type: '時間帯の傾向：{type}。',
-    night: '{pct} は 0 時から 5 時の間に開始。',
     hours: '時間帯ごとの開始ターン数',
     weekdays: '曜日ごとの分布',
-    weekend: '週末は {pct}。',
-    weekendNone: '週末のターンはありません。',
   },
   models: {
     top: '{model} が年間 tokens の {pct}',
@@ -50,7 +45,6 @@ export default {
   hands: {
     ran: '{name} の実行は {n} 回',
     called: '{name} の呼び出しは {n} 回',
-    perDay: '活動日あたり平均 {n} 回。',
     programs: 'シェルのプログラム',
     tools: 'ツール',
     skills: 'よく使った skill',
@@ -66,7 +60,7 @@ export default {
   },
   languages: {
     title: '追加 {added} 行、削除 {removed} 行',
-    note: '編集ツールで書いた分のみ。一時ファイルとシェルコマンドで変更したファイルは含みません。',
+    note: 'シェルコマンドで変更したファイルと一時ファイルを除く',
     list: '言語別の追加行数の割合',
     rest: 'その他の言語',
     lines: '{n} 行',

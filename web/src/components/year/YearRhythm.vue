@@ -2,8 +2,7 @@
 import { vTooltip } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { fmtInt, fmtShare, pad, tn, weekdayNames } from '../../lib/format'
-import { chronotypeText } from '../../lib/yearText'
+import { fmtInt, pad, tn, weekdayNames } from '../../lib/format'
 import type { YearReport } from '../../lib/yearTypes'
 
 // 作息：一条 24 小时的横带。年轮已经是个圆了，这里不再画钟面
@@ -25,17 +24,11 @@ const weekdays = computed(() => {
 })
 /** 总共没几天的年份，一周的分布只是巧合 */
 const showWeek = computed(() => props.report.totals.activeDays >= 7)
-const weekend = computed(() => (r.value.weekendShare > 0 ? t('year.rhythm.weekend', { pct: fmtShare(r.value.weekendShare) }) : t('year.rhythm.weekendNone')))
 </script>
 
 <template>
   <section v-if="total > 0">
     <h2 class="m-0 max-w-2xl text-balance text-3xl font-medium leading-tight num">{{ t('year.rhythm.peak', { hour: clock(r.peakHour), h: r.peakHour }) }}</h2>
-    <p class="m-0 mt-3 max-w-xl text-pretty text-base leading-relaxed ink-muted num">
-      {{ t('year.rhythm.type', { type: chronotypeText(r.chronotype) }) }}
-      <!-- 不到 1% 会显示成 0%，不如不说 -->
-      <template v-if="r.nightShare >= 0.01">{{ t('year.rhythm.night', { pct: fmtShare(r.nightShare) }) }}</template>
-    </p>
 
     <div class="mt-10 grid gap-x-12 gap-y-10" :class="showWeek && '@lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'">
       <div>
@@ -73,7 +66,6 @@ const weekend = computed(() => (r.value.weekendShare > 0 ? t('year.rhythm.weeken
             <span class="min-w-12 text-right num">{{ fmtInt(w.n) }}</span>
           </li>
         </ol>
-        <p class="m-0 mt-3 text-sm ink-soft num">{{ weekend }}</p>
       </div>
     </div>
   </section>

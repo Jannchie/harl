@@ -10,7 +10,7 @@ export default {
     sessions: '个会话',
     sessionsSub: '个会话，其中 {sub} 个是子 agent',
     active: 'agent 工作时间，并行时分别累计',
-    cost: '按 API 官方价折算，不是实际账单',
+    cost: '按 API 官方价折算',
     unpriced: '未计入 {tokens} tokens，缺少价格数据',
     turns: '{n} 轮对话',
     toolCalls: '{n} 次工具调用',
@@ -20,8 +20,7 @@ export default {
   calendar: {
     busiest: '{date}用量最高',
     busiestBody: '{tokens} tokens，{turns}，agent 工作 {time}。',
-    outweighs: '这一天超过{from}到{to}的总和（{n} 个活跃日）。',
-    topMonth: '{month}是用量最高的月份，占全年 tokens 的 {pct}。',
+    outweighs: '超过{from}到{to}的总和。',
     months: '每月 tokens',
     streak: '最长连续 {n} 天',
     break: '最长间隔 {n} 天',
@@ -30,12 +29,8 @@ export default {
   },
   rhythm: {
     peak: '{h} 点开始的对话最多',
-    type: '作息类型：{type}。',
-    night: '{pct} 的对话在 0 点到 5 点之间开始。',
     hours: '各小时开始的对话轮数',
     weekdays: '一周分布',
-    weekend: '周末占 {pct}。',
-    weekendNone: '周末没有对话。',
   },
   models: {
     top: '{model} 占全年 tokens 的 {pct}',
@@ -48,7 +43,6 @@ export default {
   hands: {
     ran: '{name} 执行了 {n} 次',
     called: '{name} 调用了 {n} 次',
-    perDay: '活跃日平均 {n} 次。',
     programs: '命令行程序',
     tools: '工具',
     skills: '常用的 skill',
@@ -64,7 +58,7 @@ export default {
   },
   languages: {
     title: '新增 {added} 行，删除 {removed} 行',
-    note: '只统计编辑工具写入的内容，不含临时文件，也不含命令行改动的文件。',
+    note: '不含命令行改动的文件和临时文件',
     list: '各语言占新增行数的比例',
     rest: '其他语言',
     lines: '{n} 行',
