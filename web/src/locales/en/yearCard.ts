@@ -13,11 +13,9 @@ export default {
     cost: 'At API prices',
   },
   topModels: 'Top models',
-  topProjects: 'Top projects',
   topModel: 'Top model',
   /** 价格目录不认识的模型 */
   otherModel: 'Custom model',
-  topProject: 'Top project',
   peak: 'Busiest at {time}',
   dialog: {
     title: 'Share {year}',
@@ -29,9 +27,6 @@ export default {
     dark: 'Dark',
     light: 'Light',
     cost: 'Cost',
-    projects: 'Project names',
-    projectsHint: 'When on, anyone who sees the image sees the names',
-    projectsOn: 'Names are in the image. Post it and they are public',
     preview: 'Preview of the {year} image, {size}: {summary}',
     download: 'Download PNG',
     copy: 'Copy image',

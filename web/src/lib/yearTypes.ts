@@ -1,6 +1,6 @@
 // 年度报告的数据形状。由 lib/yearReport.ts 从一整年的 PricedSummary 算出来，页面（views/YearReport.vue）
 // 和分享图（lib/yearCard.ts）都只读它，不再碰 summary：两处的数字一定对得上。
-// 这里只有数据，不带界面文案；要给人看的名字（会话标题、项目名）标了 private，分享图默认不画。
+// 这里只有数据，不带界面文案；要给人看的名字（会话标题、项目名）标了 private，分享图不画。
 import type { Provider } from '../api'
 
 /** 一天：没有活动的日子也在，全是 0 */
@@ -174,6 +174,4 @@ export interface CardOptions {
   format: 'portrait' | 'landscape'
   scheme: 'dark' | 'light'
   showCost: boolean
-  /** 项目名是隐私，默认关 */
-  showProjects: boolean
 }

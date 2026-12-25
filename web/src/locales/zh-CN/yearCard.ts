@@ -12,11 +12,9 @@ export default {
     cost: '按 API 价折算',
   },
   topModels: '常用模型',
-  topProjects: '主要项目',
   topModel: '最常用的模型',
   /** 价格目录不认识的模型 */
   otherModel: '自建模型',
-  topProject: '投入最多的项目',
   peak: '{time} 最忙',
   dialog: {
     title: '分享 {year} 年度报告',
@@ -28,9 +26,6 @@ export default {
     dark: '深色',
     light: '浅色',
     cost: '费用',
-    projects: '项目名',
-    projectsHint: '打开后，看到图片的人都能看到项目名',
-    projectsOn: '图片里有项目名，发出去就公开了',
     preview: '{year} 年度报告图片预览，{size}：{summary}',
     download: '下载 PNG',
     copy: '复制图片',

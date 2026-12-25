@@ -13,11 +13,9 @@ export default {
     cost: 'API 価格換算',
   },
   topModels: 'よく使ったモデル',
-  topProjects: '主なプロジェクト',
   topModel: '最多のモデル',
   /** 价格目录不认识的模型 */
   otherModel: 'カスタムモデル',
-  topProject: '最多のプロジェクト',
   peak: 'ピークは {time}',
   dialog: {
     title: '{year} 年のレポートを共有',
@@ -29,9 +27,6 @@ export default {
     dark: 'ダーク',
     light: 'ライト',
     cost: '費用',
-    projects: 'プロジェクト名',
-    projectsHint: 'オンにすると、画像を見た人全員に名前が見えます',
-    projectsOn: '画像に名前が入っています。投稿すると公開されます',
     preview: '{year} 年の画像プレビュー、{size}：{summary}',
     download: 'PNG をダウンロード',
     copy: '画像をコピー',

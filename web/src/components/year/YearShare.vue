@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 分享年度报告：选版式、配色和要不要露出费用、项目名，预览就是最后导出的那张图。
+// 分享年度报告：选版式、配色和要不要露出费用，预览就是最后导出的那张图。
 import { RButton, RDialog, RSegmented, RSwitch, useToast } from '@roku-ui/vue'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -15,7 +15,7 @@ const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const toast = useToast()
 
-const options = reactive<CardOptions>({ format: 'portrait', scheme: scheme.value, showCost: true, showProjects: false })
+const options = reactive<CardOptions>({ format: 'portrait', scheme: scheme.value, showCost: true })
 const canvas = ref<HTMLCanvasElement | null>(null)
 const failed = ref(false)
 const busy = ref<'download' | 'copy' | null>(null)
@@ -36,11 +36,9 @@ const previewLabel = computed(() => {
   return t('yearCard.dialog.preview', { year: r.year, size: `${size.value.w} × ${size.value.h}`, summary })
 })
 
-// 每次打开都从页面的配色开始，项目名也回到关：上次开过不等于这次还想公开
+// 每次打开都从页面的配色开始
 watch(open, (on) => {
-  if (!on) return
-  options.scheme = scheme.value
-  options.showProjects = false
+  if (on) options.scheme = scheme.value
 })
 
 let run = 0
@@ -142,15 +140,6 @@ async function copy() {
             <p class="form-row__label">{{ t('yearCard.dialog.cost') }}</p>
           </div>
           <RSwitch v-model="options.showCost" :label="t('yearCard.dialog.cost')" />
-        </div>
-        <div v-if="report.projects.length" class="form-row">
-          <div class="form-row__text">
-            <p class="form-row__label">{{ t('yearCard.dialog.projects') }}</p>
-            <p class="form-row__hint" :class="{ 'ink-warning': options.showProjects }" aria-live="polite">
-              {{ options.showProjects ? t('yearCard.dialog.projectsOn') : t('yearCard.dialog.projectsHint') }}
-            </p>
-          </div>
-          <RSwitch v-model="options.showProjects" :label="t('yearCard.dialog.projects')" />
         </div>
       </div>
     </div>

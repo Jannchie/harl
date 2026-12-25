@@ -482,17 +482,15 @@ function drawPortrait(s: Scene) {
 
   // 榜单和作息：有几块分几栏
   const models = r.models.filter((m) => m.value > 0)
-  const projects = o.showProjects ? r.projects.filter((m) => m.value > 0) : []
   const busy = r.rhythm.hours.some((n) => n > 0)
   // 省下的钱也是费用：关了费用就不提。最多 3 条，横着排
   const facts = r.facts
     .filter((f) => Number.isFinite(f.value) && (o.showCost || f.id !== 'cacheSaved'))
     .slice(0, 3)
     .map(factText)
-  const rows = Math.min(facts.length ? 3 : 5, Math.max(models.length, projects.length, busy ? 3 : 0))
+  const rows = Math.min(facts.length ? 3 : 5, Math.max(models.length, busy ? 3 : 0))
   const blocks: ((x: number, y: number, bw: number, h: number) => void)[] = []
   if (models.length) blocks.push((x, y, bw) => drawList(p, t('yearCard.topModels'), models.slice(0, rows).map((m) => ({ name: cardModel(m.name), share: m.share })), x, y, bw))
-  if (projects.length) blocks.push((x, y, bw) => drawList(p, t('yearCard.topProjects'), projects.slice(0, rows), x, y, bw))
   if (busy) blocks.push((x, y, bw, h) => drawRhythm(s, x, y, bw, h))
   if (blocks.length) {
     const h = 20 + LIST_ROW * rows
@@ -543,7 +541,7 @@ function drawPortrait(s: Scene) {
 }
 
 function drawLandscape(s: Scene) {
-  const { p, r, o } = s
+  const { p, r } = s
   const { w: W, h: H } = CARD_SIZE.landscape
   const M = 48
   const foot = H - M
@@ -578,10 +576,8 @@ function drawLandscape(s: Scene) {
   if (cells.length % 2) cells.pop()
   if (!cells.length) cells.push(...s.stats.slice(0, 1))
   const model = r.models.find((m) => m.value > 0)
-  const project = o.showProjects ? r.projects.find((m) => m.value > 0) : undefined
   const named: Stat[] = []
   if (model) named.push({ value: cardModel(model.name), label: t('yearCard.topModel') })
-  if (project) named.push({ value: project.name, label: t('yearCard.topProject') })
   const rows: Stat[][] = []
   for (let i = 0; i < cells.length; i += 2) rows.push(cells.slice(i, i + 2))
   if (named.length) rows.push(named)
