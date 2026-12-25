@@ -7,7 +7,7 @@ import { fmtBig, fmtInt, fmtMoney, fmtMonthDay, fmtShare, monthNames, pad, tn } 
 import { modelLabel, priceCard } from './pricing'
 import { providerName, providerTone, type ProviderTone } from './providers'
 import { yearRing } from './yearReport'
-import { factText, personaText } from './yearText'
+import { factText } from './yearText'
 
 export const CARD_SIZE: Record<CardOptions['format'], { w: number; h: number }> = {
   portrait: { w: 1080, h: 1440 },
@@ -343,8 +343,8 @@ interface Scene {
   stats: Stat[]
 }
 
-/** 年轮连同圆心里的数，画在 w × h 的框里；through 写不写在圆心由版面定 */
-function drawRing({ p, r, bars }: Scene, x: number, y: number, w: number, h: number, withThrough: boolean) {
+/** 年轮连同圆心里的数，画在 w × h 的框里 */
+function drawRing({ p, r, bars }: Scene, x: number, y: number, w: number, h: number) {
   const months = { names: monthNames('short'), font: p.font(SMALL), size: SMALL }
   const { outer, inner, core } = ringRadii(p.g, Math.min(w, h), months)
   const cx = x + w / 2
@@ -359,11 +359,9 @@ function drawRing({ p, r, bars }: Scene, x: number, y: number, w: number, h: num
   const cap = p.cap(p.fit(value, room, big), 600)
   const small = Math.max(SMALL, Math.round(core * 0.17))
   const step = Math.round(small * 1.5)
-  const top = cy - (cap + step * (withThrough ? 2 : 1)) / 2
+  const top = cy - (cap + step) / 2
   p.text(value, cx, top + cap, room, big)
   p.text(t('yearCard.tokens'), cx, top + cap + step, chord(top + cap + step), { size: small, min: SMALL, align: 'center' })
-  const third = top + cap + step * 2
-  if (withThrough) p.text(throughText(r), cx, third, chord(third), { size: SMALL, min: 18, color: p.c.fg2, align: 'center' })
 }
 
 const throughText = (r: YearReport) => t('yearCard.through', { date: fmtMonthDay(r.through, { month: 'short' }) })
@@ -459,16 +457,10 @@ function drawPortrait(s: Scene) {
   const PAD = 30
   const YEAR = 176
 
-  // 页眉：年份压左边，右半栏是性格
-  const yearW = p.text(String(r.year), M, M + p.cap(YEAR, 600), w, { size: YEAR, weight: 600 })
+  // 页眉：年份压左边，没过完的年在右边写截到哪天
   const headH = p.cap(YEAR, 600)
-  const px = Math.max(M + yearW + 40, M + w / 2 + 16)
-  const pw = M + w - px
-  const who = personaText(r.persona)
-  const st = { size: 42, min: 30, weight: 500 } as const
-  const cap = p.cap(p.fit(who.name, pw, st), 500)
-  p.text(who.name, px, M + cap, pw, st)
-  p.lines(p.wrap(who.line, pw, 3, 25), px, M + cap + 42, 34, { size: 25, color: p.c.fg2 })
+  p.text(String(r.year), M, M + headH, w, { size: YEAR, weight: 600 })
+  if (r.ongoing) p.text(throughText(r), M + w, M + headH, w / 2 - 40, { size: 26, min: SMALL, color: p.c.fg2, align: 'right' })
   const top = M + headH + 38
 
   // 页脚
@@ -518,7 +510,7 @@ function drawPortrait(s: Scene) {
   const n = s.stats.length
   const sw = n ? 232 : 0
   const ringW = n ? w - sw - 24 : w
-  drawRing(s, M, top, ringW, area, r.ongoing)
+  drawRing(s, M, top, ringW, area)
   if (n) {
     const x = M + w - sw
     const cap = p.cap(46, 500)
@@ -548,7 +540,7 @@ function drawLandscape(s: Scene) {
   const legend = legendRows(s, rw)
   drawLegend(p, legend, rx, foot, rw, 'center')
   const ringTop = M - 14
-  drawRing(s, rx, ringTop, rw, foot - legend.length * LEGEND_ROW - 10 - ringTop, false)
+  drawRing(s, rx, ringTop, rw, foot - legend.length * LEGEND_ROW - 10 - ringTop)
 
   drawMark(p, M, foot, null)
 
@@ -556,14 +548,8 @@ function drawLandscape(s: Scene) {
   const yearW = p.text(String(r.year), M, M + cap, lw, { size: 124, weight: 600 })
   if (r.ongoing) p.text(throughText(r), M + yearW + 24, M + cap, lw - yearW - 24, { size: SMALL, min: 18, color: p.c.fg2 })
   let y = M + cap + 32
-  const who = personaText(r.persona)
-  p.text(who.name, M, y + 25, lw, { size: 34, min: 26, weight: 500 })
-  const line = p.wrap(who.line, lw, 2, SMALL)
-  p.lines(line, M, y + 62, 30, { size: SMALL, color: p.c.fg2 })
-  y += 62 + 30 * (line.length - 1) + 24
-
-  // 剩下的高度由最多三行、每行两格的数字平分
-  const cells: Stat[] = s.stats.slice(0, 4)
+  // 剩下的高度由最多四行、每行两格的数字平分
+  const cells: Stat[] = s.stats.slice(0, 6)
   if (cells.length % 2) cells.pop()
   if (!cells.length) cells.push(...s.stats.slice(0, 1))
   const named: Stat[] = []

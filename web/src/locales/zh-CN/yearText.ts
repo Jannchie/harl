@@ -21,20 +21,6 @@ export default {
     searches: '调用搜索工具',
     edits: '调用编辑工具',
   },
-  /** line 写判定依据，n 是 yearReport.ts 的 pickPersona 给的数 */
-  persona: {
-    commander: { name: '总指挥', line: '平均每个会话派出 {n} 个子 agent。' },
-    marathoner: { name: '长跑选手', line: '最长的一成会话，agent 至少工作了 {n} 小时。' },
-    sprinter: { name: '短跑选手', line: '活跃日平均开 {n} 个会话，多数在几分钟内结束。' },
-    nightOwl: { name: '夜猫子', line: '{n} 的对话在 0 点到 5 点之间开始。' },
-    weekendWarrior: { name: '周末派', line: '{n} 的对话在周末开始。' },
-    polyglot: { name: '多面手', line: '全年用过 {n} 个模型，用量分散。' },
-    loyalist: { name: '专一派', line: '{n} 的 tokens 来自同一个模型。' },
-    backseatDriver: { name: '副驾驶', line: '每 100 轮对话中途插话或中断 {n} 次。' },
-    shellWizard: { name: '命令行派', line: '{n} 的工具调用是命令行。' },
-    streaker: { name: '全勤选手', line: '最长连续使用 {n} 天。' },
-    steady: { name: '均衡派', line: '没有特别突出的使用习惯。' },
-  },
   chronotype: {
     earlyBird: '早起型',
     daytime: '白天型',
