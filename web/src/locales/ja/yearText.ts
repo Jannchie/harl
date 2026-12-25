@@ -1,0 +1,45 @@
+import type zh from '../zh-CN/yearText'
+
+export default {
+  unit: {
+    copies: '{n} 冊分',
+    days: '{n} 日',
+    years: '{n} 年',
+    agents: '{n} 体',
+    times: '{n} 回',
+  },
+  fact: {
+    novels: '『戦争と平和』に換算した出力の語数。筋書きは薄め',
+    typing: '毎分 40 語で不眠不休、同じ量を手で打つのにかかる時間',
+    workdays: 'エージェントが働いた 8 時間勤務の日数。昼休みなし',
+    parallel: '活動日に平均して同時に動いていたエージェント',
+    cacheSaved: 'プロンプトキャッシュで浮いた額（定価換算）',
+    gitRuns: 'git を実行。うち何回かは本当にコミット',
+    failures: 'ツールが失敗。全呼び出しの {rate}',
+    compactions: 'コンテキストが満杯になり、要約して続行',
+    interrupts: '停止ボタンの出番。向かう先が違ったらしい',
+    reviewsBlocked: 'auto モードが却下。審査は全部で {total} 回',
+    searches: '検索ツールで探しもの',
+    edits: '編集ツールがファイルに手を入れた',
+  },
+  persona: {
+    commander: { name: '司令官', line: '自分でやるより、まず部隊を出す。' },
+    marathoner: { name: '長距離ランナー', line: 'ひとつのセッションを、どこまでも。' },
+    sprinter: { name: '短距離ランナー', line: '聞いたら終わり。そしてまたすぐ来る。' },
+    nightOwl: { name: '夜ふかし', line: '名プロンプトは午前 3 時に生まれる。' },
+    weekendWarrior: { name: '週末の戦士', line: '平日は仕事、本番は週末。' },
+    polyglot: { name: '多刀流', line: 'どのモデルにも出番がある。' },
+    loyalist: { name: '一途', line: 'ひとつ決めたら、よそ見はしない。' },
+    backseatDriver: { name: '助手席の監督', line: '運転は任せた。ブレーキは渡さない。' },
+    shellWizard: { name: 'シェルの魔術師', line: 'コマンドで済むことは、コマンドで済ませた。' },
+    streaker: { name: '皆勤賞', line: '今日も来た。たぶん明日も来る。' },
+    steady: { name: '安定派', line: '何事もほどほど。案外むずかしい。' },
+  },
+  chronotype: {
+    earlyBird: '朝型',
+    daytime: '日中型',
+    evening: '夕方型',
+    nightOwl: '夜型',
+    aroundTheClock: '24 時間型',
+  },
+} satisfies typeof zh

@@ -12,6 +12,7 @@ export default {
     label: 'ページ',
     dashboard: '概要',
     archive: 'アーカイブ',
+    year: '年間レポート',
   },
   sidebar: {
     searchPlaceholder: '会話・タイトルを検索…',

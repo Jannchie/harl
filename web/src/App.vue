@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 应用外壳：roku-ui 的 .shell。宽屏是一列侧栏加旁边的页面面板，中间能拖；窄屏侧栏是抽屉（RSidebar 管开关、焦点和 Esc）
-import { RButton, RResizeHandle, useSidebar } from '@roku-ui/vue'
+import { RButton, RResizeHandle, RToastHost, useSidebar } from '@roku-ui/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView } from 'vue-router'
@@ -30,4 +30,5 @@ const sidebarWidth = ref(288)
       <RouterView />
     </main>
   </div>
+  <RToastHost />
 </template>

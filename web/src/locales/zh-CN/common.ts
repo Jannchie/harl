@@ -10,6 +10,7 @@ export default {
     label: '页面',
     dashboard: '概览',
     archive: '归档',
+    year: '年度报告',
   },
   sidebar: {
     searchPlaceholder: '搜索会话内容、标题…',

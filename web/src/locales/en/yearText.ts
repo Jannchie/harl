@@ -1,0 +1,45 @@
+import type zh from '../zh-CN/yearText'
+
+export default {
+  unit: {
+    copies: '{n} copy | {n} copies',
+    days: '{n} day | {n} days',
+    years: '{n} year | {n} years',
+    agents: '{n} agent | {n} agents',
+    times: '{n} time | {n} times',
+  },
+  fact: {
+    novels: 'of War and Peace, by word count. The plot is thinner.',
+    typing: 'to type all that output yourself at 40 words a minute, without sleep.',
+    workdays: 'of eight-hour shifts, worked by agents. No lunch breaks.',
+    parallel: 'running at any moment of an active day, on average.',
+    cacheSaved: 'the prompt cache kept off the bill, at list prices.',
+    gitRuns: 'git was run. Some of them were even commits.',
+    failures: 'a tool call failed: {rate} of all calls.',
+    compactions: 'the context filled up and had to be summarized.',
+    interrupts: 'you hit stop. It was going somewhere, just not there.',
+    reviewsBlocked: 'auto mode said no. Reviews in total: {total}.',
+    searches: 'a search tool went looking for something.',
+    edits: 'an edit tool touched a file.',
+  },
+  persona: {
+    commander: { name: 'The Commander', line: 'Why do it yourself when you can send a squad.' },
+    marathoner: { name: 'The Marathoner', line: 'One session, many hours, several contexts ago.' },
+    sprinter: { name: 'The Sprinter', line: 'In, ask, out. Then again, all day.' },
+    nightOwl: { name: 'The Night Owl', line: 'Your best prompts are timestamped 3 a.m.' },
+    weekendWarrior: { name: 'The Weekend Warrior', line: 'Weekdays are for work. Weekends are for this.' },
+    polyglot: { name: 'The Polyglot', line: 'No favorites. Every model gets a turn.' },
+    loyalist: { name: 'The Loyalist', line: 'Found one model. Stopped looking.' },
+    backseatDriver: { name: 'The Backseat Driver', line: 'The agent drives. You hold the brake.' },
+    shellWizard: { name: 'The Shell Wizard', line: 'If it can be a command, it was a command.' },
+    streaker: { name: 'The Streak Keeper', line: 'You know exactly which day you would have to skip.' },
+    steady: { name: 'The Steady Hand', line: 'Nothing in excess. Rarer than it sounds.' },
+  },
+  chronotype: {
+    earlyBird: 'Early bird',
+    daytime: 'Daytime',
+    evening: 'Evening',
+    nightOwl: 'Night owl',
+    aroundTheClock: 'Around the clock',
+  },
+} satisfies typeof zh

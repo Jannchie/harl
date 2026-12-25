@@ -12,6 +12,7 @@ export default {
     label: 'Pages',
     dashboard: 'Overview',
     archive: 'Archive',
+    year: 'Year in review',
   },
   sidebar: {
     searchPlaceholder: 'Search messages, titles…',
