@@ -2,7 +2,7 @@
 // 读 locale，要在 computed / 模板里调用，切换语言才会跟着变
 import { locale, t } from '../i18n'
 import { fmtInt, fmtPct, fmtShare } from './format'
-import type { Chronotype, FunFact, Persona } from './yearTypes'
+import type { Chronotype, FunFact, FunFactId, Persona } from './yearTypes'
 
 /** 换算出来的数：小的留一位小数，大的取整。不用 fmtBig：「414 本」比「0.4k」好懂 */
 function fmtAmount(n: number): string {
@@ -15,25 +15,17 @@ function unit(key: string, n: number): string {
   return t(key, { n: text }, text === '1' ? 1 : 2)
 }
 
+/** 没写的都是次数 */
+const FACT_UNIT: Partial<Record<FunFactId, 'copies' | 'days' | 'agents'>> = { novels: 'copies', typing: 'days', workdays: 'days', parallel: 'agents' }
+
 /** value 是要放大的数（带单位），label 是接在它后面的说明 */
-export function factText(f: FunFact): { value: string; label: string } {
-  const label = (extra: Record<string, unknown> = {}) => t(`yearText.fact.${f.id}`, extra)
-  switch (f.id) {
-    case 'novels':
-      return { value: unit('yearText.unit.copies', f.value), label: label() }
-    case 'typing':
-      // 超过两年还说几千天就没概念了
-      return { value: f.value >= 730 ? unit('yearText.unit.years', f.value / 365.25) : unit('yearText.unit.days', f.value), label: label() }
-    case 'workdays':
-      return { value: unit('yearText.unit.days', f.value), label: label() }
-    case 'parallel':
-      return { value: unit('yearText.unit.agents', f.value), label: label() }
-    case 'failures':
-      return { value: unit('yearText.unit.times', f.value), label: label({ rate: fmtPct(f.extra ?? 0) }) }
-    case 'reviewsBlocked':
-      return { value: unit('yearText.unit.times', f.value), label: label({ total: fmtInt(f.extra ?? 0) }) }
-    default:
-      return { value: unit('yearText.unit.times', f.value), label: label() }
+export function factText({ id, value, extra = 0 }: FunFact): { value: string; label: string } {
+  // 打字超过两年还说几千天就没概念了
+  const years = id === 'typing' && value >= 730
+  return {
+    value: years ? unit('yearText.unit.years', value / 365.25) : unit(`yearText.unit.${FACT_UNIT[id] ?? 'times'}`, value),
+    // extra 的含义看 id，文案各取所需：失败率用 rate，审查总数用 total
+    label: t(`yearText.fact.${id}`, { rate: fmtPct(extra), total: fmtInt(extra) }),
   }
 }
 

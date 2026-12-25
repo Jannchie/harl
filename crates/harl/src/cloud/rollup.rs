@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
-use harl_core::churn::Churn;
+use harl_core::churn::{self, Churn};
 use harl_core::stats::{ModelAgg, STATS_VERSION, TurnStat};
 
 use super::attribution::attribute;
@@ -70,7 +70,7 @@ impl Activity {
         self.tool_calls += t.tool_calls;
         self.tool_failures += t.tool_failures;
         self.wall_ms += t.wall_ms;
-        self.churn.add(&t.churn);
+        self.churn.add(&churn::total(&t.languages));
     }
 }
 
@@ -291,9 +291,8 @@ mod tests {
             total.wall_ms += a.counts.wall_ms;
             total.churn.add(&a.counts.churn);
         }
-        // 改动量仪表盘的合计里没有，对着各会话的统计加
-        let mut churn = Churn::default();
-        snapshots.iter().for_each(|s| churn.add(&s.stats.churn));
+        let mut churn = churn::total(&s.languages);
+        churn.add(&s.other_lines);
         let want = Activity {
             sessions_started: s.totals.sessions,
             turns: s.totals.turns,

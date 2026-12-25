@@ -10,10 +10,13 @@
 //!
 //! 字符数按 Unicode 字符计，不含换行；行数不含补丁里的上下文行。agent 用 shell 命令（sed、脚本）改的文件统计不到。
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+use crate::normalize::slashed;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Churn {
@@ -91,7 +94,7 @@ fn is_scratch(path: &str) -> bool {
 
 /// 文件的语言，按文件名和扩展名认
 pub fn language(path: &str) -> &'static str {
-    let path = path.replace('\\', "/").to_ascii_lowercase();
+    let path = slashed(path).to_ascii_lowercase();
     if is_scratch(&path) {
         return SCRATCH;
     }
@@ -152,10 +155,7 @@ pub fn language(path: &str) -> &'static str {
 
 pub fn merge(into: &mut ByLanguage, from: &ByLanguage) {
     for (lang, c) in from {
-        match into.get_mut(lang) {
-            Some(have) => have.add(c),
-            None => drop(into.insert(lang.clone(), *c)),
-        }
+        into.entry(lang.clone()).or_default().add(c);
     }
 }
 
@@ -175,18 +175,22 @@ fn in_file(path: Option<&str>, c: Churn) -> ByLanguage {
 fn patch(text: &str) -> ByLanguage {
     const FILE: [&str; 3] = ["*** Add File: ", "*** Update File: ", "*** Move to: "];
     let mut by = ByLanguage::new();
-    let mut lang = OTHER;
+    // 正在读的这个文件；换文件时才并进去，不用每行查一次表
+    let (mut lang, mut c) = (OTHER, Churn::default());
+    let mut close = |lang: &str, c: Churn| {
+        if !c.is_empty() {
+            by.entry(lang.to_owned()).or_default().add(&c);
+        }
+    };
     for l in text.lines().map(|l| l.strip_suffix('\r').unwrap_or(l)) {
         if let Some(path) = FILE.iter().find_map(|p| l.strip_prefix(p)) {
+            close(lang, std::mem::take(&mut c));
             lang = language(path.trim_end());
         } else {
-            let mut c = Churn::default();
             c.diff_line(l);
-            if !c.is_empty() {
-                by.entry(lang.to_owned()).or_default().add(&c);
-            }
         }
     }
+    close(lang, c);
     by
 }
 
@@ -196,10 +200,10 @@ fn s<'a>(a: &'a Map<String, Value>, keys: &[&str]) -> Option<&'a str> {
 }
 
 /// 参数可能是对象，也可能是 JSON 字符串（function_call 的 arguments 已经解过，dsh 的派发没解）
-fn object(input: &Value) -> Option<Map<String, Value>> {
+fn object(input: &Value) -> Option<Cow<'_, Map<String, Value>>> {
     match input {
-        Value::Object(m) => Some(m.clone()),
-        Value::String(t) => serde_json::from_str::<Value>(t).ok()?.as_object().cloned(),
+        Value::Object(m) => Some(Cow::Borrowed(m)),
+        Value::String(t) => serde_json::from_str(t).ok().map(Cow::Owned),
         _ => None,
     }
 }
@@ -209,11 +213,10 @@ fn of_edit(name: &str, input: &Value) -> ByLanguage {
     let mut c = Churn::default();
     if name == "apply_patch" {
         // custom tool 的 input 是补丁原文；也有放在 input / patch 字段里的
-        let text = match input {
-            Value::String(t) if t.trim_start().starts_with("***") => Some(t.clone()),
-            _ => object(input).and_then(|a| s(&a, &["input", "patch"]).map(str::to_owned)),
+        return match input {
+            Value::String(t) if t.trim_start().starts_with("***") => patch(t),
+            _ => object(input).and_then(|a| s(&a, &["input", "patch"]).map(patch)).unwrap_or_default(),
         };
-        return text.map(|t| patch(&t)).unwrap_or_default();
     }
     let Some(a) = object(input) else { return ByLanguage::new() };
     let path = s(&a, &["file_path", "filePath", "path", "notebook_path"]);

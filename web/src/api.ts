@@ -350,6 +350,8 @@ export interface SessionRow {
   by_model: Record<string, ModelAgg>
   /** 单步最大的 prompt（新输入 + 缓存读写），即上下文最满的时候 */
   peak_ctx: number
+  /** 干活最久的一轮：模型时间 + 工具时间，以墙钟为上限 */
+  longest_turn_ms: number
   compactions: number
   /** 最后一条人打的消息（单行、最多 200 字符，截断时以 … 结尾）；整个会话的，不受范围影响 */
   last_user: string | null
@@ -393,8 +395,10 @@ export interface Summary {
   skills: Record<string, UseAgg>
   /** shell 命令用到的程序（`cd x && npm test | tee log` → npm、tee）：次数、失败、最后一次、会话数 */
   programs: Record<string, UseAgg>
-  /** 语言 → 改动量；认不出语言的在 `Other`，临时目录里的文件不分语言，都在 `Scratch` */
+  /** 语言 → 改动量；不含临时目录里的文件 */
   languages: Record<string, Churn>
+  /** 同一口径下认不出语言的文件 */
+  other_lines: Churn
   /** 范围内全部 prompt 按上下文组成拆开 */
   composition: Mix
   /** 只包含有数据的日期，中间可能有空洞 */

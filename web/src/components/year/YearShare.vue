@@ -32,7 +32,7 @@ const schemes = computed(() => [
 const size = computed(() => CARD_SIZE[options.format])
 const previewLabel = computed(() => {
   const r = props.report
-  const summary = r.totals.activeDays ? `${personaText(r.persona).name}, ${fmtBig(r.totals.tokens)} ${t('yearCard.tokens')}` : t('yearCard.empty')
+  const summary = `${personaText(r.persona).name}, ${fmtBig(r.totals.tokens)} ${t('yearCard.tokens')}`
   return t('yearCard.dialog.preview', { year: r.year, size: `${size.value.w} × ${size.value.h}`, summary })
 })
 

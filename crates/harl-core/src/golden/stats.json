@@ -347,12 +347,6 @@
         "ms": 3000
       }
     },
-    "churn": {
-      "chars_added": 11,
-      "chars_removed": 11,
-      "lines_added": 1,
-      "lines_removed": 1
-    },
     "composition": {
       "assistant": 18,
       "inject": 68,
@@ -451,12 +445,6 @@
             "last_ts": "2026-05-18T03:15:09Z",
             "ms": 3000
           }
-        },
-        "churn": {
-          "chars_added": 11,
-          "chars_removed": 11,
-          "lines_added": 1,
-          "lines_removed": 1
         },
         "composition": {
           "assistant": 18,
@@ -895,5 +883,5 @@
     "turns": 1,
     "wall_ms": 6000
   },
-  "stats_version": 22
+  "stats_version": 23
 }

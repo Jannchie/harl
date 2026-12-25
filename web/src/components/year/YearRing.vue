@@ -4,7 +4,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { locale } from '../../i18n'
-import { fmtBig, fmtInt, monthNames, tn } from '../../lib/format'
+import { useChartTheme } from '../../lib/chartTheme'
+import { fmtBig, fmtInt, fmtMonthDay, monthNames, tn } from '../../lib/format'
+import { useElementWidth } from '../../lib/media'
 import { providerName } from '../../lib/providers'
 import { scheme } from '../../lib/scheme'
 import { CARD_COLORS, paintYearRing, ringRadii } from '../../lib/yearCard'
@@ -18,7 +20,9 @@ const { t } = useI18n()
 const box = ref<HTMLElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 /** 容器的边长，CSS 像素 */
-const size = ref(0)
+const size = useElementWidth(box)
+/** 线的颜色和页面上别处的 harness 同源；底色、灰阶用分享图那一套 */
+const theme = useChartTheme()
 /** 正在看第几天；没在看是 null */
 const at = ref<number | null>(null)
 /** 画完之后的半径，给命中判断和圆心的字用 */
@@ -30,19 +34,17 @@ const last = computed(() => props.report.days.filter((d) => d.date <= props.repo
 const current = computed<YearDay | null>(() => (at.value === null ? null : (props.report.days[at.value] ?? null)))
 const hasData = (d: YearDay) => d.tokens > 0 || d.turns > 0
 
-function fmtDay(iso: string, month: 'short' | 'long' = 'short'): string {
-  const [y, m, d] = iso.split('-').map(Number)
-  return new Intl.DateTimeFormat(locale.value, { month, day: 'numeric', weekday: 'short' }).format(new Date(y!, m! - 1, d!))
-}
+const fmtDay = (date: string, month: 'short' | 'long' = 'short') => fmtMonthDay(date, { month, weekday: 'short' })
 
 const summary = computed(() => {
   const r = props.report
-  if (!r.busiestDay || !r.totals.activeDays) return t('yearCard.empty')
+  const peak = r.busiestDay
+  if (!peak) return ''
   return t('yearCard.ring.summary', {
     days: tn('year.scale.activeDays', r.totals.activeDays),
     tokens: fmtBig(r.totals.tokens),
-    date: fmtDay(r.busiestDay.date, 'long'),
-    peak: fmtBig(r.busiestDay.tokens),
+    date: fmtDay(peak.date, 'long'),
+    peak: fmtBig(peak.tokens),
   })
 })
 const valueText = computed(() => {
@@ -77,7 +79,7 @@ function paint() {
     cy: size.value / 2,
     outer,
     inner,
-    colors: CARD_COLORS[scheme.value],
+    colors: { ...CARD_COLORS[scheme.value], tone: theme.value },
     through: props.report.through,
     months,
     active: current.value?.date ?? null,
@@ -89,14 +91,13 @@ function repaint() {
   cancelAnimationFrame(frame)
   frame = requestAnimationFrame(paint)
 }
-watch([bars, size, at, scheme, locale, () => props.report.through], repaint)
+watch([bars, size, at, scheme, theme, locale, () => props.report.through], repaint)
 // 换了一年，原来看着的那天不再有意义
 watch(
   () => props.report.year,
   () => (at.value = null),
 )
 
-let ro: ResizeObserver | null = null
 let density: MediaQueryList | null = null
 /** 拖到另一块屏幕、缩放页面时 DPR 会变；查询只对当前的值成立，每次变了都要重建 */
 function watchDensity() {
@@ -107,17 +108,10 @@ function watchDensity() {
 }
 
 onMounted(() => {
-  if (!box.value) return
-  ro = new ResizeObserver((entries) => {
-    const w = entries[0]?.contentRect.width
-    if (w !== undefined) size.value = w
-  })
-  ro.observe(box.value)
   watchDensity()
   void document.fonts?.ready.then(repaint)
 })
 onBeforeUnmount(() => {
-  ro?.disconnect()
   density?.removeEventListener('change', watchDensity)
   cancelAnimationFrame(frame)
 })
@@ -250,7 +244,7 @@ function onKey(e: KeyboardEvent) {
         <span v-else class="mt-1 text-sm ink-soft">{{ t('yearCard.ring.none') }}</span>
       </template>
       <!-- 一根线是一天，圆心就数天；tokens 总数是下一节的事 -->
-      <template v-else-if="report.totals.activeDays > 0">
+      <template v-else>
         <span class="num text-[length:var(--n)] font-medium leading-tight">{{ fmtInt(report.totals.activeDays) }}</span>
         <span class="text-sm">{{ t('yearCard.stat.activeDays') }}</span>
       </template>

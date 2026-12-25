@@ -1,7 +1,6 @@
 export default {
   /** 圆心第三行、没有活动的年份标题下：数字截到哪天 */
   through: '截至 {date}',
-  empty: '这一年没有会话记录',
   tokens: 'tokens',
   stat: {
     sessions: '会话',

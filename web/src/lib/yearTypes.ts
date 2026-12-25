@@ -9,7 +9,6 @@ export interface YearDay {
   date: string
   turns: number
   tokens: number
-  cost_usd: number
   /** 模型时间 + 工具时间 */
   active_ms: number
   /** 这天 tokens 最多的 provider；没有活动是 null */
@@ -19,18 +18,15 @@ export interface YearDay {
 export interface YearMonth {
   /** 1–12 */
   month: number
-  turns: number
   tokens: number
-  cost_usd: number
-  activeDays: number
   /** 这个月 tokens 最多的模型（原始 id，展示名用 pricing.ts 的 modelLabel） */
   topModel: string | null
 }
 
 export interface Ranked {
-  /** 原始名字：模型 id、工具名、程序名、skill 名、provider */
+  /** 原始名字：模型 id、工具名、程序名、skill 名、provider、语言 */
   name: string
-  /** 排名用的数：模型和 provider 是 tokens，其余是次数 */
+  /** 排名用的数：模型和 provider 是 tokens，语言是新增行数，其余是次数 */
   value: number
   /** 占全部的比例，0–1 */
   share: number
@@ -42,15 +38,6 @@ export interface SessionRecord {
   /** 本地日期 YYYY-MM-DD */
   date: string
   value: number
-}
-
-/** 一种语言的改动，行数 */
-export interface LanguageShare {
-  name: string
-  added: number
-  removed: number
-  /** 占全部新增行数的比例，0–1 */
-  share: number
 }
 
 /** 时段类型：按各小时的 turn 数判 */
@@ -154,7 +141,7 @@ export interface YearReport {
   programs: Ranked[]
   skills: Ranked[]
   /** 按新增行数从大到小，最多 5 种；认不出语言的不上榜，但算在分母里 */
-  languages: LanguageShare[]
+  languages: Ranked[]
   /** 每个模型第一次出现在这一年的哪天，按日期排；太多时只留用得最多的 8 个 */
   debuts: { model: string; date: string }[]
   records: {

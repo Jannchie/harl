@@ -3,7 +3,7 @@
 // 所有文字都经过 Pen：先量宽，放不下先缩字号，再截断。
 import { locale, t } from '../i18n'
 import type { CardOptions, RingBar, YearReport } from './yearTypes'
-import { fmtBig, fmtInt, fmtMoney, fmtShare, monthNames, pad } from './format'
+import { fmtBig, fmtInt, fmtMoney, fmtMonthDay, fmtShare, monthNames, pad } from './format'
 import { modelLabel, priceCard } from './pricing'
 import { providerName, providerTone, type ProviderTone } from './providers'
 import { yearRing } from './yearReport'
@@ -14,7 +14,7 @@ export const CARD_SIZE: Record<CardOptions['format'], { w: number; h: number }> 
   landscape: { w: 1200, h: 630 },
 }
 
-export interface CardColors {
+interface CardColors {
   bg: string
   fg: string
   fg2: string
@@ -52,7 +52,7 @@ export const CARD_COLORS: Record<CardOptions['scheme'], CardColors> = {
 // ---- 年轮 ----
 
 /** 月份写在圈内，像表盘：放圈外要给最长的线让位，短线那边就离得很远，年轮也被挤小 */
-export interface RingMonths {
+interface RingMonths {
   /** 十二个月的名字 */
   names: string[]
   font: string
@@ -62,7 +62,7 @@ export interface RingMonths {
 /** 线的根部到月份的距离；中间还要放得下选中那天的刻度 */
 const RING_GAP = 14
 
-export interface RingPaint {
+interface RingPaint {
   cx: number
   cy: number
   /** 最长的那根线够到的半径 */
@@ -306,11 +306,6 @@ interface Stat {
   label: string
 }
 
-const day = (iso: string) => {
-  const [y, m, d] = iso.split('-').map(Number)
-  return new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }).format(new Date(y!, m! - 1, d!))
-}
-
 /** 能放进图里的数，按重要性排；是 0 的不放 */
 function statsOf(r: YearReport, o: CardOptions): Stat[] {
   const s = r.totals
@@ -371,7 +366,7 @@ function drawRing({ p, r, bars }: Scene, x: number, y: number, w: number, h: num
   if (withThrough) p.text(throughText(r), cx, third, chord(third), { size: SMALL, min: 18, color: p.c.fg2, align: 'center' })
 }
 
-const throughText = (r: YearReport) => t('yearCard.through', { date: day(r.through) })
+const throughText = (r: YearReport) => t('yearCard.through', { date: fmtMonthDay(r.through, { month: 'short' }) })
 
 interface LegendItem {
   text: string
@@ -380,18 +375,17 @@ interface LegendItem {
 const LEGEND_ROW = 32
 const LEGEND_GAP = 28
 const legendWidth = (p: Pen, i: LegendItem) => 26 + p.width(i.text, SMALL)
+const rowWidth = (p: Pen, row: LegendItem[]) => row.reduce((a, i) => a + legendWidth(p, i) + LEGEND_GAP, -LEGEND_GAP)
 
 /** 颜色对应哪个 harness。一行放不下先去掉占比，再折成几行；圈上有的颜色这里一定都有 */
 function legendRows({ p, r }: Scene, w: number): LegendItem[][] {
-  const used = r.providers.filter((v) => v.value > 0)
-  const items = (pct: boolean) => used.map((v) => ({ text: providerName(v.name) + (pct ? ` ${fmtShare(v.share)}` : ''), color: p.c.tone[providerTone(v.name)] }))
-  const total = (row: LegendItem[]) => row.reduce((a, i) => a + legendWidth(p, i) + LEGEND_GAP, -LEGEND_GAP)
-  const full = items(used.length > 1)
-  if (total(full) <= w) return full.length ? [full] : []
+  const items = (pct: boolean) => r.providers.map((v) => ({ text: providerName(v.name) + (pct ? ` ${fmtShare(v.share)}` : ''), color: p.c.tone[providerTone(v.name)] }))
+  const full = items(r.providers.length > 1)
+  if (rowWidth(p, full) <= w) return full.length ? [full] : []
   const rows: LegendItem[][] = [[]]
   for (const i of items(false)) {
     const row = rows[rows.length - 1]!
-    if (row.length && total([...row, i]) > w) rows.push([i])
+    if (row.length && rowWidth(p, [...row, i]) > w) rows.push([i])
     else row.push(i)
   }
   return rows
@@ -401,8 +395,7 @@ function legendRows({ p, r }: Scene, w: number): LegendItem[][] {
 function drawLegend(p: Pen, rows: LegendItem[][], x: number, y: number, w: number, align: 'left' | 'center') {
   rows.forEach((row, k) => {
     const by = y - (rows.length - 1 - k) * LEGEND_ROW
-    const total = row.reduce((a, i) => a + legendWidth(p, i) + LEGEND_GAP, -LEGEND_GAP)
-    let at = align === 'center' ? x + Math.max(0, w - total) / 2 : x
+    let at = align === 'center' ? x + Math.max(0, w - rowWidth(p, row)) / 2 : x
     for (const i of row) {
       p.rect(i.color, at, by - 16, 16, 16)
       p.text(i.text, at + 26, by, w - 26, { size: SMALL, color: p.c.fg2 })
@@ -463,15 +456,11 @@ function drawPortrait(s: Scene) {
   const headH = p.cap(YEAR, 600)
   const px = Math.max(M + yearW + 40, M + w / 2 + 16)
   const pw = M + w - px
-  if (r.totals.activeDays) {
-    const who = personaText(r.persona)
-    const st = { size: 42, min: 30, weight: 500 } as const
-    const cap = p.cap(p.fit(who.name, pw, st), 500)
-    p.text(who.name, px, M + cap, pw, st)
-    p.lines(p.wrap(who.line, pw, 3, 25), px, M + cap + 42, 34, { size: 25, color: p.c.fg2 })
-  } else {
-    p.lines(p.wrap(t('yearCard.empty'), pw, 3, 32, 500), px, M + p.cap(32, 500), 42, { size: 32, weight: 500 })
-  }
+  const who = personaText(r.persona)
+  const st = { size: 42, min: 30, weight: 500 } as const
+  const cap = p.cap(p.fit(who.name, pw, st), 500)
+  p.text(who.name, px, M + cap, pw, st)
+  p.lines(p.wrap(who.line, pw, 3, 25), px, M + cap + 42, 34, { size: 25, color: p.c.fg2 })
   const top = M + headH + 38
 
   // 页脚
@@ -481,14 +470,10 @@ function drawPortrait(s: Scene) {
   p.rule(M, bottom, w)
 
   // 榜单和作息：有几块分几栏
-  const models = r.models.filter((m) => m.value > 0)
-  const languages = r.languages
+  const { models, languages } = r
   const busy = r.rhythm.hours.some((n) => n > 0)
   // 最多 3 条，横着排
-  const facts = r.facts
-    .filter((f) => Number.isFinite(f.value))
-    .slice(0, 3)
-    .map(factText)
+  const facts = r.facts.slice(0, 3).map(factText)
   const rows = Math.min(facts.length ? 3 : 5, Math.max(models.length, languages.length, busy ? 3 : 0))
   const blocks: ((x: number, y: number, bw: number, h: number) => void)[] = []
   if (models.length) blocks.push((x, y, bw) => drawList(p, t('yearCard.topModels'), models.slice(0, rows).map((m) => ({ name: cardModel(m.name), share: m.share })), x, y, bw))
@@ -563,10 +548,6 @@ function drawLandscape(s: Scene) {
   const yearW = p.text(String(r.year), M, M + cap, lw, { size: 124, weight: 600 })
   if (r.ongoing) p.text(throughText(r), M + yearW + 24, M + cap, lw - yearW - 24, { size: SMALL, min: 18, color: p.c.fg2 })
   let y = M + cap + 32
-  if (!r.totals.activeDays) {
-    p.text(t('yearCard.empty'), M, y + 26, lw, { size: 32, min: 24, weight: 500 })
-    return
-  }
   const who = personaText(r.persona)
   p.text(who.name, M, y + 25, lw, { size: 34, min: 26, weight: 500 })
   const line = p.wrap(who.line, lw, 2, SMALL)
@@ -577,9 +558,8 @@ function drawLandscape(s: Scene) {
   const cells: Stat[] = s.stats.slice(0, 4)
   if (cells.length % 2) cells.pop()
   if (!cells.length) cells.push(...s.stats.slice(0, 1))
-  const model = r.models.find((m) => m.value > 0)
   const named: Stat[] = []
-  if (model) named.push({ value: cardModel(model.name), label: t('yearCard.topModel') })
+  if (r.models[0]) named.push({ value: cardModel(r.models[0].name), label: t('yearCard.topModel') })
   if (r.languages[0]) named.push({ value: r.languages[0].name, label: t('yearCard.topLanguage') })
   const rows: Stat[][] = []
   for (let i = 0; i < cells.length; i += 2) rows.push(cells.slice(i, i + 2))
