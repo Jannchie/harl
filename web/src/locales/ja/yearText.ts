@@ -1,0 +1,45 @@
+import type zh from '../zh-CN/yearText'
+
+export default {
+  unit: {
+    copies: '{n} 冊分',
+    days: '{n} 日',
+    years: '{n} 年',
+    agents: '{n} 体',
+    times: '{n} 回',
+  },
+  fact: {
+    novels: '『戦争と平和』に換算した出力の語数',
+    typing: '全出力を手で入力するのにかかる時間（毎分 40 語）',
+    workdays: 'エージェントの作業量（1 日 8 時間換算）',
+    parallel: '活動日の平均並行数',
+    cacheSaved: 'プロンプトキャッシュによる節約額（定価換算）',
+    gitRuns: 'git コマンドの実行',
+    failures: 'ツール呼び出しの失敗。全体の {rate}',
+    compactions: 'コンテキストの圧縮',
+    interrupts: '手動での中断',
+    reviewsBlocked: 'auto モードによるブロック。審査は計 {total} 回',
+    searches: '検索ツールの呼び出し',
+    edits: '編集ツールの呼び出し',
+  },
+  persona: {
+    commander: { name: '司令官', line: '1 セッションあたり平均 1 体以上のサブエージェントを起動。' },
+    marathoner: { name: '長距離ランナー', line: '長いセッションが多い。' },
+    sprinter: { name: '短距離ランナー', line: '1 日に多くのセッションを開き、大半は数分で終了。' },
+    nightOwl: { name: '夜型', line: '0 時から 5 時の間に始まるターンが多い。' },
+    weekendWarrior: { name: '週末派', line: '1 日あたりの使用量は平日より週末が多い。' },
+    polyglot: { name: '多刀流', line: '使用量が複数のモデルやエージェントに分散。' },
+    loyalist: { name: '一途', line: 'tokens の 9 割以上が同じモデル。' },
+    backseatDriver: { name: '助手席の監督', line: 'エージェントの作業中に指示や中断を挟むことが多い。' },
+    shellWizard: { name: 'コマンドライン派', line: 'ツール呼び出しの 8 割以上がシェル。' },
+    streaker: { name: '皆勤賞', line: '30 日以上続けて使用。' },
+    steady: { name: 'バランス型', line: '突出した使い方の傾向はなし。' },
+  },
+  chronotype: {
+    earlyBird: '朝型',
+    daytime: '日中型',
+    evening: '夕方型',
+    nightOwl: '夜型',
+    aroundTheClock: '24 時間型',
+  },
+} satisfies typeof zh

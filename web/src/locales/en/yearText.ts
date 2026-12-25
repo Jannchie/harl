@@ -1,0 +1,45 @@
+import type zh from '../zh-CN/yearText'
+
+export default {
+  unit: {
+    copies: '{n} copy | {n} copies',
+    days: '{n} day | {n} days',
+    years: '{n} year | {n} years',
+    agents: '{n} agent | {n} agents',
+    times: '{n} time | {n} times',
+  },
+  fact: {
+    novels: 'of War and Peace, by output word count',
+    typing: 'to type the whole output by hand, at 40 words a minute',
+    workdays: 'of agent work, counted as eight-hour days',
+    parallel: 'running in parallel on an active day, on average',
+    cacheSaved: 'saved by the prompt cache, at list prices',
+    gitRuns: 'git was run',
+    failures: 'a tool call failed, {rate} of all calls',
+    compactions: 'the context was compacted',
+    interrupts: 'a turn was interrupted by hand',
+    reviewsBlocked: 'auto mode blocked an action, out of {total} reviews',
+    searches: 'a search tool was called',
+    edits: 'an edit tool was called',
+  },
+  persona: {
+    commander: { name: 'The Commander', line: 'At least one subagent per session on average.' },
+    marathoner: { name: 'The Marathoner', line: 'Long sessions are common.' },
+    sprinter: { name: 'The Sprinter', line: 'Many sessions a day, most of them over in minutes.' },
+    nightOwl: { name: 'The Night Owl', line: 'Many turns start between midnight and 5 am.' },
+    weekendWarrior: { name: 'The Weekender', line: 'Weekends are busier than weekdays.' },
+    polyglot: { name: 'The Polyglot', line: 'Usage is spread across several models or agents.' },
+    loyalist: { name: 'The Loyalist', line: 'At least 90% of tokens went to one model.' },
+    backseatDriver: { name: 'The Backseat Driver', line: 'Often steers or interrupts the agent mid-turn.' },
+    shellWizard: { name: 'The Shell User', line: 'At least 80% of tool calls are shell commands.' },
+    streaker: { name: 'The Streak Keeper', line: 'Active for 30 days in a row or more.' },
+    steady: { name: 'The All-Rounder', line: 'No single habit stands out.' },
+  },
+  chronotype: {
+    earlyBird: 'Early bird',
+    daytime: 'Daytime',
+    evening: 'Evening',
+    nightOwl: 'Night owl',
+    aroundTheClock: 'Around the clock',
+  },
+} satisfies typeof zh

@@ -1,0 +1,47 @@
+import type zh from '../zh-CN/yearCard'
+
+export default {
+  through: 'through {date}',
+  empty: 'No sessions on record',
+  tokens: 'tokens',
+  stat: {
+    sessions: 'Sessions',
+    activeDays: 'Active days',
+    streak: 'Longest streak, days',
+    toolCalls: 'Tool calls',
+    hours: 'Hours of agent work',
+    cost: 'At API prices',
+  },
+  topModels: 'Top models',
+  topModel: 'Top model',
+  /** 价格目录不认识的模型 */
+  otherModel: 'Custom model',
+  peak: 'Busiest at {time}',
+  dialog: {
+    title: 'Share {year}',
+    close: 'Close',
+    format: 'Format',
+    portrait: 'Portrait',
+    landscape: 'Landscape',
+    scheme: 'Colours',
+    dark: 'Dark',
+    light: 'Light',
+    cost: 'Cost',
+    preview: 'Preview of the {year} image, {size}: {summary}',
+    download: 'Download PNG',
+    copy: 'Copy image',
+    downloaded: 'Downloaded',
+    copied: 'Image copied',
+    drawFailed: 'Could not draw the image',
+    downloadFailed: 'Download failed',
+    copyFailed: 'Copy failed. Use Download instead',
+  },
+  ring: {
+    label: 'Tokens per day in {year}',
+    summary: '{days}, {tokens} tokens, busiest on {date} with {peak} tokens',
+    day: '{date}: {tokens} tokens, {turns}',
+    idle: '{date}: no activity',
+    turns: '{n} turn | {n} turns',
+    none: 'No activity',
+  },
+} satisfies typeof zh

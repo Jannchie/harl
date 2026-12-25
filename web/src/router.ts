@@ -10,6 +10,8 @@ export const router = createRouter({
     // 仪表盘带 ECharts，单独切一个 chunk，看会话不用先下它
     { path: '/', name: 'dashboard', component: () => import('./views/Dashboard.vue'), meta: { title: 'common.nav.dashboard' } },
     { path: '/sessions', name: 'sessions', component: SessionHome, meta: { title: 'common.nav.archive' } },
+    // 不带年份就是最近有数据的那年；年份不对的页面里自己改回来
+    { path: '/year/:year?', name: 'year', component: () => import('./views/YearReport.vue'), meta: { title: 'common.nav.year' } },
     // 会话页加载完会话头后用会话标题覆盖（usePageTitle）
     { path: '/s/:id', name: 'session', component: SessionView, props: true, meta: { title: 'common.metric.session' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },

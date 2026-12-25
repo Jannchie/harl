@@ -125,6 +125,13 @@ export function fmtPct(ratio: number | undefined | null, digits = 1): string {
   return `${(ratio * 100).toFixed(digits)}%`
 }
 
+/** 占比取整，但不把有写成没有、把没到写成全部：0.3% 是 <1%，99.6% 是 >99% */
+export function fmtShare(ratio: number): string {
+  if (ratio > 0 && ratio < 0.01) return '<1%'
+  if (ratio >= 0.995 && ratio < 1) return '>99%'
+  return fmtPct(ratio, 0)
+}
+
 export function pad(n: number): string {
   return n < 10 ? `0${n}` : String(n)
 }

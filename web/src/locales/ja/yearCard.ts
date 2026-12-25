@@ -1,0 +1,47 @@
+import type zh from '../zh-CN/yearCard'
+
+export default {
+  through: '{date} 時点',
+  empty: 'この年のセッションはありません',
+  tokens: 'トークン',
+  stat: {
+    sessions: 'セッション',
+    activeDays: '活動日数',
+    streak: '最長連続日数',
+    toolCalls: 'ツール呼び出し',
+    hours: '稼働時間（時間）',
+    cost: 'API 価格換算',
+  },
+  topModels: 'よく使ったモデル',
+  topModel: '最多のモデル',
+  /** 价格目录不认识的模型 */
+  otherModel: 'カスタムモデル',
+  peak: 'ピークは {time}',
+  dialog: {
+    title: '{year} 年のレポートを共有',
+    close: '閉じる',
+    format: '形式',
+    portrait: '縦',
+    landscape: '横',
+    scheme: '配色',
+    dark: 'ダーク',
+    light: 'ライト',
+    cost: '費用',
+    preview: '{year} 年の画像プレビュー、{size}：{summary}',
+    download: 'PNG をダウンロード',
+    copy: '画像をコピー',
+    downloaded: 'ダウンロードしました',
+    copied: '画像をコピーしました',
+    drawFailed: '画像の生成に失敗しました',
+    downloadFailed: 'ダウンロードに失敗しました',
+    copyFailed: 'コピーに失敗しました。ダウンロードは利用できます',
+  },
+  ring: {
+    label: '{year} 年の日ごとのトークン',
+    summary: '{days}、合計 {tokens} トークン、最多は {date} の {peak} トークン',
+    day: '{date}：{tokens} トークン、{turns}',
+    idle: '{date}：活動なし',
+    turns: '{n} ターン',
+    none: '活動なし',
+  },
+} satisfies typeof zh
