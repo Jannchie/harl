@@ -63,7 +63,7 @@ claude mcp add --transport http harl http://127.0.0.1:7461/mcp
 claude mcp add harl -- harl mcp
 ```
 
-工具：`list_projects`、`list_sessions`、`search_sessions`、`read_session`、`usage_summary`（tokens 和时长，不含费用）、`storage_status`。`search_sessions` 对会话内容做模糊全文搜索。
+工具：`list_projects`、`list_sessions`、`search_sessions`、`read_session`、`usage_summary`（tokens、时长和等价 API 费用）、`storage_status`。`search_sessions` 对会话内容做模糊全文搜索。
 
 ## 徽章与卡片
 

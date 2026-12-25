@@ -8,13 +8,14 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit",
+    "prices": "node scripts/prices.mjs"
   },
   "dependencies": {
     "@roku-ui/vue": "1.0.0-alpha.19",
     "echarts": "^6.1.0",
     "harl-ui": "workspace:*",
-    "llm-pricing": "^0.18.0",
+    "llm-pricing": "^0.21.0",
     "markdown-it": "^14.3.2",
     "vue": "^3.5.43",
     "vue-i18n": "11.4.14",

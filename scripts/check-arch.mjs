@@ -53,7 +53,9 @@ const RUST = [
       // 搜索：全文索引（search.db）、分词、打分、片段；候选会话和元数据由调用方给
       search: [],
       // MCP 的协议和工具，serve（HTTP）和 main（stdio）共用
-      mcp: ['api', 'derived', 'events', 'repo', 'search', 'summary'],
+      mcp: ['api', 'derived', 'events', 'pricing', 'repo', 'search', 'summary'],
+      // 编进二进制的价目表和折算
+      pricing: [],
       derived: ['head'],
       summary: ['derived'],
       cloud: ['derived'],

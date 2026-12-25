@@ -23,8 +23,8 @@ importers:
         specifier: workspace:*
         version: link:../ui
       llm-pricing:
-        specifier: ^0.20.0
-        version: 0.20.0
+        specifier: ^0.21.0
+        version: 0.21.0
       vue:
         specifier: ^3.5.43
         version: 3.5.43(typescript@5.9.3)
@@ -74,8 +74,8 @@ importers:
         specifier: workspace:*
         version: link:../ui
       llm-pricing:
-        specifier: ^0.18.0
-        version: 0.18.0
+        specifier: ^0.21.0
+        version: 0.21.0
       markdown-it:
         specifier: ^14.3.2
         version: 14.3.2
@@ -1326,12 +1326,8 @@ packages:
   linkify-it@5.0.2:
     resolution: {integrity: sha512-ONTm2jCMAVZjgQa/Fy1kScXsuOoF5NPTsoFBdE1KVIZ2vAh/r9+Bqo+0jINCBYnavTPQZz38QzFTme79ENoN3Q==}
 
-  llm-pricing@0.18.0:
-    resolution: {integrity: sha512-6Ayye19McxaDkbycqIj15jJkiJSzi7D0u4PrDWfIkELpOE9UFboVFtKjs6a850xqZydAWrnfHhcpuskQQRISJw==}
-    engines: {node: '>=20'}
-
-  llm-pricing@0.20.0:
-    resolution: {integrity: sha512-1IB0j2I2Cqsz3uX+22omgP4ACrtsnn7smRRtJuXXix2dFMPjg6K3N2glEcKd8DlGdtfafcxlz3J6ORFYFFwiPA==}
+  llm-pricing@0.21.0:
+    resolution: {integrity: sha512-ZxbTIaOIpfKZi1/tUP2pYivnip0uvoSXFtHnEljecYxajtpoYUcxwtsFBJdT4ZaoGt6iuiHpB81zO5YVJd8zgA==}
     engines: {node: '>=20'}
 
   magic-regexp@0.10.0:
@@ -2806,9 +2802,7 @@ snapshots:
     dependencies:
       uc.micro: 2.1.0
 
-  llm-pricing@0.18.0: {}
-
-  llm-pricing@0.20.0: {}
+  llm-pricing@0.21.0: {}
 
   magic-regexp@0.10.0:
     dependencies:

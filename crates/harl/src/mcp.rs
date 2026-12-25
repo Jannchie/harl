@@ -4,7 +4,7 @@
 //! 不开 SSE、没有会话 id），`harl mcp` 走 stdio（`stdio`）。两种传输进来的消息都交给 `handle`。
 //!
 //! 工具全部只读，数据都出自仪表盘用的那几处：会话列表和用量是 `summary::build`，存储总览是 `api`，
-//! 会话内容是 `events`。费用不在这里：价格目录只在 web 端（models.dev），这里给按模型拆开的 tokens。
+//! 会话内容是 `events`，费用按 `pricing` 里编进来的价目表折算。
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -25,9 +25,10 @@ use harl_core::store::{self, Record, Store};
 use crate::api;
 use crate::derived;
 use crate::events;
+use crate::pricing::{self, Cost, Window};
 use crate::repo::{self, Repos};
 use crate::search;
-use crate::summary::{self, SessionRow, Summary};
+use crate::summary::{self, Day, SessionRow, Summary};
 
 /// 支持的协议版本，新的在前；客户端要的不在其中就回第一个
 pub const PROTOCOL_VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -106,9 +107,10 @@ fn initialize(params: &Value) -> Value {
 /// 给模型看的说明，所以是英文
 const INSTRUCTIONS: &str = "harl archives coding-agent sessions (Claude Code, Codex, pfh, dsh) on this machine. \
 Use list_projects / list_sessions / search_sessions to find sessions, read_session to read one (ids are the \
-`id` fields those tools return), usage_summary for tokens and time, storage_status for the archive itself. \
+`id` fields those tools return), usage_summary for tokens, cost and time, storage_status for the archive itself. \
 Dates are local calendar dates (YYYY-MM-DD) in the machine's time zone unless tz_offset_min is given. \
-Costs are not computed here: usage is reported as tokens per model.";
+cost_usd is what the tokens would cost at the vendors' API list prices, not a bill; tokens of models \
+without a known price are left out of it and reported as unpriced_tokens.";
 
 // ---- 工具清单 ----
 
@@ -213,7 +215,7 @@ fn tools() -> Vec<Value> {
         json!({
             "name": "usage_summary",
             "title": "Usage summary",
-            "description": "Token, turn and time totals for the range and filters, broken down by harness, model, project and tool; per-day rows with daily=true. Tokens are split into input / output / cache read / cache write; costs are not computed.",
+            "description": "Token, turn and time totals for the range and filters, broken down by harness, model, project and tool; per-day rows with daily=true. Tokens are split into input / output / cache read / cache write; cost_usd is the equivalent API list price in USD (not a bill), and models with no known price are listed in cost.unpriced_models instead of being counted.",
             "inputSchema": schema(&[json!({
                 "daily": { "type": "boolean", "description": "Include one row per local day (default false)" },
                 "top": { "type": "integer", "minimum": 1, "maximum": 100, "description": "How many projects and tools to list (default 15)" },
@@ -385,6 +387,7 @@ struct ProjectAgg {
     tokens: Tokens,
     wall_ms: u64,
     last_ts: Option<DateTime<Utc>>,
+    cost: Cost,
 }
 
 impl ProjectAgg {
@@ -395,6 +398,7 @@ impl ProjectAgg {
         self.tokens.add(&r.tokens);
         self.wall_ms += r.wall_ms;
         self.last_ts = self.last_ts.max(r.last_ts);
+        self.cost.add(session_cost(r));
     }
 }
 
@@ -417,6 +421,8 @@ fn project_json(project: &str, a: &ProjectAgg) -> Value {
         "turns": a.turns,
         "tool_calls": a.tool_calls,
         "tokens": tokens(&a.tokens),
+        "cost_usd": a.cost.rounded(),
+        "unpriced_tokens": a.cost.unpriced_tokens,
         "wall_ms": a.wall_ms,
         "last_ts": a.last_ts,
     })
@@ -438,8 +444,18 @@ struct ListSessions {
     include_subagents: bool,
 }
 
+/// 会话没有按天的拆分，按首尾时间之间的平均价算（和 web 一样）
+fn session_cost(r: &SessionRow) -> Cost {
+    let window = match (r.first_ts, r.last_ts) {
+        (Some(a), Some(b)) => (a, b),
+        _ => (Utc::now(), Utc::now()),
+    };
+    pricing::total(&r.by_model, window)
+}
+
 fn session_json(r: &SessionRow) -> Value {
     let project = row_project(r);
+    let cost = session_cost(r);
     json!({
         "id": r.id,
         "provider": r.provider,
@@ -454,6 +470,8 @@ fn session_json(r: &SessionRow) -> Value {
         "tool_calls": r.tool_calls,
         "tool_failures": r.tool_failures,
         "tokens": tokens(&r.tokens),
+        "cost_usd": cost.rounded(),
+        "unpriced_tokens": cost.unpriced_tokens,
         "model_ms": r.model_ms,
         "tool_ms": r.tool_ms,
         "wall_ms": r.wall_ms,
@@ -745,13 +763,54 @@ struct UsageSummary {
     top: Option<usize>,
 }
 
+/// 一段时间的费用：按模型，和按 harness × 模型
+#[derive(Default)]
+struct Costs {
+    by_model: BTreeMap<String, Cost>,
+    by_provider: BTreeMap<String, BTreeMap<String, Cost>>,
+}
+
+impl Costs {
+    fn of(d: &Day, tz_offset_min: i32) -> Result<Self> {
+        let start = d.date.parse::<NaiveDate>()?.and_time(chrono::NaiveTime::MIN).and_utc()
+            - Duration::minutes(tz_offset_min.into());
+        let window: Window = (start, start + Duration::days(1));
+        Ok(Costs {
+            by_model: pricing::by_model(&d.by_model, window),
+            by_provider: d.by_provider.iter().map(|(p, m)| (p.clone(), pricing::by_model(m, window))).collect(),
+        })
+    }
+
+    fn add(&mut self, o: &Costs) {
+        for (m, c) in &o.by_model {
+            self.by_model.entry(m.clone()).or_default().add(*c);
+        }
+        for (p, models) in &o.by_provider {
+            let into = self.by_provider.entry(p.clone()).or_default();
+            for (m, c) in models {
+                into.entry(m.clone()).or_default().add(*c);
+            }
+        }
+    }
+}
+
 fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
     let s = build(ctx, &a.filters)?;
     let top = a.top.unwrap_or(15).clamp(1, 100);
     let t = &s.totals;
-    let models = |by: &BTreeMap<String, ModelAgg>| -> Map<String, Value> {
+    // 费用一律按天折算再累加：总计、各 harness、各模型对得上，中途改价的模型也按当天的价
+    let mut costs = Costs::default();
+    let days: Vec<Costs> = s.daily.iter().map(|d| Costs::of(d, s.tz_offset_min)).collect::<Result<_>>()?;
+    days.iter().for_each(|d| costs.add(d));
+    let models = |by: &BTreeMap<String, ModelAgg>, costs: Option<&BTreeMap<String, Cost>>| -> Map<String, Value> {
         by.iter()
-            .map(|(k, m)| (k.clone(), json!({ "steps": m.steps, "tokens": tokens(&m.tokens), "model_ms": m.model_ms })))
+            .map(|(k, m)| {
+                let cost = costs.and_then(|c| c.get(k)).copied().unwrap_or_default();
+                let mut v = json!({ "steps": m.steps, "tokens": tokens(&m.tokens), "model_ms": m.model_ms });
+                // 没有价格的给 null，不给 0：0 会被读成免费
+                v["cost_usd"] = json!((cost.unpriced_tokens == 0).then(|| cost.rounded()));
+                (k.clone(), v)
+            })
             .collect()
     };
     let providers: Map<String, Value> = s
@@ -762,10 +821,11 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
                 "sessions": p.sessions,
                 "turns": p.turns,
                 "tokens": tokens(&p.tokens),
+                "cost_usd": pricing::sum(costs.by_provider.get(name).into_iter().flatten()).rounded(),
                 "model_ms": p.model_ms,
                 "tool_ms": p.tool_ms,
                 "wall_ms": p.wall_ms,
-                "by_model": models(&p.by_model),
+                "by_model": models(&p.by_model, costs.by_provider.get(name)),
             });
             (name.clone(), v)
         })
@@ -791,6 +851,7 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
             "tool_calls": t.tool_calls,
             "tool_failures": t.tool_failures,
             "tokens": tokens(&t.tokens),
+            "cost_usd": pricing::sum(&costs.by_model).rounded(),
             "model_ms": t.model_ms,
             "tool_ms": t.tool_ms,
             "wall_ms": t.wall_ms,
@@ -800,27 +861,34 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
             "interrupts": t.signals.interrupts,
         },
         "by_provider": providers,
-        "by_model": models(&s.by_model),
+        "by_model": models(&s.by_model, Some(&costs.by_model)),
         "top_projects": projects,
         "top_tools": tools,
         "turn_durations": { "p50_ms": s.turn_durations.p50_ms, "p90_ms": s.turn_durations.p90_ms, "max_ms": s.turn_durations.max_ms },
-        "cost": "not computed locally; price the per-model tokens",
+        "cost": {
+            "basis": "API list prices, not a bill",
+            "prices_as_of": pricing::synced(),
+            "unpriced_tokens": pricing::sum(&costs.by_model).unpriced_tokens,
+            "unpriced_models": costs.by_model.iter().filter(|(_, c)| c.unpriced_tokens > 0).map(|(m, _)| m).collect::<Vec<_>>(),
+        },
     });
     if a.daily {
         out["daily"] = s
             .daily
             .iter()
-            .map(|d| {
+            .zip(&days)
+            .map(|(d, costs)| {
                 json!({
                     "date": d.date,
                     "turns": d.turns,
                     "steps": d.steps,
                     "tool_calls": d.tool_calls,
                     "tokens": tokens(&d.tokens),
+                    "cost_usd": pricing::sum(&costs.by_model).rounded(),
                     "model_ms": d.model_ms,
                     "tool_ms": d.tool_ms,
                     "wall_ms": d.wall_ms,
-                    "models": models(&d.by_model),
+                    "models": models(&d.by_model, Some(&costs.by_model)),
                 })
             })
             .collect();
@@ -933,6 +1001,10 @@ mod tests {
         // a 有两步（100 + 200），b 一步（100）
         assert_eq!(usage["totals"]["tokens"]["input"], 400);
         assert_eq!(usage["by_model"]["m"]["steps"], 3);
+        // 样例的模型 `m` 没有价格：不能报成 0 元
+        assert_eq!(usage["by_model"]["m"]["cost_usd"], Value::Null);
+        assert_eq!(usage["cost"]["unpriced_models"], json!(["m"]));
+        assert_eq!(usage["cost"]["unpriced_tokens"], usage["totals"]["tokens"]["total"]);
         assert_eq!(usage["daily"].as_array().unwrap().len(), 2);
         assert_eq!(usage["top_tools"][0]["tool"], "Bash");
 

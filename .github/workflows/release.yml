@@ -44,6 +44,9 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
+      - name: 刷新价目表（会编进二进制；拉不到就用仓库里的）
+        shell: bash
+        run: pnpm --filter harl-web run prices || echo "::warning::价目表没刷新"
 
       - uses: dtolnay/rust-toolchain@stable
         with:

@@ -11,6 +11,7 @@ mod events;
 mod head;
 mod i18n;
 mod mcp;
+mod pricing;
 mod repo;
 mod search;
 mod serve;
