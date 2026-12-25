@@ -1,7 +1,8 @@
-//! 新版本检测与自更新：查 GitHub Releases 的最新版本，下载本平台的包，校验 sha256，替换 harl / harlw，再重启。
+//! 新版本检测与自更新：查 GitHub Releases 的最新版本，下载本平台的包，核对签名和 sha256，替换 harl / harlw，再重启。
 //!
 //! 发布包（见 .github/workflows/release.yml）：`harl-<target>.zip`（Windows）/ `harl-<target>.tar.gz`，
-//! 里面是 harl 和 harlw；旁边一个 `<包名>.sha256`。
+//! 里面是 harl 和 harlw；旁边有 `<包名>.sha256` 和 `<包名>.sig`（见 scripts/sign.mjs）。
+//! sha256 和包在同一个 Release 里，只防下载出错；防有人换掉 Release 里的包靠签名：私钥不在 Release 里，公钥编在这里。
 //!
 //! 替换：新文件先写成 `<名>.new`；Windows 不能覆盖正在运行的 exe，但能改名，所以旧的先挪成 `<名>.old`（下次启动时删掉），
 //! Unix 直接 rename 覆盖。重启：有守护者（HARL_SUPERVISED）就以 EXIT_RESTART 退出交给它；没有就自己拉起新进程再退出。
@@ -25,6 +26,8 @@ const FRESH: Duration = Duration::from_secs(6 * 3600);
 const RETRY: Duration = Duration::from_secs(15 * 60);
 /// 自动更新：启动后先等这么久再查（不和启动时的 capture、预热抢），之后每 FRESH 查一次
 const AUTO_FIRST: Duration = Duration::from_secs(60);
+/// 发布签名的公钥，一行一把（十六进制），`#` 开头是注释。有公钥时没有签名的版本不装
+const RELEASE_KEYS: &str = include_str!("../release-keys.txt");
 const BINARIES: [&str; 2] = ["harl", "harlw"];
 
 /// `https://github.com/<owner>/<repo>` → `<owner>/<repo>`
@@ -122,6 +125,28 @@ fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+fn unhex(s: &str) -> Option<Vec<u8>> {
+    let s = s.trim();
+    if !s.len().is_multiple_of(2) || !s.is_ascii() {
+        return None;
+    }
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
+}
+
+fn release_keys(text: &str) -> Vec<&str> {
+    text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
+}
+
+/// 签名是不是 `keys` 里某一把签的。签的内容带版本和包名：拿旧版本的包、别的平台的包来冒充也核对不过
+fn signed_by(keys: &[&str], version: &str, name: &str, sha256: &str, sig: &str) -> bool {
+    use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
+    let text = format!("harl {version} {name} {sha256}\n");
+    let Some(sig) = unhex(sig) else { return false };
+    keys.iter()
+        .filter_map(|k| unhex(k))
+        .any(|k| UnparsedPublicKey::new(&ED25519, k).verify(text.as_bytes(), &sig).is_ok())
+}
+
 /// 包里的 harl / harlw，按文件名找（不管包里有没有一层目录）
 fn extract(archive: &[u8]) -> Result<Vec<(&'static str, Vec<u8>)>> {
     let want = |path: &str| {
@@ -212,6 +237,17 @@ async fn install(rel: &GhRelease, dir: &Path) -> Result<String> {
     let url = find(&name).with_context(|| t!("update.no_asset", tag = rel.tag_name, name = name))?;
     let sum_url =
         find(&format!("{name}.sha256")).with_context(|| t!("update.no_checksum", tag = rel.tag_name, name = name))?;
+    let version = rel.tag_name.trim_start_matches('v');
+    let keys = release_keys(RELEASE_KEYS);
+    let sig = match keys.is_empty() {
+        true => None,
+        // 没有签名就不用下载包了
+        false => {
+            let url = find(&format!("{name}.sig"))
+                .with_context(|| t!("update.no_signature", tag = rel.tag_name, name = name))?;
+            Some(String::from_utf8(download(&url).await?)?)
+        }
+    };
     let archive = download(&url).await?;
     let want = String::from_utf8(download(&sum_url).await?)?;
     let want = want.split_whitespace().next().unwrap_or_default().to_ascii_lowercase();
@@ -219,10 +255,13 @@ async fn install(rel: &GhRelease, dir: &Path) -> Result<String> {
     if got != want {
         bail!(t!("update.checksum_mismatch", name = name, got = got, want = want));
     }
+    if sig.is_some_and(|sig| !signed_by(&keys, version, &name, &got, &sig)) {
+        bail!(t!("update.bad_signature", name = name));
+    }
     let files = extract(&archive)?;
     let dir = dir.to_path_buf();
     tokio::task::spawn_blocking(move || replace(&dir, &files)).await??;
-    Ok(rel.tag_name.trim_start_matches('v').to_string())
+    Ok(version.to_string())
 }
 
 /// 拿着这把锁重启：serve 传的是存储的写锁，保证不会在 capture 写到一半时退出。手动和自动更新都走这里
@@ -541,6 +580,31 @@ mod tests {
         Installing { up: &up, done: false }.complete("9.9.9".into());
         assert!(matches!(&*up.phase(), Phase::Installed(v) if v == "9.9.9"));
         assert_eq!(serde_json::to_string(&PhaseName::Installing).unwrap(), "\"installing\"");
+    }
+
+    // 夹具是 scripts/sign.mjs 的写法签出来的：两边对签名内容的理解要一致
+    #[test]
+    fn only_the_signed_version_and_package_pass() {
+        let key = "736e2657fa1a20ea7d6093d1b356538de4f8c0260a46ae9506f7ad32e9efdeea";
+        let sig = "8c0380fc1bf52da3f440543ac58c878c94e18b6f54aa12e2f96a5ce9d055d70afa37890b64357ca3c5e3f319b98b7188b465602d28ddae0c4568a73187f1900f\n";
+        let sha = sha256_hex(b"abc");
+        let other = "00".repeat(32);
+        assert!(signed_by(&[&other, key], "1.2.3", "harl-x.zip", &sha, sig));
+        assert!(!signed_by(&[key], "1.2.4", "harl-x.zip", &sha, sig), "旧版本冒充新版本");
+        assert!(!signed_by(&[key], "1.2.3", "harl-y.zip", &sha, sig), "别的平台的包");
+        assert!(!signed_by(&[key], "1.2.3", "harl-x.zip", &sha256_hex(b"abd"), sig), "包被换过");
+        assert!(!signed_by(&[&other], "1.2.3", "harl-x.zip", &sha, sig), "别人的密钥");
+        for bad in ["", "zz", "abc", "签名"] {
+            assert!(!signed_by(&[key], "1.2.3", "harl-x.zip", &sha, bad));
+        }
+    }
+
+    #[test]
+    fn embedded_keys_are_well_formed() {
+        assert_eq!(release_keys("# x\n\n ab \r\ncd\n"), ["ab", "cd"]);
+        for k in release_keys(RELEASE_KEYS) {
+            assert_eq!(unhex(k).map(|b| b.len()), Some(32), "{k}");
+        }
     }
 
     #[test]
