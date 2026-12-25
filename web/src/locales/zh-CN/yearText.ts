@@ -1,4 +1,6 @@
 export default {
+  /** 年轮下面的说明，和圈上没有变淡的线对应 */
+  heavyDays: '突出显示的 {n} 天占全年 tokens 的一半',
   unit: {
     copies: '{n} 部',
     days: '{n} 天',

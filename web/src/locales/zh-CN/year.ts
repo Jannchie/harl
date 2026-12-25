@@ -20,6 +20,7 @@ export default {
   calendar: {
     busiest: '{date}用量最高',
     busiestBody: '{tokens} tokens，{turns}，agent 工作 {time}。',
+    outweighs: '这一天超过{from}到{to}的总和（{n} 个活跃日）。',
     topMonth: '{month}是用量最高的月份，占全年 tokens 的 {pct}。',
     months: '每月 tokens',
     streak: '最长连续 {n} 天',

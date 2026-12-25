@@ -121,6 +121,10 @@ export interface YearReport {
     longestBreak: { days: number; from: string; to: string } | null
   }
   busiestDay: YearDay | null
+  /** 最忙那天的 tokens 比年初这一段加起来还多：从第一个活跃日起能抵到哪天，days 是其中的活跃天数。抵不了几天就是 null */
+  busiestOutweighs: { from: string; to: string; days: number } | null
+  /** 用得最多的若干天，加起来刚够全年 tokens 的一半，按日期排。用量分散、说不上集中时是空的 */
+  heavyDays: string[]
   rhythm: {
     /** 24 项，各小时开始的 turn 数 */
     hours: number[]
@@ -167,6 +171,8 @@ export interface RingBar {
   /** 0–1，0 是没有活动 */
   length: number
   provider: Provider | null
+  /** 不在 heavyDays 里，画淡一点；没有 heavyDays 时都是 false */
+  faint: boolean
 }
 
 /** 分享图的选项 */

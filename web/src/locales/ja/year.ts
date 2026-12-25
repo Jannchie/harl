@@ -22,6 +22,7 @@ export default {
   calendar: {
     busiest: '使用量が最も多かったのは{date}',
     busiestBody: '{tokens} tokens、{turns}、エージェントの作業は {time}。',
+    outweighs: '{from}〜{to}の合計（稼働 {n} 日）を上回る量。',
     topMonth: '使用量が最も多い月は{month}で、年間 tokens の {pct}。',
     months: '月ごとの tokens',
     streak: '最長 {n} 日連続',

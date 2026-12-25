@@ -31,6 +31,11 @@ const topMonth = computed(() => {
   })
 })
 
+const outweighs = computed(() => {
+  const o = props.report.busiestOutweighs
+  return o && tn('year.calendar.outweighs', o.days, { from: fmtMonthDay(o.from), to: fmtMonthDay(o.to) })
+})
+
 /** 日期在轴上的位置。月柱是十二等分，所以按「第几个月 + 月内的比例」算，不按一年的第几天，不然和柱子错开 */
 function at(date: string, end = false): number {
   const [y, m, day] = date.split('-').map(Number) as [number, number, number]
@@ -75,6 +80,7 @@ const spans = computed(() => {
           time: fmtMs(report.busiestDay.active_ms),
         })
       }}
+      {{ outweighs }}
       {{ topMonth }}
     </p>
 
