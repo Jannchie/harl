@@ -34,7 +34,7 @@ export default {
     copied: 'Image copied',
     drawFailed: 'Could not draw the image',
     downloadFailed: 'Download failed',
-    copyFailed: 'Copy failed. Download works instead',
+    copyFailed: 'Copy failed. Use Download instead',
   },
   ring: {
     label: 'Tokens per day in {year}',

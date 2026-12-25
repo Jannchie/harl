@@ -32,9 +32,9 @@ export default {
     copy: '画像をコピー',
     downloaded: 'ダウンロードしました',
     copied: '画像をコピーしました',
-    drawFailed: '画像を描けませんでした',
+    drawFailed: '画像の生成に失敗しました',
     downloadFailed: 'ダウンロードに失敗しました',
-    copyFailed: 'コピーできませんでした。ダウンロードをお使いください',
+    copyFailed: 'コピーに失敗しました。ダウンロードは利用できます',
   },
   ring: {
     label: '{year} 年の日ごとのトークン',

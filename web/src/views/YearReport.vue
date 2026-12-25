@@ -5,7 +5,6 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import AtomSpinner from '../components/AtomSpinner.vue'
 import YearCalendar from '../components/year/YearCalendar.vue'
-import YearClosing from '../components/year/YearClosing.vue'
 import YearFacts from '../components/year/YearFacts.vue'
 import YearHands from '../components/year/YearHands.vue'
 import YearModels from '../components/year/YearModels.vue'
@@ -160,7 +159,6 @@ const openDay = (date: string) => void router.push({ name: 'dashboard', query: {
         <YearFacts :report="report" />
         <YearRecords :report="report" />
         <YearProjects :report="report" />
-        <YearClosing :report="report" @share="sharing = true" />
       </div>
       <YearShare v-model:open="sharing" :report="report" />
     </div>

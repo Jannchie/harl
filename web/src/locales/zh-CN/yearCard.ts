@@ -31,9 +31,9 @@ export default {
     copy: '复制图片',
     downloaded: '已下载',
     copied: '已复制图片',
-    drawFailed: '图片没有画出来',
+    drawFailed: '图片生成失败',
     downloadFailed: '下载失败',
-    copyFailed: '复制失败，可以改用下载',
+    copyFailed: '复制失败，可改用下载',
   },
   ring: {
     label: '{year} 年每天的 tokens',
