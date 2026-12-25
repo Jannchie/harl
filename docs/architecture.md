@@ -34,7 +34,7 @@ docs/adr/          架构决策记录
 
 ```
 harl-core   hash ← pack ← store          raw 层：不知道 provider，也不知道事件。store/ 下 manifest（记录与"最新"规则）、
-                                         derived（派生缓存表与 GC）是它的两个子模块
+                                         scan（切 chunk、接着读）、compact（合并小 pack）、derived（派生缓存表与 GC）是它的子模块
             event ← normalize ← resume   canonical 层：normalize 只用 store 的 Record
             event ← composition / programs / places ← stats ← resume
 
@@ -226,6 +226,9 @@ index.db               chunk hash → pack 位置（可由 packs 重建）；派
 - chunk = 一行（含 `\n`；末尾没换行的半行单独一块），blake3 寻址。JSONL 是追加写的，所以一次 capture 只存新增的行；fork/resume 复制的历史、未变的文件不重复存。
 - tree = 一个文件快照的行 hash 列表，分两级：每 1024 个行 hash 拼成一块（32 KiB，也是 chunk），tree 是块 hash 的列表。文件只追加，所以再次快照时除最后一块外全部去重，增量只有新行 + 最后一块 + 顶层列表。`concat(tree 展开)` 逐字节等于原文件，`harl check` 就是验这个。记录的 `v` 决定 tree 编码：v2 是旧的平铺列表，仍能读；新记录都是 v3。
 - pack = 若干 zstd 帧，每帧 ≤ 4 MiB 未压缩数据，帧头列出所含 chunk 的 hash 与长度。
+- 接着读（`store::scan`）：常驻进程留着最近存过的源文件切到末尾时的状态（行、块的 hash 和流式的 blob hasher），文件只是追加时从旧结尾前 4 KiB 读起，对得上就只算新增的字节，tree 和 blob 与整份重算逐字节一致。更前面的内容被改过看不出来，所以接着读过的文件每 10 分钟整份读一遍核对，对不上就按改过的内容存新快照；安静下来之后也会补上这一次。
+- 只是被碰过的文件（`touched` 表）：大小和修改时间与最新记录都一致就不读文件。修改时间变了、内容没变的（touch、复制、换机器）整份核对过一次后，新的修改时间记进 index.db 的 `touched`，之后和重启后都不再读。它不限个数：WSL 里几千个会话曾被一次性改了修改时间，记不全的每轮 capture 都重读一遍，一分钟二十来 GB。
+- 合并小 pack（`store::compact`）：每次 capture 写一个 pack，一个活跃的月份有上万个几十 KiB 的文件。serve / agent 在后台把小于 4 MiB 的按登记顺序攒够 256 个或 64 MiB 就并成一个：逐个 chunk 核对 hash，新 pack 落盘后一个事务里切换索引、把旧的记进 `retired` 表，两分钟后才删旧文件。配了 `[remote]` 就不合并：远端按 pack 名认有没有传过，合并会让各台机器重传、再把旧的拉回来。
 - 派生缓存 = index.db 的 `derived(kind, tree, v, json)`，主键 `(kind, tree, v)`：`kind` 是 `stats` / `head`，`v` 是各自的口径版本（`STATS_VERSION`、`HEAD_VERSION`），读只查当前版本。
   主键带 v，所以口径版本不同的两个进程（还开着的旧版 serve 和刚装的新版）各写各的行，不会互相 `INSERT OR REPLACE` 掉对方的、没完没了地重算。
   - 迁移：早期的库主键是 `(kind, tree)`。打开时（`Store::migrate_derived`，一个写事务）把旧表改名 `derived_legacy`、按新主键建表、只拷最新快照的行（旧主键下每个 (kind, tree) 一行，量就是会话数 × 2）；改名是瞬间的，几个 GB 的旧表不在打开时删。拿不到写锁就警告一下照旧用旧表，下次打开再迁。

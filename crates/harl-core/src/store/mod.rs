@@ -23,11 +23,11 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::ops::ControlFlow::{self, Break, Continue};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Utc};
@@ -37,9 +37,12 @@ use serde::{Deserialize, Serialize};
 use crate::hash::{Hash, hash, hex, unhex};
 use crate::pack::{self, Finished, Loc};
 
+mod compact;
 mod derived;
 mod manifest;
+mod scan;
 
+pub use compact::Compacted;
 use derived::DERIVED_SCHEMA;
 pub use derived::DerivedGc;
 pub use manifest::{Latest, Record};
@@ -47,6 +50,17 @@ use manifest::{
     MANIFEST_VERSION, Manifests, append_records, latest_of, manifest_path, migrate_legacy_manifest, parse_line,
     read_manifest,
 };
+use scan::{MAX_TAILS, RECHECK, Scan, Scanned, Tail};
+
+/// 整份读过、内容和最新记录一致，只是大小或修改时间和记录里的不同的源文件（被 touch、复制、换过压缩）。
+/// manifest 只记内容变化，所以另记在这里，下次凭它跳过。丢了只是多读一遍。
+/// 要落盘、不能限个数：一次批量 touch 就是几千个文件，记不全的每轮 capture 都会整份重读
+const TOUCHED_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS touched(
+   source TEXT PRIMARY KEY, tree TEXT NOT NULL, size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL
+ ) WITHOUT ROWID;";
+
+/// source → (tree, 磁盘大小, 修改时间)
+type Touched = HashMap<String, (String, u64, DateTime<Utc>)>;
 
 /// 数据目录下的布局（见模块注释）
 const PACKS_DIR: &str = "raw/packs";
@@ -106,6 +120,8 @@ struct Cache {
     /// (packs 行数, pack 总字节) → chunks 行数。COUNT(*) 要扫整张 chunks 表（几百万行、秒级），
     /// 而 chunk 集合只由登记了哪些 pack 决定（pack 内容命名、不可变）
     chunks: Mutex<Option<((i64, i64), i64)>>,
+    /// 本机最近存过的源文件读到末尾时的状态，按 source 记（见 `scan`）
+    tails: Mutex<HashMap<String, Tail>>,
 }
 
 impl Store {
@@ -127,6 +143,8 @@ impl Store {
              DROP TABLE IF EXISTS session_stats;",
         )?;
         db.execute_batch(DERIVED_SCHEMA)?;
+        db.execute_batch(compact::SCHEMA)?;
+        db.execute_batch(TOUCHED_SCHEMA)?;
         let store = Self { root, machine, db, cache: Arc::default() };
         // 迁移失败（比如别的进程一直拿着写锁）不挡打开：旧表照样能读写，只是还会互相覆盖，下次打开再迁
         if let Err(e) = store.migrate_derived() {
@@ -347,10 +365,25 @@ impl Store {
             .optional()?)
     }
 
-    fn known_chunks(&self) -> Result<HashSet<Hash>> {
-        let mut stmt = self.db.prepare("SELECT hash FROM chunks")?;
-        let rows = stmt.query_map([], |r| r.get::<_, Vec<u8>>(0))?;
-        rows.map(|r| Ok(r?.as_slice().try_into()?)).collect()
+    fn has_chunk(&self, hash: &Hash) -> Result<bool> {
+        Ok(self.db.prepare_cached("SELECT 1 FROM chunks WHERE hash=?1")?.exists(params![&hash[..]])?)
+    }
+
+    fn tails(&self) -> MutexGuard<'_, HashMap<String, Tail>> {
+        self.cache.tails.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn touched(&self) -> Result<Touched> {
+        let mut q = self.db.prepare_cached("SELECT source, tree, size, mtime_ns FROM touched")?;
+        let rows = q.query_map([], |r| {
+            Ok((r.get(0)?, (r.get(1)?, r.get::<_, i64>(2)? as u64, DateTime::from_timestamp_nanos(r.get(3)?))))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// 有没有源文件到了该整份核对的时候：是的话即使没有新变化也该 capture 一次
+    pub fn recheck_due(&self) -> bool {
+        self.tails().values().any(Tail::due)
     }
 
     /// 从 packs 目录重建 index.db，返回 (packs, chunks)。
@@ -359,7 +392,8 @@ impl Store {
         let names = self.pack_names()?;
         let packs_dir = self.packs_dir();
         let tx = self.db.transaction()?;
-        tx.execute_batch("DELETE FROM chunks; DELETE FROM packs;")?;
+        // 除名了还没删的旧 pack 也重新登记：它们可能又被指到，不能再删
+        tx.execute_batch("DELETE FROM chunks; DELETE FROM packs; DELETE FROM retired;")?;
         let mut chunks = 0;
         for name in &names {
             chunks += register_pack(&tx, pack::scan(&packs_dir, name)?)?;
@@ -741,40 +775,46 @@ pub struct Committed {
 }
 
 /// 一次 capture 的写入会话：攒新 chunk，最后一起落盘。
-/// 已知 chunk 集合和 pack writer 到第一次真要写时才建：定时 capture 的常态是全部没变，那时什么都不用碰。
+/// pack writer 到第一次真要写时才建：定时 capture 的常态是全部没变，那时什么都不用碰。
 pub struct Batch<'a> {
     store: &'a mut Store,
     /// 本机每个 source 的最新记录
     latest: BTreeMap<String, Record>,
-    known: Option<HashSet<Hash>>,
+    /// 这一批里新加的 chunk，还没登记进索引
+    added: HashSet<Hash>,
     writer: Option<pack::Writer>,
     records: Vec<Record>,
+    /// 见 `TOUCHED_SCHEMA`
+    touched: Touched,
+    /// `touched` 里这一批新加的
+    newly_touched: Vec<String>,
+    /// 这一批读过的源文件的状态，提交成功才放回缓存
+    tails: Vec<(String, Tail)>,
     stored_bytes: u64,
-    new_chunks: usize,
     logical: u64,
 }
 
 impl<'a> Batch<'a> {
     fn new(store: &'a mut Store) -> Result<Self> {
         let latest = store.own_latest()?;
+        let touched = store.touched()?;
         Ok(Self {
             latest,
-            known: None,
+            touched,
+            newly_touched: Vec::new(),
+            added: HashSet::new(),
             writer: None,
             store,
             records: Vec::new(),
+            tails: Vec::new(),
             stored_bytes: 0,
-            new_chunks: 0,
             logical: 0,
         })
     }
 
+    /// 库里没有的才写。逐个查索引：一次增量只有几十个新 chunk，而整张表有几百万行
     fn put(&mut self, h: Hash, bytes: &[u8]) -> Result<()> {
-        let known = match &mut self.known {
-            Some(k) => k,
-            None => self.known.insert(self.store.known_chunks()?),
-        };
-        if !known.insert(h) {
+        if self.added.contains(&h) || self.store.has_chunk(&h)? {
             return Ok(());
         }
         let writer = match &mut self.writer {
@@ -782,8 +822,8 @@ impl<'a> Batch<'a> {
             None => self.writer.insert(pack::Writer::create(&self.store.packs_dir())?),
         };
         writer.add(h, bytes)?;
+        self.added.insert(h);
         self.stored_bytes += bytes.len() as u64;
-        self.new_chunks += 1;
         Ok(())
     }
 
@@ -791,12 +831,27 @@ impl<'a> Batch<'a> {
         self.latest.get(source)
     }
 
-    /// size/mtime 与上次一致就当没变，调用方可以不读文件（rsync 式的取舍）
+    /// size/mtime 与上次一致就当没变，调用方可以不读文件（rsync 式的取舍）。
+    /// 接着算过、到了核对时间的不算（见 `scan`）
     pub fn unchanged_by_stat(&self, source: &str, size: u64, mtime: DateTime<Utc>) -> bool {
-        self.prev(source).is_some_and(|p| p.file_size.unwrap_or(p.size) == size && p.mtime == mtime)
+        let Some(p) = self.prev(source) else { return false };
+        if self.store.tails().get(source).is_some_and(|t| t.tree == p.tree && t.due()) {
+            return false;
+        }
+        (p.file_size.unwrap_or(p.size) == size && p.mtime == mtime)
+            || self.touched.get(source).is_some_and(|t| *t == (p.tree.clone(), size, mtime))
     }
 
-    /// 存一个源文件的快照。内容 hash 与上次一致就不存。`file_size` 是磁盘上的大小（压缩文件和 bytes 不同）。
+    /// 这个源文件可以只读新增的部分时，返回从哪个字节开始读（交给 `put_appended`）。
+    /// None：没有可接着算的状态、文件变短了、该整份核对了，都要整份读
+    pub fn read_from(&self, source: &str, file_size: u64) -> Option<u64> {
+        let tree = &self.prev(source)?.tree;
+        let tails = self.store.tails();
+        let t = tails.get(source).filter(|t| t.tree == *tree && !t.due())?;
+        (is_plain(source) && file_size >= t.scan.size()).then(|| t.scan.read_from())
+    }
+
+    /// 存一个源文件的快照，`bytes` 是整份内容。内容 hash 与上次一致就不存。`file_size` 是磁盘上的大小（压缩文件和 bytes 不同）。
     /// 读文件由调用方负责（见 `read_source`），所以这里出的错都是存储层的。
     pub fn put_snapshot(
         &mut self,
@@ -806,33 +861,76 @@ impl<'a> Batch<'a> {
         file_size: u64,
         bytes: &[u8],
     ) -> Result<Outcome> {
-        let prev = self.prev(source);
-        let blob = hex(&hash(bytes));
-        let outcome = match prev {
-            Some(p) if p.blob == blob => return Ok(Outcome::Unchanged),
-            Some(_) => Outcome::Changed,
-            None => Outcome::New,
+        // 上一版的满块原样出现的话，块和它的行都在库里：大文件不用逐行查索引
+        let stored = match self.prev(source) {
+            Some(p) if !p.flat_tree() => self.store.reader().blocks(p).unwrap_or_default().into_iter().collect(),
+            _ => HashSet::new(),
         };
+        self.snapshot(provider, source, mtime, file_size, bytes, Scan::default(), &stored, None)
+    }
 
-        let tree = tree_of(bytes);
-        for (h, chunk) in tree.chunks() {
-            self.put(h, chunk)?;
+    /// 接着上次存：`bytes` 从 `read_from` 给的位置读到末尾。旧结尾对不上给 None，调用方改为整份读
+    pub fn put_appended(
+        &mut self,
+        provider: &str,
+        source: &str,
+        mtime: DateTime<Utc>,
+        file_size: u64,
+        bytes: &[u8],
+    ) -> Result<Option<Outcome>> {
+        let Some(t) = self.store.tails().remove(source) else { return Ok(None) };
+        let Some(more) = t.scan.appended(bytes) else { return Ok(None) };
+        let recheck_at = t.recheck_at.unwrap_or_else(|| Instant::now() + RECHECK);
+        self.snapshot(provider, source, mtime, file_size, more, t.scan, &HashSet::new(), Some(recheck_at)).map(Some)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn snapshot(
+        &mut self,
+        provider: &str,
+        source: &str,
+        mtime: DateTime<Utc>,
+        file_size: u64,
+        bytes: &[u8],
+        mut scan: Scan,
+        stored: &HashSet<Hash>,
+        recheck_at: Option<Instant>,
+    ) -> Result<Outcome> {
+        let Scanned { tree, blob, size, lines } = scan.feed(bytes, stored, |h, chunk| self.put(h, chunk))?;
+        let (tree, blob) = (hex(&tree), hex(&blob));
+        let prev = self.prev(source);
+        let (outcome, tree) = match prev {
+            // 内容没变，tree 却可能不同：旧版本按 v2 编码存的
+            Some(p) if p.blob == blob => (Outcome::Unchanged, p.tree.clone()),
+            Some(_) => (Outcome::Changed, tree),
+            None => (Outcome::New, tree),
+        };
+        if !matches!(outcome, Outcome::Unchanged) {
+            self.logical += size;
+            self.records.push(Record {
+                v: MANIFEST_VERSION,
+                provider: provider.into(),
+                machine: self.store.machine.clone(),
+                source: source.into(),
+                tree: tree.clone(),
+                blob,
+                size,
+                file_size: (file_size != size).then_some(file_size),
+                lines,
+                mtime,
+                captured_at: Utc::now(),
+            });
         }
-
-        self.logical += bytes.len() as u64;
-        self.records.push(Record {
-            v: MANIFEST_VERSION,
-            provider: provider.into(),
-            machine: self.store.machine.clone(),
-            source: source.into(),
-            tree: hex(&tree.root.0),
-            blob,
-            size: bytes.len() as u64,
-            file_size: (file_size != bytes.len() as u64).then_some(file_size),
-            lines: tree.lines.len() as u32,
-            mtime,
-            captured_at: Utc::now(),
-        });
+        if matches!(outcome, Outcome::Unchanged) && mtime.timestamp_nanos_opt().is_some() {
+            self.touched.insert(source.to_string(), (tree.clone(), file_size, mtime));
+            self.newly_touched.push(source.to_string());
+            // 只是被 touch 的多半不会再写，不去占活跃会话的位置
+            if recheck_at.is_none() && !self.store.tails().contains_key(source) {
+                return Ok(outcome);
+            }
+        }
+        let tail = Tail { scan, tree, recheck_at, used: Instant::now() };
+        self.tails.push((source.to_string(), tail));
         Ok(outcome)
     }
 
@@ -844,49 +942,30 @@ impl<'a> Batch<'a> {
             self.store.register(done)?;
         }
         append_records(&self.store.manifest_path(), &self.records)?;
+        if !self.newly_touched.is_empty() {
+            let tx = self.store.db.unchecked_transaction()?;
+            for source in &self.newly_touched {
+                let (tree, size, mtime) = &self.touched[source];
+                tx.prepare_cached("INSERT OR REPLACE INTO touched(source, tree, size, mtime_ns) VALUES(?1,?2,?3,?4)")?
+                    .execute(params![source, tree, *size as i64, mtime.timestamp_nanos_opt()])?;
+            }
+            tx.commit()?;
+        }
+        let mut tails = self.store.tails();
+        tails.extend(self.tails);
+        while tails.len() > MAX_TAILS {
+            let oldest = tails.iter().min_by_key(|(_, t)| t.used).map(|(k, _)| k.clone()).unwrap();
+            tails.remove(&oldest);
+        }
+        drop(tails);
         Ok(Committed {
             pack,
             stored_bytes: self.stored_bytes,
-            new_chunks: self.new_chunks,
+            new_chunks: self.added.len(),
             logical: self.logical,
             records: self.records,
         })
     }
-}
-
-/// 一个文件按 v3 编码切出来的全部 chunk：行、块、顶层 tree。纯函数，格式契约本身，不碰存储。
-struct Tree<'a> {
-    pub lines: Vec<(Hash, &'a [u8])>,
-    pub blocks: Vec<(Hash, Vec<u8>)>,
-    pub root: (Hash, Vec<u8>),
-}
-
-impl Tree<'_> {
-    /// 写入顺序：每块的行紧跟着块本身，最后是顶层——读的时候块和它的行才会落在同一个 frame
-    pub fn chunks(&self) -> impl Iterator<Item = (Hash, &[u8])> {
-        self.lines
-            .chunks(BLOCK_LINES)
-            .zip(&self.blocks)
-            .flat_map(|(lines, (bh, bb))| {
-                lines.iter().map(|(h, l)| (*h, *l)).chain(std::iter::once((*bh, bb.as_slice())))
-            })
-            .chain(std::iter::once((self.root.0, self.root.1.as_slice())))
-    }
-}
-
-/// 行（含结尾 `\n`）→ 每 BLOCK_LINES 个行 hash 拼成一块 → 块 hash 拼成顶层。
-/// 满块的 hash 只取决于那些行，文件追加后再切一次，前面的块全部相同。
-fn tree_of(bytes: &[u8]) -> Tree<'_> {
-    let lines: Vec<(Hash, &[u8])> = bytes.split_inclusive(|&c| c == b'\n').map(|l| (hash(l), l)).collect();
-    let blocks: Vec<(Hash, Vec<u8>)> = lines
-        .chunks(BLOCK_LINES)
-        .map(|block| {
-            let bb: Vec<u8> = block.iter().flat_map(|(h, _)| *h).collect();
-            (hash(&bb), bb)
-        })
-        .collect();
-    let rb: Vec<u8> = blocks.iter().flat_map(|(h, _)| *h).collect();
-    Tree { lines, blocks, root: (hash(&rb), rb) }
 }
 
 /// index.db 的一条连接。各句柄同一套设置：主句柄（capture、同步写）和读句柄遇到对方的写事务都是等，而不是各等各的时长
@@ -925,10 +1004,24 @@ pub fn is_session_file(name: &str) -> bool {
     name.ends_with(".jsonl") || name.ends_with(".jsonl.zstd") || name.ends_with(".jsonl.zst")
 }
 
+/// 磁盘上就是 JSONL 原文，没压缩
+fn is_plain(path: &str) -> bool {
+    !(path.ends_with(".zstd") || path.ends_with(".zst"))
+}
+
 /// 读一个会话文件的内容，压缩的先解压（多个 frame 顺序拼接）
 pub fn read_source(path: &str) -> std::io::Result<Vec<u8>> {
     let raw = fs::read(path)?;
-    if path.ends_with(".zstd") || path.ends_with(".zst") { zstd::decode_all(raw.as_slice()) } else { Ok(raw) }
+    if is_plain(path) { Ok(raw) } else { zstd::decode_all(raw.as_slice()) }
+}
+
+/// 从第 `from` 个字节读到文件末尾（`Batch::read_from` 只对没压缩的文件给出位置）
+pub fn read_source_from(path: &str, from: u64) -> std::io::Result<Vec<u8>> {
+    let mut f = fs::File::open(path)?;
+    f.seek(SeekFrom::Start(from))?;
+    let mut out = Vec::new();
+    f.read_to_end(&mut out)?;
+    Ok(out)
 }
 
 /// `(machine, source)` 里 source 的规范形式：绝对路径、`/` 分隔、`.`/`..` 词法折叠掉（不解 symlink）。
@@ -1175,7 +1268,7 @@ mod tests {
         assert_reconstructs(&store, &[(samples[3].0, grown)]);
         assert_eq!(store.records().unwrap().len(), 5);
         assert_eq!(store.stats().unwrap().packs, 2);
-        assert!(!t.0.join("raw/packs").join(format!(".writing-{}.tmp", std::process::id())).exists());
+        assert!(!crate::pack::tests::writing(&store.packs_dir()));
     }
 
     #[test]
@@ -1233,6 +1326,89 @@ mod tests {
         assert_reconstructs(&store, &samples);
     }
 
+    /// 排在最前的几个不够多、却已经凑满一批：也得合并，不然后面的永远轮不到
+    #[test]
+    fn compact_takes_a_few_packs_that_fill_a_batch() {
+        let t = TempDir::new("store-compact-few");
+        let mut store = Store::open(t.0.clone()).unwrap();
+        let noise = |salt: u32| {
+            (0..6_000u32).fold(Vec::new(), |mut v, i| {
+                writeln!(v, "{}", hex(&hash(&(u64::from(salt) << 32 | u64::from(i)).to_le_bytes()))).unwrap();
+                v
+            })
+        };
+        let samples = vec![("/h/.claude/projects/p/a.jsonl", noise(1)), ("/h/.claude/projects/p/b.jsonl", noise(2))];
+        capture_all(&mut store, &samples[..1]);
+        assert_eq!(store.compact().unwrap(), None);
+        capture_all(&mut store, &samples[1..]);
+        assert_eq!(store.compact().unwrap().unwrap().packs, 2);
+        assert_reconstructs(&store, &samples);
+    }
+
+    /// 小 pack 并成一个：内容照样逐字节还原，旧文件过了宽限期才删，之后 reindex 结果一样
+    #[test]
+    fn compact_merges_small_packs() {
+        let t = TempDir::new("store-compact");
+        let mut store = Store::open(t.0.clone()).unwrap();
+        let samples: Vec<(&str, Vec<u8>)> = vec![
+            ("/h/.claude/projects/p/a.jsonl", lines_file(BLOCK_LINES + 3)),
+            ("/h/.claude/projects/p/b.jsonl", b"b1\nb2".to_vec()),
+            ("/h/.claude/projects/p/c.jsonl", b"c1\nb2".to_vec()),
+        ];
+        capture_all(&mut store, &samples[..1]);
+        capture_all(&mut store, &samples[1..2]);
+        assert_eq!(store.compact().unwrap(), None);
+        capture_all(&mut store, &samples[2..]);
+
+        let (chunks, old) = (store.stats().unwrap().chunks, store.pack_names().unwrap());
+        assert_eq!(store.compact().unwrap().unwrap().packs, 3);
+        let s = store.stats().unwrap();
+        assert_eq!((s.packs, s.chunks), (1, chunks));
+        assert_reconstructs(&store, &samples);
+
+        assert_eq!(store.pack_names().unwrap().len(), 4, "刚除名的还留着");
+        store.sweep_retired(Duration::ZERO).unwrap();
+        let left = store.pack_names().unwrap();
+        assert!(left.len() == 1 && !old.contains(&left[0]));
+        assert_reconstructs(&store, &samples);
+        assert_eq!(store.reindex().unwrap(), (1, chunks as usize));
+        assert_reconstructs(&store, &samples);
+    }
+
+    /// 合并后、删旧文件前 reindex：索引可能又指回旧文件，它们就不能再删
+    #[test]
+    fn reindex_keeps_retired_packs() {
+        let t = TempDir::new("store-compact-reindex");
+        let mut store = Store::open(t.0.clone()).unwrap();
+        let samples: Vec<(&str, Vec<u8>)> =
+            vec![("/a.jsonl", b"1\n".to_vec()), ("/b.jsonl", b"2\n".to_vec()), ("/c.jsonl", b"3\n".to_vec())];
+        samples.iter().for_each(|s| drop(capture_all(&mut store, std::slice::from_ref(s))));
+        store.compact().unwrap().unwrap();
+        assert_eq!(store.reindex().unwrap().0, 4);
+        store.sweep_retired(Duration::ZERO).unwrap();
+        assert_eq!(store.pack_names().unwrap().len(), 4);
+        assert_reconstructs(&store, &samples);
+    }
+
+    /// 有一个 pack 坏了就整批不动
+    #[test]
+    fn compact_refuses_corrupt_chunks() {
+        let t = TempDir::new("store-compact-corrupt");
+        let mut store = Store::open(t.0.clone()).unwrap();
+        let mut names = Vec::new();
+        for s in ["/a.jsonl", "/b.jsonl", "/c.jsonl"] {
+            names.push(capture_all(&mut store, &[(s, format!("{s}\n").into_bytes())]).pack.unwrap().0);
+        }
+        // 第一帧第一个 entry 的 hash 改掉一个字节：长度对得上，只有核对 hash 才看得出
+        let path = store.packs_dir().join(&names[1]);
+        let mut bytes = fs::read(&path).unwrap();
+        bytes[9 + 12] ^= 1;
+        fs::write(&path, bytes).unwrap();
+        assert!(store.compact().is_err());
+        assert_eq!(store.stats().unwrap().packs, 3);
+        assert_eq!(store.pack_names().unwrap().len(), 3);
+    }
+
     /// n 行的合成文件
     fn lines_file(n: usize) -> Vec<u8> {
         let mut v = Vec::new();
@@ -1260,30 +1436,151 @@ mod tests {
         assert_reconstructs(&store, &[(src, grown)]);
     }
 
-    /// 块边界：0、1、恰好一块、一块多一行都能往返；从恰好一块长到一块多一行时满块直接去重
-    /// 纯函数层面的块边界：不碰存储
+    /// 整份切一次的参照实现：格式契约的直白写法，返回全部 chunk、顶层和行数
+    fn tree_of(bytes: &[u8]) -> (HashSet<Hash>, Hash, usize) {
+        let lines: Vec<Hash> = bytes.split_inclusive(|&c| c == b'\n').map(hash).collect();
+        let blocks: Vec<Hash> = lines.chunks(BLOCK_LINES).map(|b| hash(b.as_flattened())).collect();
+        let root = hash(blocks.as_flattened());
+        let n = lines.len();
+        (lines.into_iter().chain(blocks).chain([root]).collect(), root, n)
+    }
+
+    /// 切成任意几段接着喂，每一段之后的 tree、blob、行数都和整份切一次相同，要存的 chunk 一个不少
     #[test]
-    fn tree_of_block_boundaries() {
-        for n in [0, 1, BLOCK_LINES, BLOCK_LINES + 1, 2 * BLOCK_LINES] {
-            let bytes = lines_file(n);
-            let t = tree_of(&bytes);
-            assert_eq!(t.lines.len(), n);
-            assert_eq!(t.blocks.len(), n.div_ceil(BLOCK_LINES));
-            assert_eq!(t.root.1.len(), t.blocks.len() * 32);
-            assert_eq!(t.chunks().count(), n + t.blocks.len() + 1);
-            // 行拼回去就是原文
-            assert_eq!(t.lines.iter().flat_map(|(_, l)| l.iter().copied()).collect::<Vec<u8>>(), bytes);
+    fn scan_in_pieces_matches_whole() {
+        let mut long = lines_file(2 * BLOCK_LINES + 3);
+        long.extend_from_slice(b"half");
+        // 每行长度不同，切点有的落在行中间、有的正好在块边界
+        let block = lines_file(BLOCK_LINES).len();
+        let cuts: [&[usize]; 5] = [&[], &[0], &[3, 4], &[block - 1, block, block + 1], &[block + 5, block * 2 + 900]];
+        for (bytes, cuts) in
+            cuts.iter().map(|c| (&long, c)).chain([(&Vec::new(), &cuts[0]), (&b"a\nb".to_vec(), &cuts[1])])
+        {
+            let (mut scan, mut put, mut at) = (Scan::default(), HashSet::new(), 0);
+            for &end in cuts.iter().chain([&bytes.len()]) {
+                let got = scan
+                    .feed(&bytes[at..end], &HashSet::new(), |h, b| {
+                        assert_eq!(h, hash(b));
+                        put.insert(h);
+                        Ok(())
+                    })
+                    .unwrap();
+                at = end;
+                let (chunks, root, lines) = tree_of(&bytes[..end]);
+                assert_eq!((got.tree, got.lines as usize, got.size as usize), (root, lines, end), "{cuts:?} @{end}");
+                assert_eq!(got.blob, hash(&bytes[..end]));
+                assert!(chunks.is_subset(&put), "{cuts:?} @{end}");
+            }
         }
-        // 空文件：零块、顶层是空 chunk
-        assert_eq!(tree_of(b"").root, (hash(b""), Vec::new()));
-        // 无尾换行的半行单独一块
-        assert_eq!(tree_of(b"a\nb").lines.len(), 2);
-        // 追加一行：满块不变，只有尾块和顶层变
-        let (a, b) = (lines_file(BLOCK_LINES + 1), lines_file(BLOCK_LINES + 2));
-        let (ta, tb) = (tree_of(&a), tree_of(&b));
-        assert_eq!(ta.blocks[0], tb.blocks[0]);
-        assert_ne!(ta.blocks[1], tb.blocks[1]);
-        assert_ne!(ta.root, tb.root);
+    }
+
+    /// 像 capture 那样存一次：能接着读就只读新增的部分。返回 (结果, 是不是接着读的)
+    fn capture_file(store: &mut Store, source: &str, now: &[u8], mtime: DateTime<Utc>) -> (Outcome, bool) {
+        let size = now.len() as u64;
+        let mut batch = store.batch().unwrap();
+        let more = batch
+            .read_from(source, size)
+            .and_then(|from| batch.put_appended(P, source, mtime, size, &now[from as usize..]).unwrap());
+        let appended = more.is_some();
+        let outcome = more.unwrap_or_else(|| batch.put_snapshot(P, source, mtime, size, now).unwrap());
+        batch.commit().unwrap();
+        (outcome, appended)
+    }
+
+    #[test]
+    fn appended_capture_reads_only_the_tail() {
+        let t = TempDir::new("store-append");
+        let mut store = Store::open(t.0.clone()).unwrap();
+        let src = "/h/.claude/projects/p/a.jsonl";
+        let mut bytes = lines_file(BLOCK_LINES - 1);
+        assert!(matches!(capture_file(&mut store, src, &bytes, Utc::now()), (Outcome::New, false)));
+
+        // 半行、把半行写完、跨过块边界：都接着读，还原出来逐字节一致
+        for more in [&b"{\"ha"[..], b"lf\":1}\n", &lines_file(BLOCK_LINES + 7)] {
+            bytes.extend_from_slice(more);
+            assert!(matches!(capture_file(&mut store, src, &bytes, Utc::now()), (Outcome::Changed, true)));
+            assert_reconstructs(&store, &[(src, bytes.clone())]);
+        }
+
+        // 只有修改时间变了：不写记录，而且记得这个时间，下次不用读
+        let touched = Utc::now() + chrono::TimeDelta::seconds(5);
+        let size = bytes.len() as u64;
+        assert!(!store.batch().unwrap().unchanged_by_stat(src, size, touched));
+        assert!(matches!(capture_file(&mut store, src, &bytes, touched), (Outcome::Unchanged, true)));
+        assert!(store.batch().unwrap().unchanged_by_stat(src, size, touched));
+        assert_eq!(store.records().unwrap().len(), 4);
+
+        // 整份重写、变短：结尾对不上，整份读
+        let other = lines_file(3 * BLOCK_LINES).to_ascii_uppercase();
+        assert!(matches!(capture_file(&mut store, src, &other, Utc::now()), (Outcome::Changed, false)));
+        assert!(matches!(capture_file(&mut store, src, b"1\n", Utc::now()), (Outcome::Changed, false)));
+        assert_reconstructs(&store, &[(src, b"1\n".to_vec())]);
+    }
+
+    /// 前面被改过、结尾没动的文件，追加时看不出来；到时间整份核对会发现并存下真正的内容
+    #[test]
+    fn recheck_catches_an_edit_before_the_tail() {
+        let t = TempDir::new("store-recheck");
+        let mut store = Store::open(t.0.clone()).unwrap();
+        let src = "/h/.claude/projects/p/a.jsonl";
+        let mut bytes = lines_file(2 * BLOCK_LINES);
+        capture_file(&mut store, src, &bytes, Utc::now());
+        assert!(!store.recheck_due());
+
+        bytes[5] = b'9';
+        bytes.extend_from_slice(b"{}\n");
+        let mtime = Utc::now();
+        assert!(matches!(capture_file(&mut store, src, &bytes, mtime), (Outcome::Changed, true)));
+        assert!(!store.recheck_due());
+
+        store.tails().get_mut(src).unwrap().recheck_at = Some(Instant::now());
+        assert!(store.recheck_due());
+        assert!(!store.batch().unwrap().unchanged_by_stat(src, bytes.len() as u64, mtime));
+        assert!(matches!(capture_file(&mut store, src, &bytes, mtime), (Outcome::Changed, false)));
+        assert_reconstructs(&store, &[(src, bytes)]);
+        assert!(!store.recheck_due());
+    }
+
+    // 一批文件被 touch：核对过一遍就记住，重新打开也不再读；真变了照样认得出来
+    #[test]
+    fn touched_files_are_read_once() {
+        let t = TempDir::new("store-touched");
+        let mut store = Store::open(t.0.clone()).unwrap();
+        let src = "/h/.claude/projects/p/a.jsonl";
+        let mut bytes = lines_file(3);
+        capture_file(&mut store, src, &bytes, Utc::now());
+        drop(store);
+
+        let mut store = Store::open(t.0.clone()).unwrap();
+        let touched = Utc::now() + chrono::TimeDelta::seconds(5);
+        let size = bytes.len() as u64;
+        assert!(!store.batch().unwrap().unchanged_by_stat(src, size, touched));
+        assert!(matches!(capture_file(&mut store, src, &bytes, touched), (Outcome::Unchanged, false)));
+        assert!(store.tails().is_empty(), "不占活跃会话的位置");
+        drop(store);
+
+        let mut store = Store::open(t.0.clone()).unwrap();
+        assert!(store.batch().unwrap().unchanged_by_stat(src, size, touched));
+        assert!(!store.batch().unwrap().unchanged_by_stat(src, size + 1, touched));
+        bytes.extend_from_slice(b"{}\n");
+        let later = touched + chrono::TimeDelta::seconds(5);
+        assert!(matches!(capture_file(&mut store, src, &bytes, later), (Outcome::Changed, false)));
+        // 记着的是旧内容的，不能再拿来当没变
+        assert!(!store.batch().unwrap().unchanged_by_stat(src, size, touched));
+        assert_reconstructs(&store, &[(src, bytes)]);
+    }
+
+    /// 别的进程（`harl capture`）存过更新的快照后，这边留着的状态作废
+    #[test]
+    fn tail_of_an_older_snapshot_is_not_used() {
+        let t = TempDir::new("store-tail-stale");
+        let mut store = Store::open(t.0.clone()).unwrap();
+        let src = "/h/.claude/projects/p/a.jsonl";
+        capture_file(&mut store, src, b"1\n", Utc::now());
+        let mut other = Store::open(t.0.clone()).unwrap();
+        capture_file(&mut other, src, b"1\n2\n", Utc::now());
+        assert!(matches!(capture_file(&mut store, src, b"1\n2\n3\n", Utc::now()), (Outcome::Changed, false)));
+        assert_reconstructs(&store, &[(src, b"1\n2\n3\n".to_vec())]);
     }
 
     #[test]

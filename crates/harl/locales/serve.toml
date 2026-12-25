@@ -79,3 +79,13 @@ ja = "%{source} の検索インデックスを作成できません: %{error}"
 en = "indexed %{n} sessions in %{secs} s"
 zh-CN = "已为 %{n} 个会话建好索引，用时 %{secs} 秒"
 ja = "%{n} 件のセッションを %{secs} 秒でインデックスしました"
+
+["serve.compacted"]
+en = "merged %{n} small packs, %{before} → %{after}"
+zh-CN = "合并了 %{n} 个小 pack，%{before} → %{after}"
+ja = "小さな pack を %{n} 件まとめました（%{before} → %{after}）"
+
+["serve.compact_failed"]
+en = "failed to merge small packs: %{error}"
+zh-CN = "合并小 pack 失败: %{error}"
+ja = "小さな pack の統合に失敗しました: %{error}"
