@@ -13,6 +13,7 @@
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use anyhow::{Context, Result, bail};
 
@@ -56,13 +57,18 @@ pub struct Writer {
 }
 
 impl Writer {
-    /// 先写到 `.writing-<pid>.tmp`，写的期间持有文件锁；顺手清掉别的进程崩溃留下的、已经没人锁着的 tmp。
+    /// 先写到 `.writing-<pid>-<序号>.tmp`（capture 和合并可能同时在写），写的期间持有文件锁；顺手清掉别的进程崩溃留下的、已经没人锁着的 tmp。
     pub fn create(dir: &Path) -> Result<Self> {
         fs::create_dir_all(dir)?;
+        // 拿着锁建文件：建好到锁上之间，同进程的另一个 Writer 会把它当成没人要的清掉
+        static NEXT: Mutex<u32> = Mutex::new(0);
+        let mut next = NEXT.lock().unwrap_or_else(|p| p.into_inner());
         sweep_orphan_tmps(dir);
-        let tmp = dir.join(tmp_name(std::process::id()));
+        let tmp = dir.join(tmp_name(std::process::id(), *next));
+        *next += 1;
         let file = File::create(&tmp)?;
         file.lock()?;
+        drop(next);
         let mut w = Self {
             file,
             tmp,
@@ -142,8 +148,8 @@ impl Drop for Writer {
     }
 }
 
-fn tmp_name(pid: u32) -> String {
-    format!(".writing-{pid}.tmp")
+fn tmp_name(pid: u32, n: u32) -> String {
+    format!(".writing-{pid}-{n}.tmp")
 }
 
 /// 删掉没人锁着的 `.writing-*.tmp`：写它的进程已经不在了。正在写的那些锁着，try_lock 拿不到就跳过。
@@ -275,8 +281,9 @@ pub(crate) mod tests {
         }
     }
 
-    fn tmp_name() -> String {
-        super::tmp_name(std::process::id())
+    /// 目录里还有没有正在写的 pack
+    pub(crate) fn writing(dir: &Path) -> bool {
+        fs::read_dir(dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".writing-"))
     }
 
     /// 一个超过 FRAME_TARGET 的大块把第一帧撑满，后面的小块（含空块）落到第二帧
@@ -302,7 +309,7 @@ pub(crate) mod tests {
         let t = TempDir::new("pack-roundtrip");
         let (done, data) = write_pack(&t.0);
         assert_eq!(done.frames, 2);
-        assert!(!t.0.join(tmp_name()).exists());
+        assert!(!writing(&t.0));
         assert_eq!(fs::metadata(t.0.join(&done.name)).unwrap().len(), done.bytes);
 
         let scanned = scan(&t.0, &done.name).unwrap();
@@ -349,16 +356,15 @@ pub(crate) mod tests {
     #[test]
     fn unfinished_writer_removes_tmp() {
         let t = TempDir::new("pack-drop");
-        let tmp = t.0.join(tmp_name());
         let mut w = Writer::create(&t.0).unwrap();
         w.add(hash(b"x"), b"x").unwrap();
-        assert!(tmp.exists());
+        assert!(writing(&t.0));
         drop(w);
-        assert!(!tmp.exists());
+        assert!(!writing(&t.0));
 
         // 空 pack finish 也不留东西
         assert!(Writer::create(&t.0).unwrap().finish().unwrap().is_none());
-        assert!(!tmp.exists());
+        assert!(!writing(&t.0));
     }
 
     /// 没人锁着的 tmp 是崩溃留下的，建 Writer 时顺手删；别的进程正在写的（锁着）留下

@@ -22,7 +22,7 @@ use crate::derived;
 use crate::search;
 use crate::serve::{self, Http, Pool};
 use crate::sync::{self, Remote};
-use crate::term::warn;
+use crate::term::{human_bytes, warn};
 use crate::update::{self, Updater};
 
 /// 写句柄：capture、同步共用
@@ -150,6 +150,10 @@ fn watch(state: Shared, given: Roots, after: AfterCapture) -> Result<()> {
         match changes.wait(RESCAN) {
             None => return Ok(()),
             Some(true) => capture_now(&state, &roots, &after),
+            // 安静下来之后，之前接着读的文件还欠一次整份核对
+            Some(false) if state.lock().unwrap_or_else(|p| p.into_inner()).recheck_due() => {
+                capture_now(&state, &roots, &after)
+            }
             Some(false) if given.rescans() => {
                 let Ok(now) = given.resolve() else { continue };
                 if now == roots {
@@ -218,6 +222,29 @@ fn cloud_loop(store: Store, keep_parsed: bool) {
     }
 }
 
+/// 合并小 pack：先让启动时那些活做完；有得合并就一批接一批，中间歇一下不和别人抢盘，合完了隔一阵再看
+const COMPACT_START_DELAY: Duration = Duration::from_secs(120);
+const COMPACT_PAUSE: Duration = Duration::from_secs(10);
+const COMPACT_INTERVAL: Duration = Duration::from_secs(600);
+
+fn compact_loop(store: Store) {
+    std::thread::sleep(COMPACT_START_DELAY);
+    loop {
+        match store.compact() {
+            Ok(Some(c)) => {
+                let (before, after) = (human_bytes(c.before), human_bytes(c.after));
+                println!("compact  {}", t!("serve.compacted", n = c.packs, before = before, after = after));
+                std::thread::sleep(COMPACT_PAUSE);
+            }
+            Ok(None) => std::thread::sleep(COMPACT_INTERVAL),
+            Err(e) => {
+                warn(t!("serve.compact_failed", error = e : {:#}));
+                std::thread::sleep(COMPACT_INTERVAL);
+            }
+        }
+    }
+}
+
 pub struct Options {
     /// None：不起 HTTP，只采集（`harl agent`）
     pub http: Option<Http>,
@@ -235,6 +262,11 @@ pub fn run(store: Store, opts: Options) -> Result<()> {
     if opts.cloud_upload {
         let (reader, keep_parsed) = (store.reopen()?, opts.http.is_some());
         std::thread::spawn(move || cloud_loop(reader, keep_parsed));
+    }
+    // 远端按 pack 名认有没有传过，配了同步就不合并（见 `store::compact`）
+    if opts.remote.is_none() {
+        let store = store.reopen()?;
+        std::thread::spawn(move || compact_loop(store));
     }
     let state: Shared = Arc::new(Mutex::new(store));
     let kick = opts.remote.map(|remote| {

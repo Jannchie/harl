@@ -141,16 +141,25 @@ pub fn capture(store: &mut Store, files: &[Found]) -> Result<Captured> {
             unchanged += 1;
             continue;
         }
-        // 单个文件读不了（权限、正被独占写、已删除……）只跳过它，不让整批白做
-        let bytes = match store::read_source(&f.source) {
-            Ok(b) => b,
-            Err(e) => {
-                warn(t!("main.skip", source = f.source, error = e));
-                failed += 1;
-                continue;
-            }
+        // 活跃会话只是追加：接着上次的位置读。接不上（文件被重写过）就整份读
+        let appended = match batch.read_from(&f.source, f.size).map(|from| store::read_source_from(&f.source, from)) {
+            Some(Ok(bytes)) => batch.put_appended(provider.name, &f.source, f.mtime, f.size, &bytes)?,
+            // 读不了的话下面整份读时会报
+            Some(Err(_)) | None => None,
         };
-        match batch.put_snapshot(provider.name, &f.source, f.mtime, f.size, &bytes)? {
+        let outcome = match appended {
+            Some(o) => o,
+            None => match store::read_source(&f.source) {
+                Ok(bytes) => batch.put_snapshot(provider.name, &f.source, f.mtime, f.size, &bytes)?,
+                // 单个文件读不了（权限、正被独占写、已删除……）只跳过它，不让整批白做
+                Err(e) => {
+                    warn(t!("main.skip", source = f.source, error = e));
+                    failed += 1;
+                    continue;
+                }
+            },
+        };
+        match outcome {
             Outcome::New => new += 1,
             Outcome::Changed => changed += 1,
             Outcome::Unchanged => unchanged += 1,
