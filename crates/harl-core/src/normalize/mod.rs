@@ -81,7 +81,7 @@ pub fn live(records: impl IntoIterator<Item = Record>) -> Vec<Record> {
         // 只合并同机、同会话 id、同内容的 Claude 日志，不猜内容不同的分支。
         .filter(|r| {
             r.provider != claude::PROVIDER.name
-                || seen.insert((r.machine.clone(), file_stem(&r.source).to_owned(), r.tree.clone()))
+                || seen.insert((r.machine.clone(), claude::session_id(&r.source).to_owned(), r.tree.clone()))
         })
         .collect()
 }
@@ -506,6 +506,8 @@ pub fn run(provider: &Provider, path: &str, lines: &[&str]) -> Vec<Event> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use chrono::DateTime;
 
     use super::*;
@@ -537,6 +539,22 @@ mod tests {
         let remote = Record { machine: "n".into(), ..mirror.clone() };
         let fork = Record { tree: "changed".into(), source: "/other/s.jsonl".into(), ..mirror.clone() };
         assert_eq!(live([original, mirror, other, remote, fork]).len(), 4);
+    }
+
+    // ssh 镜像给 workflow 的 agent 文件加了前缀、摊平了目录：照样是同一个会话，留下看得出 run 目录的原文件
+    #[test]
+    fn claude_mirror_of_a_workflow_agent_counts_once() {
+        let original = rec(
+            "claude-code",
+            "m",
+            "//wsl.localhost/u/home/me/.claude/projects/p/s/subagents/workflows/wf_1/agent-a.jsonl",
+        );
+        let mirror = rec("claude-code", "m", "C:/Users/me/.claude/projects/ssh-s/workflow-agent-a.jsonl");
+        // 和 Store::latest 一样按路径排
+        let latest: BTreeMap<String, Record> =
+            [mirror, original.clone()].into_iter().map(|r| (r.source.clone(), r)).collect();
+        let kept: Vec<String> = live(latest.into_values()).into_iter().map(|r| r.source).collect();
+        assert_eq!(kept, [original.source]);
     }
 
     fn dsh(machine: &str, file: &str) -> Record {

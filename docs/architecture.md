@@ -170,7 +170,7 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
   turn 墙钟优先用显式时长（Claude Code `durationMs`），否则累加每段首尾之差。Claude Code 的 `stop_hook_summary` 结束一段，同一轮的下一条带时间戳的事件另起一段，不计中间等待后台通知的时间。回放的压缩摘要不把计时起点拨到上一条事件之前。都是从时间戳推的近似。
 - 会话中断后再恢复，Claude Code 会给没返回的调用补一条结果（`[Tool call interrupted: the session ended before …`）、给没等到回复的消息补一条 `<synthetic>` 的 `No response requested.`，时间戳是恢复的时刻。
   normalizer 按这两种原文标成 `backfilled`，墙钟、模型、工具时间都只计到中断前最后一个事件；中断前那次调用实际跑了多久无从得知，记 0。不按间隔长短猜：正常返回的长命令、用户当场打断的照常计时。
-- 同一台机器上的 Claude Code 日志有多份副本时（SSH 镜像、复制到另一个会话或项目目录下的同一份日志），只有会话文件名和快照 tree 都相同才在会话视图和统计里合并，保留路径排在最前的一份；原始归档不变。
+- 同一台机器上的 Claude Code 日志有多份副本时（SSH 镜像、复制到另一个会话或项目目录下的同一份日志），只有会话 id（镜像里的 `workflow-agent-<id>` 就是 `agent-<id>`）和快照 tree 都相同才在会话视图和统计里合并，保留路径排在最前的一份；原始归档不变。
 - shell 程序（`harl-core::programs`，算法移植自 dsh-context）：按 shell 语法切段（引号、heredoc、`$()` / 括号深度、注释；PowerShell 另认反引号、here-string、`<# #>`），
   每段剥掉重定向、`cd X &&`、`VAR=val` / export、包装命令（env、sudo、time、nohup、nice、timeout……）后取第一个词，去路径和 .exe；关键字、函数定义、子 shell 记作 `shell` / `pwsh`。
   一次调用里的程序去重后各计一次，调用失败记到每个程序的 `failures`。Codex 的 `shell_command` / `exec_command` 工作目录是盘符路径时按 PowerShell 解析。

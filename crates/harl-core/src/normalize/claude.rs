@@ -102,6 +102,12 @@ pub struct Normalizer {
     step_n: u32,
 }
 
+/// 文件名里的会话 id。ssh 镜像把 workflow 的 agent 叫 `workflow-agent-<id>`，和原文件的 `agent-<id>` 是同一个会话
+pub(super) fn session_id(path: &str) -> &str {
+    let stem = file_stem(path);
+    stem.strip_prefix("workflow-").filter(|s| s.starts_with("agent-")).unwrap_or(stem)
+}
+
 impl Normalizer {
     pub fn new(path: &str) -> Self {
         let norm = slashed(path);
@@ -115,7 +121,7 @@ impl Normalizer {
             path_agent.kind = Some(AgentKind::Workflow);
         }
         Self {
-            session: stem.strip_prefix("workflow-").filter(|s| s.starts_with("agent-")).unwrap_or(stem).to_string(),
+            session: session_id(path).to_string(),
             parent,
             path_agent,
             agent: Agent::default(),
