@@ -22,6 +22,7 @@ export default {
   calendar: {
     busiest: '{date} had the highest usage',
     busiestBody: '{tokens} tokens, {turns}, and {time} of agent work.',
+    outweighs: 'That is more than {from} to {to} combined ({n} active day). | That is more than {from} to {to} combined ({n} active days).',
     topMonth: '{month} was the highest month, with {pct} of the year’s tokens.',
     months: 'Tokens by month',
     streak: '{n} day in a row | {n} days in a row',

@@ -28,7 +28,7 @@ const at = ref<number | null>(null)
 /** 画完之后的半径，给命中判断和圆心的字用 */
 const radius = ref({ outer: 0, inner: 0, core: 0 })
 
-const bars = computed(() => yearRing(props.report.days))
+const bars = computed(() => yearRing(props.report))
 /** 能走到的最后一天：还没到的日子没有东西可看 */
 const last = computed(() => props.report.days.filter((d) => d.date <= props.report.through).length - 1)
 const current = computed<YearDay | null>(() => (at.value === null ? null : (props.report.days[at.value] ?? null)))

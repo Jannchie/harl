@@ -2,7 +2,7 @@
 import { RButton } from '@roku-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { fmtShare } from '../../lib/format'
+import { fmtShare, tn } from '../../lib/format'
 import { providerDot, providerName } from '../../lib/providers'
 import { personaText } from '../../lib/yearText'
 import type { YearReport } from '../../lib/yearTypes'
@@ -33,6 +33,7 @@ const persona = computed(() => personaText(props.report.persona))
           <span v-if="report.providers.length > 1" class="ink-soft num">{{ fmtShare(p.share) }}</span>
         </li>
       </ul>
+      <p v-if="report.heavyDays.length" class="m-0 mt-3 text-center text-sm ink-muted num">{{ tn('yearText.heavyDays', report.heavyDays.length) }}</p>
     </div>
   </section>
 </template>

@@ -163,6 +163,32 @@ function buildStreak(days: YearDay[]): YearReport['streak'] {
   return { longest, longestBreak }
 }
 
+/** 少于这些天就没什么可比的 */
+const OUTWEIGHS_MIN_DAYS = 7
+
+function busiestOutweighs(days: YearDay[]): YearReport['busiestOutweighs'] {
+  const top = Math.max(0, ...days.map((d) => d.tokens))
+  const active = days.filter((d) => d.tokens > 0)
+  let total = 0
+  // 加到最忙那天自己时一定到顶，不会越过它
+  const n = active.findIndex((d) => (total += d.tokens) >= top)
+  return n >= OUTWEIGHS_MIN_DAYS ? { from: active[0]!.date, to: active[n - 1]!.date, days: n } : null
+}
+
+/** 一半用量落在不到这么多的活跃日里才算集中；完全平均时是 0.5 */
+const HEAVY_MAX_SHARE = 0.25
+/** 只有十来天的数据谈不上集中 */
+const HEAVY_MIN_ACTIVE = 20
+
+function heavyDays(days: YearDay[]): string[] {
+  const active = days.filter((d) => d.tokens > 0).sort((a, b) => b.tokens - a.tokens)
+  const half = sum(active.map((d) => d.tokens)) / 2
+  let total = 0
+  const n = active.findIndex((d) => (total += d.tokens) >= half) + 1
+  if (active.length < HEAVY_MIN_ACTIVE || n / active.length > HEAVY_MAX_SHARE) return []
+  return active.slice(0, n).map((d) => d.date).sort()
+}
+
 // ---- 作息 ----
 
 function chronotypeOf(hours: number[]): Chronotype {
@@ -433,6 +459,8 @@ export function buildYearReport(
     streak: buildStreak(days),
     // 一个 token 都没报的年份退回按轮数挑
     busiestDay: maxBy(days, (d) => d.tokens) ?? maxBy(days, (d) => d.turns),
+    busiestOutweighs: busiestOutweighs(days),
+    heavyDays: heavyDays(days),
     rhythm: buildRhythm(s),
     models: rank(models, tokens),
     providers: rank(Object.entries(s.by_provider).map(([p, a]) => [p, totalTokens(a.tokens)] as const), tokens),
@@ -468,13 +496,15 @@ const MIN_BAR = 0.06
  * 长度取平方根：每天的 tokens 相差两三个数量级，线性画只剩最忙的几根，其余贴着圈看不见；
  * 取对数又把忙和闲压得差不多长。平方根下中等的日子约占最忙那天的两成，忙的仍然突出
  */
-export function yearRing(days: YearDay[]): RingBar[] {
+export function yearRing({ days, heavyDays }: Pick<YearReport, 'days' | 'heavyDays'>): RingBar[] {
+  const heavy = new Set(heavyDays)
   const max = Math.max(0, ...days.map((d) => d.tokens))
   return days.map((d, i) => ({
     date: d.date,
     angle: (i / days.length) * 2 * Math.PI,
     length: d.turns > 0 ? Math.max(MIN_BAR, Math.sqrt(ratio(d.tokens, max))) : 0,
     provider: d.provider,
+    faint: d.turns > 0 && heavy.size > 0 && !heavy.has(d.date),
   }))
 }
 

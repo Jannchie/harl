@@ -1,6 +1,8 @@
 import type zh from '../zh-CN/yearText'
 
 export default {
+  /** 年轮下面的说明，和圈上没有变淡的线对应 */
+  heavyDays: '{n} highlighted day: half of the year’s tokens | {n} highlighted days: half of the year’s tokens',
   unit: {
     copies: '{n} copy | {n} copies',
     days: '{n} day | {n} days',
