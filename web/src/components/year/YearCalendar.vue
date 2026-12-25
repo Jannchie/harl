@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { fmtBig, fmtInt, fmtMonthDay, fmtMs, fmtShare, monthNames, tn } from '../../lib/format'
+import { fmtBig, fmtInt, fmtMonthDay, fmtMs, monthNames, tn } from '../../lib/format'
 import type { YearReport } from '../../lib/yearTypes'
 
 // 日历上的故事：十二根月柱，下面是同一根时间轴，标出最忙的一天、最长的连续和最长的空档，位置和月柱对得上
@@ -21,19 +21,9 @@ const months = computed(() => {
     top: max > 0 && m.tokens === max,
   }))
 })
-/** 只有一个月有活动时，「哪个月最多」没什么可说 */
-const topMonth = computed(() => {
-  const top = months.value.find((m) => m.top)
-  if (!top || months.value.filter((m) => m.tokens > 0).length < 2) return null
-  return t('year.calendar.topMonth', {
-    month: monthNames('long')[top.month - 1]!,
-    pct: fmtShare(top.tokens / props.report.totals.tokens),
-  })
-})
-
 const outweighs = computed(() => {
   const o = props.report.busiestOutweighs
-  return o && tn('year.calendar.outweighs', o.days, { from: fmtMonthDay(o.from), to: fmtMonthDay(o.to) })
+  return o && t('year.calendar.outweighs', { from: fmtMonthDay(o.from), to: fmtMonthDay(o.to) })
 })
 
 /** 日期在轴上的位置。月柱是十二等分，所以按「第几个月 + 月内的比例」算，不按一年的第几天，不然和柱子错开 */
@@ -81,7 +71,6 @@ const spans = computed(() => {
         })
       }}
       {{ outweighs }}
-      {{ topMonth }}
     </p>
 
     <ol v-if="report.totals.tokens > 0" class="m-0 mt-10 grid grid-cols-12 list-none gap-x-1 p-0 @md:gap-x-2" :aria-label="t('year.calendar.months')">

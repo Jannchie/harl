@@ -1,8 +1,6 @@
 import type zh from '../zh-CN/yearText'
 
 export default {
-  /** 年轮下面的说明，和圈上没有变淡的线对应 */
-  heavyDays: '強調した {n} 日で年間 tokens の半分',
   unit: {
     copies: '{n} 冊分',
     days: '{n} 日',
@@ -22,12 +20,5 @@ export default {
     reviewsBlocked: 'auto モードによるブロック。審査は計 {total} 回',
     searches: '検索ツールの呼び出し',
     edits: '編集ツールの呼び出し',
-  },
-  chronotype: {
-    earlyBird: '朝型',
-    daytime: '日中型',
-    evening: '夕方型',
-    nightOwl: '夜型',
-    aroundTheClock: '24 時間型',
   },
 } satisfies typeof zh

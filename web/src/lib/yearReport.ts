@@ -7,7 +7,6 @@ import { projectOf } from './project'
 import { localDate } from './summaryModel'
 import { totalTokens } from './tokens'
 import type {
-  Chronotype,
   FunFact,
   FunFactId,
   Ranked,
@@ -170,7 +169,7 @@ function busiestOutweighs(days: YearDay[]): YearReport['busiestOutweighs'] {
   let total = 0
   // 加到最忙那天自己时一定到顶，不会越过它
   const n = active.findIndex((d) => (total += d.tokens) >= top)
-  return n >= OUTWEIGHS_MIN_DAYS ? { from: active[0]!.date, to: active[n - 1]!.date, days: n } : null
+  return n >= OUTWEIGHS_MIN_DAYS ? { from: active[0]!.date, to: active[n - 1]!.date } : null
 }
 
 /** 一半用量落在不到这么多的活跃日里才算集中；完全平均时是 0.5 */
@@ -189,22 +188,6 @@ function heavyDays(days: YearDay[]): string[] {
 
 // ---- 作息 ----
 
-function chronotypeOf(hours: number[]): Chronotype {
-  const total = sum(hours)
-  const span = (from: number, n: number) => ratio(sum(Array.from({ length: n }, (_, i) => hours[(from + i) % 24]!)), total)
-  // 人总要睡觉：正常作息里最安静的连续 6 小时只有百分之几。均匀分布是 25%，过了一半就看不出哪段是夜里了
-  const quietest = Math.min(...hours.map((_, h) => span(h, 6)))
-  if (total > 0 && quietest >= 0.125) return 'aroundTheClock'
-  // 每段和"白天上班"的常见占比比，而不是互相比大小：白天这段最长，直接比总是它赢
-  const candidates: [Chronotype, number][] = [
-    ['nightOwl', span(23, 6) / 0.25],
-    ['earlyBird', span(5, 4) / 0.25],
-    ['evening', span(18, 5) / 0.4],
-  ]
-  const [type, score] = candidates.reduce((a, b) => (b[1] > a[1] ? b : a))
-  return score >= 1 ? type : 'daytime'
-}
-
 function buildRhythm(s: PricedSummary): YearReport['rhythm'] {
   const hours = Array<number>(24).fill(0)
   const weekdays = Array<number>(7).fill(0)
@@ -212,16 +195,11 @@ function buildRhythm(s: PricedSummary): YearReport['rhythm'] {
     hours[c.hour]! += c.turns
     weekdays[c.weekday]! += c.turns
   }
-  const total = sum(hours)
   return {
     hours,
     weekdays,
     peakHour: hours.indexOf(Math.max(...hours)),
     peakWeekday: weekdays.indexOf(Math.max(...weekdays)),
-    // 0:00 到 5:00 之前，即 0、1、2、3、4 这五个小时
-    nightShare: ratio(sum(hours.slice(0, 5)), total),
-    weekendShare: ratio(weekdays[5]! + weekdays[6]!, total),
-    chronotype: chronotypeOf(hours),
   }
 }
 

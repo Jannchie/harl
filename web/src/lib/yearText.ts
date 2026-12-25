@@ -1,8 +1,8 @@
-// 年度报告里趣味换算、时段类型的说法。页面和分享图共用；数字按大小选单位，文案在 locales/*/yearText.ts。
+// 年度报告里趣味换算的说法。页面和分享图共用；数字按大小选单位，文案在 locales/*/yearText.ts。
 // 读 locale，要在 computed / 模板里调用，切换语言才会跟着变
 import { locale, t } from '../i18n'
 import { fmtInt, fmtPct } from './format'
-import type { Chronotype, FunFact, FunFactId } from './yearTypes'
+import type { FunFact, FunFactId } from './yearTypes'
 
 /** 换算出来的数：小的留一位小数，大的取整。不用 fmtBig：「414 本」比「0.4k」好懂 */
 function fmtAmount(n: number): string {
@@ -27,8 +27,4 @@ export function factText({ id, value, extra = 0 }: FunFact): { value: string; la
     // extra 的含义看 id，文案各取所需：失败率用 rate，审查总数用 total
     label: t(`yearText.fact.${id}`, { rate: fmtPct(extra), total: fmtInt(extra) }),
   }
-}
-
-export function chronotypeText(c: Chronotype): string {
-  return t(`yearText.chronotype.${c}`)
 }

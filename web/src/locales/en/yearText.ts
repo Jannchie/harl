@@ -1,8 +1,6 @@
 import type zh from '../zh-CN/yearText'
 
 export default {
-  /** 年轮下面的说明，和圈上没有变淡的线对应 */
-  heavyDays: '{n} highlighted day: half of the year’s tokens | {n} highlighted days: half of the year’s tokens',
   unit: {
     copies: '{n} copy | {n} copies',
     days: '{n} day | {n} days',
@@ -22,12 +20,5 @@ export default {
     reviewsBlocked: 'auto mode blocked an action, out of {total} reviews',
     searches: 'a search tool was called',
     edits: 'an edit tool was called',
-  },
-  chronotype: {
-    earlyBird: 'Early bird',
-    daytime: 'Daytime',
-    evening: 'Evening',
-    nightOwl: 'Night owl',
-    aroundTheClock: 'Around the clock',
   },
 } satisfies typeof zh

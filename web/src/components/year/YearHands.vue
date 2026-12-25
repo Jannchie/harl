@@ -13,10 +13,6 @@ const lead = computed(() => {
   const program = props.report.programs[0]
   return program ? { key: 'year.hands.ran' as const, ...program } : props.report.tools[0] ? { key: 'year.hands.called' as const, ...props.report.tools[0] } : null
 })
-const perDay = computed(() => {
-  const days = props.report.totals.activeDays
-  return lead.value && days > 1 ? Math.round(lead.value.value / days) : 0
-})
 const lists = computed(() =>
   [
     { key: 'programs', title: t('year.hands.programs'), items: props.report.programs },
@@ -32,7 +28,6 @@ const lists = computed(() =>
       <template #name><code class="bg-transparent p-0 text-[0.9em] font-mono">{{ lead.name }}</code></template>
       <template #n>{{ fmtInt(lead.value) }}</template>
     </i18n-t>
-    <p v-if="perDay > 1" class="m-0 mt-4 text-base ink-muted num">{{ t('year.hands.perDay', { n: fmtInt(perDay) }) }}</p>
 
     <div v-if="lists.length" class="mt-10 grid gap-x-12 gap-y-10 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))]">
       <div v-for="l in lists" :key="l.key">

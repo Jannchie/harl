@@ -35,11 +35,11 @@ const rows = computed(() => {
   return out
 })
 
-/** 不值得单独占一行的几个数 */
+/** 不值得单独占一行的几个数；活跃天数在年轮圆心里 */
 const rest = computed(() => {
   const x = props.report.totals
   return fmtList(
-    (['turns', 'toolCalls', 'activeDays', 'projects'] as const).filter((k) => x[k] > 0).map((k) => tn(`year.scale.${k}`, x[k])),
+    (['turns', 'toolCalls', 'projects'] as const).filter((k) => x[k] > 0).map((k) => tn(`year.scale.${k}`, x[k])),
   )
 })
 </script>

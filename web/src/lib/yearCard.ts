@@ -3,7 +3,7 @@
 // 所有文字都经过 Pen：先量宽，放不下先缩字号，再截断。
 import { locale, t } from '../i18n'
 import type { CardOptions, RingBar, YearReport } from './yearTypes'
-import { fmtBig, fmtInt, fmtMoney, fmtMonthDay, fmtShare, monthNames, pad, tn } from './format'
+import { fmtBig, fmtInt, fmtMoney, fmtMonthDay, fmtShare, monthNames, pad } from './format'
 import { modelLabel, priceCard } from './pricing'
 import { providerName, providerTone, type ProviderTone } from './providers'
 import { yearRing } from './yearReport'
@@ -368,23 +368,15 @@ const throughText = (r: YearReport) => t('yearCard.through', { date: fmtMonthDay
 
 interface LegendItem {
   text: string
-  /** 不给就没有色块，是一行说明 */
-  color?: string
+  color: string
 }
 const LEGEND_ROW = 32
 const LEGEND_GAP = 28
-const swatch = (i: LegendItem) => (i.color ? 26 : 0)
-const legendWidth = (p: Pen, i: LegendItem) => swatch(i) + p.width(i.text, SMALL)
+const legendWidth = (p: Pen, i: LegendItem) => 26 + p.width(i.text, SMALL)
 const rowWidth = (p: Pen, row: LegendItem[]) => row.reduce((a, i) => a + legendWidth(p, i) + LEGEND_GAP, -LEGEND_GAP)
 
-/** 图例，圈上有突出的日子时下面再加一行说明 */
-function legendRows(s: Scene, w: number): LegendItem[][] {
-  const n = s.r.heavyDays.length
-  return [...providerRows(s, w), ...(n ? [[{ text: tn('yearText.heavyDays', n) }]] : [])]
-}
-
 /** 颜色对应哪个 harness。一行放不下先去掉占比，再折成几行；圈上有的颜色这里一定都有 */
-function providerRows({ p, r }: Scene, w: number): LegendItem[][] {
+function legendRows({ p, r }: Scene, w: number): LegendItem[][] {
   const items = (pct: boolean) => r.providers.map((v) => ({ text: providerName(v.name) + (pct ? ` ${fmtShare(v.share)}` : ''), color: p.c.tone[providerTone(v.name)] }))
   const full = items(r.providers.length > 1)
   if (rowWidth(p, full) <= w) return full.length ? [full] : []
@@ -403,8 +395,8 @@ function drawLegend(p: Pen, rows: LegendItem[][], x: number, y: number, w: numbe
     const by = y - (rows.length - 1 - k) * LEGEND_ROW
     let at = align === 'center' ? x + Math.max(0, w - rowWidth(p, row)) / 2 : x
     for (const i of row) {
-      if (i.color) p.rect(i.color, at, by - 16, 16, 16)
-      p.text(i.text, at + swatch(i), by, w - swatch(i), { size: SMALL, color: p.c.fg2 })
+      p.rect(i.color, at, by - 16, 16, 16)
+      p.text(i.text, at + 26, by, w - 26, { size: SMALL, color: p.c.fg2 })
       at += legendWidth(p, i) + LEGEND_GAP
     }
   })

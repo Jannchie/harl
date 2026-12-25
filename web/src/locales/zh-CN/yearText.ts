@@ -1,6 +1,4 @@
 export default {
-  /** 年轮下面的说明，和圈上没有变淡的线对应 */
-  heavyDays: '突出显示的 {n} 天占全年 tokens 的一半',
   unit: {
     copies: '{n} 部',
     days: '{n} 天',
@@ -20,12 +18,5 @@ export default {
     reviewsBlocked: '被 auto 模式拦截，共审查 {total} 次',
     searches: '调用搜索工具',
     edits: '调用编辑工具',
-  },
-  chronotype: {
-    earlyBird: '早起型',
-    daytime: '白天型',
-    evening: '傍晚型',
-    nightOwl: '夜猫型',
-    aroundTheClock: '全天候',
   },
 }
