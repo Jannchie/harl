@@ -1,6 +1,6 @@
 # 每次 push / PR 都跑的检查：架构约束、类型、lint、测试。发布走 release.yml。
-# 主检查在 Windows 上跑（开发和验证都在这个平台）；Linux / macOS 只保证能编过——
-# service.rs、homes.rs 里按平台分支的代码在 Windows 上根本编不到。
+# 几个 job 并行，墙钟时间是最慢的那个。Rust 的 lint 和测试在 Windows 上跑（开发和验证都在这个平台）；
+# Linux / macOS 只保证能编过——service.rs、homes.rs 里按平台分支的代码在 Windows 上根本编不到。
 name: ci
 
 on:
@@ -12,12 +12,16 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # 时间几乎都花在编译上，不在跑测试上：自己的 crate 不优化、不带调试信息编得最快（依赖仍按 Cargo.toml 开满，有缓存）
+  CARGO_PROFILE_DEV_OPT_LEVEL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
 jobs:
-  check:
-    runs-on: windows-latest
+  web:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -40,13 +44,22 @@ jobs:
       - name: cloud 构建与打包检查
         run: pnpm --filter harl-cloud build && pnpm --filter harl-cloud exec wrangler deploy --dry-run
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+  # 没构建 web 时 build.rs 放一个占位页，下面几个 job 不依赖 pnpm。
+  # Windows 用 runner 自带的 stable（含 clippy、rustfmt），省掉每次十几秒的安装
+  lint:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       # 格式由 rustfmt.toml 定（docs/adr/0006）
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
       # 含口径守护：统计结果变了而 STATS_VERSION 没升会失败（crates/harl-core/src/golden.rs）
       - run: cargo test --workspace --locked
 
@@ -60,5 +73,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      # 没构建 web 时 build.rs 放一个占位页，cargo 不依赖 pnpm
       - run: cargo check --workspace --all-targets --locked
