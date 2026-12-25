@@ -7,7 +7,7 @@ import type { Item } from '../lib/group'
 import { inputSummary, outputText } from '../lib/group'
 import { fmtDuration, tn } from '../lib/format'
 import { TOOL_ICON } from '../lib/providers'
-import { bySession } from '../lib/sessions'
+import { bySession, sessionLink } from '../lib/sessions'
 import ActivityRow from './ActivityRow.vue'
 import JsonBlock from './JsonBlock.vue'
 import MarkdownText from './MarkdownText.vue'
@@ -22,7 +22,7 @@ const thinkingOpen = ref(false)
 
 function routeFor(session: string | undefined) {
   const s = session ? bySession.value.get(session) : undefined
-  return s ? { name: 'session', params: { id: s.id } } : undefined
+  return s ? sessionLink(s.id) : undefined
 }
 
 const links = computed<Link[]>(() => [...(ev.value.links ?? []), ...(result.value?.links ?? [])])

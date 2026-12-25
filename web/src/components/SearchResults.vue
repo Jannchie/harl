@@ -10,7 +10,7 @@ import { projectOf } from '../lib/project'
 import { providerDot } from '../lib/providers'
 import { useSearch } from '../lib/search'
 import { sessionTip } from '../lib/sessionRows'
-import { bySession } from '../lib/sessions'
+import { bySession, sessionLink } from '../lib/sessions'
 import AtomSpinner from './AtomSpinner.vue'
 
 const props = defineProps<{ query: string; providers: string[]; activeId: string | null }>()
@@ -34,8 +34,7 @@ const rows = computed(() =>
 const more = computed(() => (result.value ? result.value.total - result.value.hits.length : 0))
 
 const to = (hit: SearchHit, s: SessionInfo) => ({
-  name: 'session',
-  params: { id: s.id },
+  ...sessionLink(s.id),
   query: hit.seq == null ? {} : { at: String(hit.seq) },
 })
 </script>

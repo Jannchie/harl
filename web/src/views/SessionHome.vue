@@ -7,7 +7,7 @@ import { fmtBytes, fmtInt, fmtPct, tn } from '../lib/format'
 import { projectOf } from '../lib/project'
 import { providerDot, providerName } from '../lib/providers'
 import { forest } from '../lib/agents'
-import { bySession, loadSessions, machineName, sessions, sessionsError, status, statusError } from '../lib/sessions'
+import { bySession, loadSessions, machineName, sessions, sessionsError, status, statusError, sessionLink } from '../lib/sessions'
 import AtomSpinner from '../components/AtomSpinner.vue'
 import TimeStamp from '../components/TimeStamp.vue'
 
@@ -89,7 +89,7 @@ const recent = computed(() => forest(sessions.value ?? [], bySession.value).top.
         <RouterLink
           v-for="s in recent"
           :key="s.id"
-          :to="{ name: 'session', params: { id: s.id } }"
+          :to="sessionLink(s.id)"
           class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm surface-hover kbd-ring"
         >
           <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="providerDot(s.provider)" />

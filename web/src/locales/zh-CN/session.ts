@@ -4,6 +4,8 @@ export default {
   },
   sessionView: {
     viewLabel: '视图',
+    loadNewer: '有新内容，点击加载',
+    notFound: '没有这个会话：{id}',
     viewChat: '对话',
     parent: '父会话',
     parentMissing: '父会话未归档',

@@ -13,6 +13,7 @@ import { lineageColor, type FleetAgent } from '../../../lib/fleet'
 import { fmtBig, fmtMoney, fmtMs, fmtPct, tn } from '../../../lib/format'
 import AtomSpinner from '../../AtomSpinner.vue'
 import ProviderTag from '../../ProviderTag.vue'
+import { sessionLink } from '../../../lib/sessions'
 
 const props = defineProps<{
   agents: FleetAgent[]
@@ -93,7 +94,7 @@ const modeLabel = (m: FleetAgent['mode']) => (m === 'one-shot' ? t('ctxFleet.gra
       <div class="min-w-0 flex-1 py-[3px]">
         <component
           :is="r.a.role === 'current' ? 'div' : RouterLink"
-          :to="r.a.role === 'current' ? undefined : { name: 'session', params: { id: r.a.info.id }, query: { view: 'context' } }"
+          :to="r.a.role === 'current' ? undefined : { ...sessionLink(r.a.info.id), query: { view: 'context' } }"
           class="flex flex-col gap-1.5 rounded-xl border-l-3 border-solid px-3 py-2 text-xs kbd-ring"
           :class="[r.a.role === 'current' ? 'surface-strong' : 'surface surface-hover', selected === r.a.id ? 'ring-1 ring-[var(--focus)]' : '']"
           :style="{ borderLeftColor: r.color }"

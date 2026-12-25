@@ -9,6 +9,7 @@ import { turnAnchor } from '../../lib/group'
 import { truncate } from '../../lib/text'
 import { providerDot, providerName } from '../../lib/providers'
 import DashCard from './DashCard.vue'
+import { sessionLink } from '../../lib/sessions'
 
 const props = defineProps<{ d: PricedSummary['turn_durations'] }>()
 const { t } = useI18n()
@@ -77,7 +78,7 @@ const stats = computed(() => [
           <tr v-for="row in d.slowest" :key="`${row.session_id}:${row.turn}`" class="surface-hover">
             <td class="rounded-l-lg py-1 pl-1 pr-3">
               <RouterLink
-                :to="{ name: 'session', params: { id: row.session_id }, hash: `#${turnAnchor(row.turn)}` }"
+                :to="{ ...sessionLink(row.session_id), hash: `#${turnAnchor(row.turn)}` }"
                 class="min-w-0 flex items-center gap-2 kbd-ring"
                 :title="`${providerName(row.provider)} · ${fmtDateTime(row.ts)}\n${row.title ?? t('cards.common.untitled')}`"
               >

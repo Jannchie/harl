@@ -10,6 +10,7 @@ import { fmtAgo, fmtBig, fmtInt, fmtMoneyExact, fmtPct } from '../../lib/format'
 import { providerDot, providerName } from '../../lib/providers'
 import { mixAria, mixSegs, mixTotal } from '../../lib/mix'
 import type { ListRow } from '../../lib/sessionRows'
+import { sessionLink } from '../../lib/sessions'
 
 const props = defineProps<{ rows: ListRow[] }>()
 const theme = useChartTheme()
@@ -43,7 +44,7 @@ function ctxTip(r: ListRow): string {
   <ul class="m-0 grid list-none grid-cols-1 gap-2 p-0 @md:grid-cols-2 @xl:grid-cols-3">
     <li v-for="c in cards" :key="c.r.s.id" class="min-w-0">
       <RouterLink
-        :to="{ name: 'session', params: { id: c.r.s.id } }"
+        :to="sessionLink(c.r.s.id)"
         class="h-full flex flex-col gap-2 rounded-xl p-3 text-inherit no-underline surface-strong kbd-ring transition-colors duration-150 hover:bg-black/8 dark:hover:bg-white/9"
       >
         <!-- 标题行：provider、子 agent、标题、进行中 -->

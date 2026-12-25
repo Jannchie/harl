@@ -6,6 +6,8 @@ export default {
   },
   sessionView: {
     viewLabel: '表示',
+    loadNewer: '新しい内容を読み込む',
+    notFound: 'セッションが見つかりません：{id}',
     viewChat: '会話',
     parent: '親セッション',
     parentMissing: '親セッションは未アーカイブ',

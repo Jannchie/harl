@@ -8,6 +8,7 @@ import { sessionTitle } from '../lib/agents'
 import { fmtAgo, fmtInt, tn } from '../lib/format'
 import { providerDot } from '../lib/providers'
 import { sessionTip } from '../lib/sessionRows'
+import { sessionLink } from '../lib/sessions'
 
 /** 侧栏里的一个会话。选中是整行；子 agent 的展开按钮是行上面的另一个按钮（按钮不能嵌套） */
 const props = defineProps<{
@@ -39,7 +40,7 @@ const badgeLabel = computed(() => {
 <template>
   <div class="group relative">
     <RouterLink
-      :to="{ name: 'session', params: { id: session.id } }"
+      :to="sessionLink(session.id)"
       class="rail-item w-full gap-2 pl-2 pr-2.5 text-[13px]"
       :class="selected ? 'row-selected' : 'rail-item-idle'"
       :title="tip"
