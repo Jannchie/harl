@@ -9,7 +9,7 @@ import { useElementWidth } from '../../lib/media'
 import { providerName } from '../../lib/providers'
 import { scheme } from '../../lib/scheme'
 import { CARD_COLORS } from '../../lib/yearCard'
-import { galaxyRadii, paintGalaxy, paintGalaxyDay, type GalaxyPaint } from '../../lib/yearGalaxy'
+import { clipGalaxy, galaxyAngle, galaxyRadii, paintGalaxy, paintGalaxyDay, type GalaxyPaint } from '../../lib/yearGalaxy'
 import type { YearDay, YearReport } from '../../lib/yearTypes'
 
 const props = defineProps<{ report: YearReport }>()
@@ -59,14 +59,26 @@ const valueText = computed(() => {
 // ---- 画 ----
 
 /** 几千颗星画一次要几十毫秒：先画在另一块画布上，指着不同的日子时只贴图 */
-let sky: { canvas: HTMLCanvasElement; paint: GalaxyPaint } | null = null
+interface Sky {
+  canvas: HTMLCanvasElement
+  /** 没有星的空盘，开场时垫在下面 */
+  empty: HTMLCanvasElement
+  paint: GalaxyPaint
+}
+let sky: Sky | null = null
 
-function paintSky(px: number): { canvas: HTMLCanvasElement; paint: GalaxyPaint } | null {
-  const layer = document.createElement('canvas')
-  layer.width = layer.height = px
-  const g = layer.getContext('2d')
-  if (!g || !canvas.value) return null
-  g.scale(px / size.value, px / size.value)
+function layer(px: number): [HTMLCanvasElement, CanvasRenderingContext2D | null] {
+  const el = document.createElement('canvas')
+  el.width = el.height = px
+  const g = el.getContext('2d')
+  g?.scale(px / size.value, px / size.value)
+  return [el, g]
+}
+
+function paintSky(px: number): Sky | null {
+  const [full, g] = layer(px)
+  const [empty, eg] = layer(px)
+  if (!g || !eg || !canvas.value) return null
   // 太小时月份会挤在一起，只留星
   const labels =
     size.value >= 300
@@ -89,7 +101,8 @@ function paintSky(px: number): { canvas: HTMLCanvasElement; paint: GalaxyPaint }
     labels,
   }
   paintGalaxy(g, props.report.stars, paint)
-  return { canvas: layer, paint }
+  paintGalaxy(eg, [], paint)
+  return { canvas: full, empty, paint }
 }
 
 function paint() {
@@ -105,6 +118,15 @@ function paint() {
   if (!sky) return
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.clearRect(0, 0, px, px)
+  if (opened.value < 1) {
+    g.drawImage(sky.empty, 0, 0)
+    g.setTransform(px / size.value, 0, 0, px / size.value, 0, 0)
+    g.save()
+    clipGalaxy(g, sky.paint, opened.value * Math.PI * 2)
+    g.drawImage(sky.canvas, 0, 0, size.value, size.value)
+    g.restore()
+    return
+  }
   g.drawImage(sky.canvas, 0, 0)
   const day = current.value
   if (!day || at.value === null) return
@@ -123,10 +145,33 @@ function redraw() {
 }
 watch([size, scheme, locale, () => props.report], redraw)
 watch(at, repaint)
+
+/** 开场：星从 1 月铺到 12 月，0–1 */
+const OPENING_MS = 2200
+const opened = ref(1)
+let opening = 0
+function open() {
+  cancelAnimationFrame(opening)
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  opened.value = 0
+  let start = 0
+  const step = (now: number) => {
+    // 第一帧要画整张星图，从画完之后起算
+    start ||= now
+    const p = Math.min(1, (now - start) / OPENING_MS)
+    opened.value = p * p * (3 - 2 * p)
+    paint()
+    if (p < 1) opening = requestAnimationFrame(step)
+  }
+  opening = requestAnimationFrame(step)
+}
 // 换了一年，原来看着的那天不再有意义
 watch(
   () => props.report.year,
-  () => (at.value = null),
+  () => {
+    at.value = null
+    open()
+  },
 )
 
 let density: MediaQueryList | null = null
@@ -140,11 +185,13 @@ function watchDensity() {
 
 onMounted(() => {
   watchDensity()
+  open()
   void document.fonts?.ready.then(redraw)
 })
 onBeforeUnmount(() => {
   density?.removeEventListener('change', watchDensity)
   cancelAnimationFrame(frame)
+  cancelAnimationFrame(opening)
 })
 
 // ---- 指针和键盘 ----
@@ -158,9 +205,8 @@ function hit(e: MouseEvent): number | null {
   const y = e.clientY - r.top - r.height / 2
   const d = Math.hypot(x, y)
   if (d < radius.value.inner * 0.85 || d > r.width / 2) return null
-  const turn = Math.PI * 2
-  const a = (Math.atan2(x, -y) + turn) % turn
-  const i = Math.min(n - 1, Math.floor((a / turn) * n))
+  const a = galaxyAngle({ cx: 0, cy: 0, ...radius.value }, x, y)
+  const i = Math.min(n - 1, Math.floor((a / (Math.PI * 2)) * n))
   return i <= last.value ? i : null
 }
 

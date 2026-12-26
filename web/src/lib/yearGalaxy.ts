@@ -52,7 +52,23 @@ function seeded(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647
 }
 
-const place = (o: GalaxyPaint, r: number, a: number): Point => [o.cx + Math.sin(a) * r, o.cy - Math.cos(a) * r]
+type Disc = Pick<GalaxyPaint, 'cx' | 'cy' | 'inner' | 'outer'>
+
+/** 旋臂：越往圆心越落后，最外圈和月份对齐 */
+const TWIST = 0.6
+const lag = (o: Disc, r: number) => TWIST * Math.max(0, 1 - (r - o.inner) / (o.outer - o.inner))
+const place = (o: Disc, r: number, a: number): Point => {
+  const b = a - lag(o, r)
+  return [o.cx + Math.sin(b) * r, o.cy - Math.cos(b) * r]
+}
+/** place 反过来：盘上一点（相对圆心）在一年里的位置，0–2π */
+export function galaxyAngle(o: Disc, x: number, y: number): number {
+  return (Math.atan2(x, -y) + lag(o, Math.hypot(x, y)) + TURN * 2) % TURN
+}
+/** 沿着旋臂从里到外的一条线 */
+function arm(g: CanvasRenderingContext2D, o: Disc, a: number, back = false) {
+  for (let i = 0; i <= 24; i++) g.lineTo(...place(o, o.inner + (o.outer - o.inner) * ((back ? 24 - i : i) / 24), a))
+}
 /** 0–1，一天里的位置，从 startHour 算起 */
 const depthOf = (o: GalaxyPaint, hour: number) => ((hour - o.startHour + 24) % 24) / 24
 const radiusOf = (o: GalaxyPaint, hour: number) => o.inner + (o.outer - o.inner) * depthOf(o, hour)
@@ -86,36 +102,130 @@ function puffs(o: GalaxyPaint, core: number) {
 
 const stamp = (g: CanvasRenderingContext2D, img: HTMLCanvasElement, [x, y]: Point, r: number) => g.drawImage(img, x - r, y - r, r * 2, r * 2)
 
-/** 云气：把一年切成小格，格里会话越多、越大就越浓。按格画而不是按星画，忙的地方不会叠成一片白 */
-const GAS_DAYS = 120
-const GAS_HOURS = 24
-function paintGas(g: CanvasRenderingContext2D, stars: YearStar[], o: GalaxyPaint) {
-  const cells = new Map<number, { sum: number; tones: Map<ProviderTone, number> }>()
+// ---- 云气 ----
+
+/** 一年 × 一天切成小格；里外各多留几格，云气才能漫过圆心和最外圈 */
+const GAS_DAYS = 180
+const GAS_HOURS = 48
+const GAS_PAD = 8
+const GAS_ROWS = GAS_HOURS + GAS_PAD * 2
+/** 云气按这个边长算好再放大：它本来就是糊的 */
+const GAS_PX = 440
+
+const rgb = (hex: string): [number, number, number] => {
+  const n = parseInt(hex.slice(1), 16)
+  return [n >> 16, (n >> 8) & 255, n & 255]
+}
+
+/** 每格四个数：预乘过的红绿蓝和浓度。会话越多、越大就越浓 */
+function gasField(stars: YearStar[], o: GalaxyPaint): Float32Array {
+  let field = new Float32Array(GAS_DAYS * GAS_ROWS * 4)
+  const tones = new Map(Object.entries(o.colors.tone).map(([k, v]) => [k, rgb(v)]))
   for (const s of stars) {
-    const key = (Math.floor((s.angle / TURN) * GAS_DAYS) % GAS_DAYS) * GAS_HOURS + Math.floor(depthOf(o, s.hour) * GAS_HOURS)
-    const cell = cells.get(key) ?? { sum: 0, tones: new Map() }
+    const day = Math.floor((s.angle / TURN) * GAS_DAYS) % GAS_DAYS
+    const at = (day * GAS_ROWS + GAS_PAD + Math.floor(depthOf(o, s.hour) * GAS_HOURS)) * 4
     const w = 0.15 + s.size
-    const tone = providerTone(s.provider)
-    cell.sum += w
-    cell.tones.set(tone, (cell.tones.get(tone) ?? 0) + w)
-    cells.set(key, cell)
+    tones.get(providerTone(s.provider))!.forEach((c, k) => (field[at + k]! += c * w))
+    field[at + 3]! += w
   }
-  const top = Math.max(...[...cells.values()].map((c) => c.sum))
+  // 两个方向各抹开几遍；绕圈的方向首尾相接，里外的方向到头为止
+  for (let pass = 0; pass < 6; pass++) {
+    const next = new Float32Array(field.length)
+    for (let d = 0; d < GAS_DAYS; d++) {
+      for (let h = 0; h < GAS_ROWS; h++) {
+        const cell = (dd: number, hh: number) => (((d + dd + GAS_DAYS) % GAS_DAYS) * GAS_ROWS + Math.min(GAS_ROWS - 1, Math.max(0, h + hh))) * 4
+        const around = [cell(0, 0), cell(1, 0), cell(-1, 0), cell(0, 1), cell(0, -1)]
+        for (let k = 0; k < 4; k++) next[around[0]! + k] = around.reduce((a, c) => a + field[c + k]!, 0) / 5
+      }
+    }
+    field = next
+  }
+  return field
+}
+
+/** 平滑的随机起伏，0–1 */
+function noise() {
   const rnd = seeded(7)
-  const of = puffs(o, 0.4)
-  const span = o.outer - o.inner
-  for (const [key, cell] of cells) {
-    const tone = [...cell.tones].sort((a, b) => b[1] - a[1])[0]![0]
-    const v = (cell.sum / top) ** 0.55
-    const day = Math.floor(key / GAS_HOURS)
-    for (let k = 0; k < 3; k++) {
-      const a = ((day + rnd() * 1.6 - 0.3) / GAS_DAYS) * TURN
-      const depth = ((key % GAS_HOURS) + rnd() * 1.6 - 0.3) / GAS_HOURS
-      g.globalAlpha = 0.3 * v
-      stamp(g, of(tone), place(o, o.inner + span * depth, a), span * (0.09 + 0.2 * v * (0.5 + rnd())))
+  const lattice = Float32Array.from({ length: 4096 }, rnd)
+  const at = (x: number, y: number) => lattice[((y & 63) << 6) | (x & 63)]!
+  const ease = (t: number) => t * t * (3 - 2 * t)
+  const value = (x: number, y: number) => {
+    const ix = Math.floor(x)
+    const iy = Math.floor(y)
+    const u = ease(x - ix)
+    const v = ease(y - iy)
+    return (at(ix, iy) * (1 - u) + at(ix + 1, iy) * u) * (1 - v) + (at(ix, iy + 1) * (1 - u) + at(ix + 1, iy + 1) * u) * v
+  }
+  /** 四层叠起来，越细的越弱 */
+  return (x: number, y: number) => (value(x, y) * 8 + value(x * 2 + 17, y * 2 + 5) * 4 + value(x * 4 + 3, y * 4 + 29) * 2 + value(x * 8 + 11, y * 8 + 41)) / 15
+}
+
+/** 逐像素算要两百来毫秒，而结果只取决于数据：改大小、换深浅色、导出图片都用同一张 */
+const gasCache = new WeakMap<YearStar[], HTMLCanvasElement>()
+
+function gasLayer(stars: YearStar[], o: GalaxyPaint): HTMLCanvasElement {
+  const cached = gasCache.get(stars)
+  if (cached) return cached
+  const field = gasField(stars, o)
+  let top = 0
+  for (let i = 3; i < field.length; i += 4) top = Math.max(top, field[i]!)
+  const layer = document.createElement('canvas')
+  layer.width = layer.height = GAS_PX
+  gasCache.set(stars, layer)
+  const lg = layer.getContext('2d')
+  if (!lg || top <= 0) return layer
+  const image = lg.createImageData(GAS_PX, GAS_PX)
+  const fbm = noise()
+  const unit = { ...o, cx: 0, cy: 0, inner: o.inner / o.outer, outer: 1 }
+  const px = [0, 0, 0, 0]
+  for (let y = 0; y < GAS_PX; y++) {
+    for (let x = 0; x < GAS_PX; x++) {
+      const nx = (x + 0.5) / (GAS_PX / 2) - 1
+      const ny = (y + 0.5) / (GAS_PX / 2) - 1
+      if (nx * nx + ny * ny > 1) continue
+      // 先把位置揉一下再取浓度，边缘才是丝缕而不是圆弧
+      const wx = fbm(nx * 4 + 10, ny * 4 + 10) - 0.5
+      const wy = fbm(nx * 4 + 40, ny * 4 + 25) - 0.5
+      const sx = nx + wx * 0.16
+      const sy = ny + wy * 0.16
+      const row = ((Math.hypot(sx, sy) - unit.inner) / (1 - unit.inner)) * GAS_HOURS + GAS_PAD - 0.5
+      if (row < 0 || row >= GAS_ROWS - 1) continue
+      const col = (galaxyAngle(unit, sx, sy) / TURN) * GAS_DAYS - 0.5 + GAS_DAYS
+      const c0 = Math.floor(col)
+      const r0 = Math.floor(row)
+      const u = col - c0
+      const v = row - r0
+      px.fill(0)
+      for (const [dc, dr, w] of [[0, 0, (1 - u) * (1 - v)], [1, 0, u * (1 - v)], [0, 1, (1 - u) * v], [1, 1, u * v]] as const) {
+        const cell = (((c0 + dc) % GAS_DAYS) * GAS_ROWS + r0 + dr) * 4
+        for (let k = 0; k < 4; k++) px[k]! += field[cell + k]! * w
+      }
+      const amount = px[3]!
+      if (amount <= 0) continue
+      const dense = (amount / top) ** 0.5
+      // 起伏的脊线是亮丝，谷底是暗带
+      const n = fbm(nx * 7 + wx * 5 + 3, ny * 7 + wy * 5 + 8)
+      const ridge = 1 - Math.abs(n * 2 - 1)
+      const light = dense * (0.15 + 1.25 * ridge ** 3)
+      const glow = Math.max(0, light - 0.55) * 0.9
+      const at = (y * GAS_PX + x) * 4
+      for (let k = 0; k < 3; k++) {
+        const c = px[k]! / amount
+        image.data[at + k] = c + (255 - c) * Math.min(0.6, glow)
+      }
+      image.data[at + 3] = 255 * Math.min(0.92, light)
     }
   }
+  lg.putImageData(image, 0, 0)
+  return layer
 }
+
+function paintGas(g: CanvasRenderingContext2D, stars: YearStar[], o: GalaxyPaint) {
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(gasLayer(stars, o), o.cx - o.outer, o.cy - o.outer, o.outer * 2, o.outer * 2)
+}
+
+// ---- 星 ----
 
 /** 最亮的几颗带十字光芒 */
 const FLARES = 18
@@ -179,6 +289,14 @@ export function paintGalaxy(g: CanvasRenderingContext2D, stars: YearStar[], o: G
     g.arc(o.cx, o.cy, r, 0, TURN)
     g.stroke()
   }
+  // 每个月的分界
+  g.globalAlpha = 0.45
+  for (let m = 0; m < 12; m++) {
+    g.beginPath()
+    arm(g, o, (m / 12) * TURN)
+    g.stroke()
+  }
+  g.globalAlpha = 1
   if (stars.length) {
     g.save()
     disc(g, o)
@@ -222,6 +340,18 @@ export function paintGalaxy(g: CanvasRenderingContext2D, stars: YearStar[], o: G
   g.restore()
 }
 
+/** 只露出一年里到 angle 为止的部分，开场时扫一圈用 */
+export function clipGalaxy(g: CanvasRenderingContext2D, o: Disc, angle: number) {
+  g.beginPath()
+  arm(g, o, 0)
+  const steps = Math.max(2, Math.ceil((angle / TURN) * 120))
+  for (let i = 1; i <= steps; i++) g.lineTo(...place(o, o.outer, (angle * i) / steps))
+  arm(g, o, angle, true)
+  for (let i = steps; i >= 0; i--) g.lineTo(...place(o, o.inner * 0.75, (angle * i) / steps))
+  g.closePath()
+  g.clip()
+}
+
 /** 画好的星图上标出一天：别处压暗，一根指针穿过那天的星 */
 export function paintGalaxyDay(g: CanvasRenderingContext2D, stars: YearStar[], o: GalaxyPaint, angle: number, date: string) {
   g.save()
@@ -233,8 +363,7 @@ export function paintGalaxyDay(g: CanvasRenderingContext2D, stars: YearStar[], o
   g.strokeStyle = g.fillStyle = o.colors.fg
   g.lineWidth = 1.5
   g.beginPath()
-  g.moveTo(...place(o, o.inner, angle))
-  g.lineTo(...place(o, o.outer, angle))
+  arm(g, o, angle)
   g.stroke()
   for (const s of stars) {
     if (s.date !== date) continue
