@@ -240,6 +240,11 @@ impl Store {
         })
     }
 
+    /// 一台机器上一个源的最新记录
+    pub fn latest_of(&self, machine: &str, source: &str) -> Result<Option<Record>> {
+        Ok(self.manifests()?.latest.get(&(machine.to_string(), source.to_string())).cloned())
+    }
+
     /// 本机每个源的最新记录：capture 只关心本机每个源的上一版，所以只看本机那份 manifest
     fn own_latest(&self) -> Result<BTreeMap<String, Record>> {
         let path = self.manifest_path();
@@ -999,7 +1004,7 @@ fn register_pack(db: &Connection, mut done: Finished) -> Result<usize> {
     Ok(inserted)
 }
 
-/// 会话文件：`.jsonl`，或 zstd 压缩的 `.jsonl.zstd` / `.jsonl.zst`
+/// 会话文件：`.jsonl`，或 zstd 压缩的 `.jsonl.zstd` / `.jsonl.zst`。只看名字；`.json` 是不是会话要问 provider（capture）
 pub fn is_session_file(name: &str) -> bool {
     name.ends_with(".jsonl") || name.ends_with(".jsonl.zstd") || name.ends_with(".jsonl.zst")
 }

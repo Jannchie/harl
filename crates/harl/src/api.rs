@@ -214,11 +214,11 @@ pub fn session_list(store: &Store, latest: &store::Latest, repos: &Repos) -> Vec
         })
         .unzip();
     head::fill_agents(&mut rows);
-    // journal 是 workflow 的运行日志，不是对话：只用来给同一 run 目录的 agent 补 label，不进列表
+    // 不是对话的不进列表：workflow 的运行日志（journal）只用来给同一 run 目录的 agent 补 label，空会话没有内容
     let mut out: Vec<Session> = recs
         .into_iter()
         .zip(rows)
-        .filter(|(_, row)| row.head.agent.kind != AgentKind::Journal)
+        .filter(|(_, row)| row.head.agent.kind.is_session())
         .map(|(r, head::ListRow { session, head: h, .. })| Session {
             id: r.tree,
             provider: r.provider,

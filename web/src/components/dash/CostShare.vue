@@ -5,7 +5,7 @@ import { useChartTheme } from '../../lib/chartTheme'
 import { fmtInt, fmtMoneyExact } from '../../lib/format'
 import { providerName } from '../../lib/providers'
 import { modelLabel, type PricedModelAgg, type PricedProviderAgg } from '../../lib/pricing'
-import { modelPalette, providerColor } from '../../lib/summaryModel'
+import { modelPalette, providerColor, usageNote } from '../../lib/summaryModel'
 import DashCard from './DashCard.vue'
 import IcicleBar, { type IcicleGroup } from './IcicleBar.vue'
 
@@ -47,7 +47,7 @@ ${fmtMoneyExact(a.cost_usd)} · ${fmtInt(a.steps)} steps`,
 
 <template>
   <DashCard icon="i-jannchie-coins" :title="t('common.metric.cost')">
-    <div v-if="groups.length === 0" class="py-8 text-center text-sm ink-soft">{{ t('dash.costShare.none') }}</div>
+    <div v-if="groups.length === 0" class="py-8 text-center text-sm ink-soft">{{ usageNote(byProvider) ? t('common.noUsage') : t('dash.costShare.none') }}</div>
     <IcicleBar
       v-else
       :label="t('common.metric.total')"

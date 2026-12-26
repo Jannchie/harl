@@ -1,8 +1,8 @@
-// 样例数据：造一个假的 home，里面是四家 provider 的会话文件，时间从"刚刚"铺到一个多月前。
+// 样例数据：造一个假的 home，里面是五家 provider 的会话文件，时间从"刚刚"铺到一个多月前。
 // `pnpm dev:sample` 用它起一份和真实数据隔开的 harl serve——页面看到的每个字节都出自真正的后端，
 // 所以不存在"样例后端和契约对不上"这回事（以前的 web/mock/server.mjs 就是那样漂移的）。
 //
-// 会话内容取自口径守护的样例（crates/harl-core/src/golden/*.jsonl，四家各一段），这里只挪时间、换标题和目录。
+// 会话内容取自口径守护的样例（crates/harl-core/src/golden/*.jsonl，五家各一段），这里只挪时间、换标题和目录。
 // 直接跑：node scripts/sample.mjs [输出目录]，默认 target/sample；每次重新生成（只清输出目录下自己的 home/ 和 data/）。
 import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -16,7 +16,7 @@ const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/
-/** 样例里的毫秒时间戳（dsh）都在 2026 年，比这个大的数字才当时间挪 */
+/** 样例里的毫秒时间戳（dsh、Copilot Chat）都在 2026 年，比这个大的数字才当时间挪 */
 const EPOCH_MS_MIN = 1.5e12
 
 /** 模板里出现的时间：ISO 字符串和毫秒数 */
@@ -42,7 +42,8 @@ function rewrite(v, shift, swaps) {
 const uuid = n => `0199${String(n).padStart(4, '0')}-0000-7000-8000-000000000000`
 const pad = n => String(n).padStart(2, '0')
 
-/** 各家：模板里要换掉的提示语和目录，以及文件放哪（home 下的路径）。pfh 的日志就在 workspace 下面，目录从路径来 */
+/** 各家：模板里要换掉的提示语和目录，以及文件放哪（home 下的路径）。pfh 的日志就在 workspace 下面，目录从路径来；
+ * Copilot Chat 的目录在旁边的 workspace.json 里 */
 const PROVIDERS = {
   claude: { prompt: 'run the tests and fix what fails', cwd: 'E:\\proj', file: (s) => `.claude/projects/${s.slug}/${s.id}.jsonl` },
   codex: {
@@ -56,6 +57,7 @@ const PROVIDERS = {
   },
   dsh: { prompt: 'hello there, please review', file: (s) => `.dsh/sessions/--${s.slug}--/${s.id}/session.v3.jsonl.zstd`, zstd: true },
   pfh: { prompt: 'read the config and summarise it', file: (s) => `work/${s.project}/.pfh/agent/protocol-events/${s.id}.jsonl` },
+  copilot: { prompt: 'fix the failing parser test', cwd: '/p/src', file: (s) => `.config/Code/User/workspaceStorage/${s.slug}/chatSessions/${s.id}.jsonl` },
 }
 
 const PROJECTS = ['harl', 'blog', 'tools']
@@ -84,8 +86,8 @@ export function generate(out = path.join(root, 'target/sample')) {
     utimesSync(file, s.end / 1000, s.end / 1000)
   }
   AGO.forEach((ago, i) => {
-    // Claude Code 占一半，其余三家轮流
-    const name = i % 2 === 0 ? 'claude' : names[1 + ((i >> 1) % 3)]
+    // Claude Code 占一半，其余四家轮流
+    const name = i % 2 === 0 ? 'claude' : names[1 + ((i >> 1) % (names.length - 1))]
     const project = PROJECTS[i % PROJECTS.length]
     const s = { id: uuid(i + 1), project, slug: `E--code-${project}`, end: now - ago }
     const p = PROVIDERS[name]
@@ -94,6 +96,7 @@ export function generate(out = path.join(root, 'target/sample')) {
     if (p.cwd) swaps.push([p.cwd, `E:\\code\\${project}`])
     if (p.id) swaps.push([p.id, s.id])
     write(name, s, lines.map(l => rewrite(l, s.end - Math.max(...timesIn(lines)), swaps)))
+    if (name === 'copilot') writeFileSync(path.join(home, path.dirname(path.dirname(p.file(s))), 'workspace.json'), JSON.stringify({ folder: `file:///e%3A/code/${project}` }))
     // 最新的那个 Claude Code 会话带两个子 agent（路径在父会话的 subagents/ 下面）
     if (i === 0) {
       for (const [k, title] of ['check the locale files', 'verify in the browser'].entries()) {

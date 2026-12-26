@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { fmtBig, fmtInt, fmtList, fmtMoney, fmtMs, tn } from '../../lib/format'
+import { fmtBig, fmtInt, fmtList, fmtMoney, fmtMs, fmtShare, tn } from '../../lib/format'
+import { providerName } from '../../lib/providers'
 import type { YearReport } from '../../lib/yearTypes'
 
 // 规模：一个大数打头，后面几个一行一个，字号递减。数字后面接着的就是解释它的那句话，不另设标签
 const props = defineProps<{ report: YearReport }>()
 const { t } = useI18n()
+
+/** 没留下用量的来源不在合计里，tokens 和费用旁边都要说 */
+const excludes = computed(() => {
+  const names = props.report.totals.withoutUsage.map(providerName)
+  return names.length ? t('common.usageExcludes', { names: fmtList(names) }) : null
+})
 
 const rows = computed(() => {
   const x = props.report.totals
@@ -18,12 +25,16 @@ const rows = computed(() => {
       text: x.subagents > 0 ? tn('year.scale.sessionsSub', x.sessions, { sub: fmtInt(x.subagents) }) : tn('year.scale.sessions', x.sessions),
     })
   }
-  if (x.active_ms > 0) out.push({ key: 'active', value: fmtMs(x.active_ms), text: t('year.scale.active') })
+  if (x.active_ms > 0) {
+    // 1% 以下看不出差别，不用说
+    out.push({ key: 'active', value: fmtMs(x.active_ms), text: t('year.scale.active'), notes: x.untimed > 0.01 ? [t('year.scale.untimed', { pct: fmtShare(x.untimed) })] : [] })
+  }
   // 没有价格的、价格是旧的都要说：不然费用看着像是准的
   const notes = [
     x.unpricedTokens > 0 && t('year.scale.unpriced', { tokens: fmtBig(x.unpricedTokens) }),
+    excludes.value,
     x.stalePrices && t('dash.kpi.priceSnapshot'),
-  ].filter((n) => n !== false)
+  ].filter((n): n is string => !!n)
   if (x.cost_usd > 0) {
     out.push({
       key: 'cost',
@@ -50,6 +61,7 @@ const rest = computed(() => {
       <span class="block text-7xl font-medium leading-none tracking-tight num @lg:text-8xl">{{ fmtBig(report.totals.tokens) }}</span>
       <span class="mt-4 block max-w-xl text-pretty text-lg leading-relaxed ink-muted">
         {{ t('year.scale.tokens', { output: fmtBig(report.totals.outputTokens) }) }}
+        <span v-if="excludes" class="block text-sm ink-soft">{{ excludes }}</span>
       </span>
     </h2>
     <ul class="m-0 mt-12 flex flex-col list-none gap-6 p-0">

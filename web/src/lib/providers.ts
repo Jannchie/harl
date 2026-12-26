@@ -7,6 +7,7 @@ const PROVIDER_NAMES: Record<string, string> = {
   pfh: 'Preferred Harness',
   dsh: 'Deepseek Harness',
   codex: 'Codex',
+  'copilot-chat': 'Copilot Chat',
 }
 
 /** 界面上显示的全名；URL、筛选参数里仍用 id */
@@ -14,14 +15,15 @@ export function providerName(p: Provider): string {
   return PROVIDER_NAMES[p] ?? p
 }
 
-/** provider 的标识色，取 style.css 的 token：claude-code = --tool 琥珀，pfh = --accent 蓝，dsh = --user 紫，codex = --ok 绿，其余 --chart-other 灰 */
-export type ProviderTone = 'tool' | 'accent' | 'user' | 'ok' | 'other'
+/** provider 的标识色，取 style.css 的 token：claude-code = --tool 琥珀，pfh = --accent 蓝，dsh = --user 紫，codex = --ok 绿，copilot-chat = --chart-5 粉，其余 --chart-other 灰 */
+export type ProviderTone = 'tool' | 'accent' | 'user' | 'ok' | 'pink' | 'other'
 
 const PROVIDER_TONE: Record<string, ProviderTone> = {
   'claude-code': 'tool',
   pfh: 'accent',
   dsh: 'user',
   codex: 'ok',
+  'copilot-chat': 'pink',
 }
 
 export function providerTone(p: Provider | string): ProviderTone {
@@ -34,6 +36,7 @@ const TONE_BG: Record<ProviderTone, string> = {
   accent: 'bg-accent',
   user: 'bg-[var(--user)]',
   ok: 'bg-ok',
+  pink: 'bg-[var(--chart-5)]',
   other: 'bg-[var(--chart-other)]',
 }
 

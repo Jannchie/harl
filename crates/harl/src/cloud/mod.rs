@@ -367,7 +367,7 @@ mod tests {
             hour: hour(*h),
             provider: "codex".into(),
             model: "x".into(),
-            agg: ModelAgg { steps: 1, tokens: Tokens { input: *input, ..Default::default() }, model_ms: 1 },
+            agg: ModelAgg { steps: 1, tokens: Tokens { input: *input, ..Default::default() }, model_ms: 1, untimed: 0 },
         });
         let activity = rows.iter().map(|(m, h, _)| rollup::ActivityRow {
             machine: m.to_string(),

@@ -41,6 +41,7 @@ pub static PROVIDER: Provider = Provider {
     new: |path| Box::new(Normalizer::new(path)),
     superseded_by: newer_versions,
     mirror_id: |_| None,
+    unfold: None,
 };
 
 pub struct Normalizer {

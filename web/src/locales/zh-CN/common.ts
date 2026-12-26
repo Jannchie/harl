@@ -82,6 +82,8 @@ export default {
   retry: '重试',
   loadFailed: '加载失败：{error}',
   listSep: '，',
+  noUsage: '没有用量记录',
+  usageExcludes: '不含 {names}（没有用量记录）',
   collapse: '收起',
   metric: {
     input: '输入',

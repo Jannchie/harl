@@ -12,6 +12,7 @@ export default {
     sessions: 'セッション',
     sessionsSub: 'セッション。うち {sub} 件はサブエージェント',
     active: 'エージェントの作業時間。並行分はそれぞれ加算',
+    untimed: '時間の記録がないステップ（{pct}）を除く',
     cost: 'API の定価で換算',
     unpriced: '価格データのない {tokens} tokens は含みません',
     turns: '{n} ターン',
@@ -21,6 +22,7 @@ export default {
   },
   calendar: {
     busiest: '使用量が最も多かったのは{date}',
+    busiestTurns: 'ターンが最も多かったのは{date}',
     busiestBody: '{tokens} tokens、{turns}、エージェントの作業は {time}。',
     outweighs: '{from}〜{to}の合計を上回る。',
     months: '月ごとの tokens',

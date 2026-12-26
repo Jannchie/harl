@@ -10,7 +10,7 @@
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/badge/jannchie/hours.svg?project=harl&amp;range=all&amp;lang=ja" alt="Harness 時間"></a>
 </p>
 
-harl は AI コーディングエージェント（Claude Code、Codex、preferred-harness（pfh）、dsh）のセッションログを、ローカルの追記専用・コンテンツアドレス方式のストアにアーカイブし、会話の閲覧とトークン使用量・費用・所要時間の分析を行う Web ダッシュボードを提供する。
+harl は AI コーディングエージェント（Claude Code、Codex、VS Code の GitHub Copilot Chat、preferred-harness（pfh）、dsh）のセッションログを、ローカルの追記専用・コンテンツアドレス方式のストアにアーカイブし、会話の閲覧とトークン使用量・費用・所要時間の分析を行う Web ダッシュボードを提供する。
 
 各ハーネスは自身のログをローテーション、圧縮、削除する。harl はすべてのバージョンをバイト単位で正確に保存する。capture ごとに未保存の行のみを格納するため、520 MiB のログディレクトリはアーカイブ後に約 150 MiB となり、以降の差分は通常数 KiB である。すべてのハーネスは共通のイベントストリームに正規化されるため、ダッシュボード上で同じ基準で比較できる。任意で [harl cloud](https://harl.jannchie.com) を使うと、1 時間ごとの合計をこのページにあるようなバッジとカードにできる。
 

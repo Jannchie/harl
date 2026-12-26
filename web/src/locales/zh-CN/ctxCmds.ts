@@ -2,7 +2,7 @@
 export default {
   title: '命令执行',
   titleHint:
-    '覆盖 Claude Code 的 Bash / PowerShell、Codex 的 shell / exec_command / exec、pfh 和 dsh 的 bash / pwsh / run_code。dsh 有 job 记录时按它计时，其余是调用到结果的时间，并行调用会算长',
+    '覆盖 Claude Code 的 Bash / PowerShell、Codex 的 shell / exec_command / exec、pfh 和 dsh 的 bash / pwsh / run_code、Copilot Chat 的 run_in_terminal。dsh 有 job 记录时按它计时，其余是调用到结果的时间，并行调用会算长',
   search: '过滤命令…',
   filterLabel: '筛选',
   sortLabel: '排序',

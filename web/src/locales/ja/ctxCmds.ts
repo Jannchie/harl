@@ -3,7 +3,7 @@ import type zh from '../zh-CN/ctxCmds'
 export default {
   title: 'コマンド実行',
   titleHint:
-    'Claude Code の Bash / PowerShell、Codex の shell / exec_command / exec、pfh と dsh の bash / pwsh / run_code が対象。dsh に job 記録があればそれで計時し、ほかは呼び出しから結果までの時間（並列呼び出しでは長めに出る）',
+    'Claude Code の Bash / PowerShell、Codex の shell / exec_command / exec、pfh と dsh の bash / pwsh / run_code、Copilot Chat の run_in_terminal が対象。dsh に job 記録があればそれで計時し、ほかは呼び出しから結果までの時間（並列呼び出しでは長めに出る）',
   search: 'コマンドを絞り込み…',
   filterLabel: '絞り込み',
   sortLabel: '並び順',

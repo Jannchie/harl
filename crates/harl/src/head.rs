@@ -9,9 +9,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use harl_core::event::{Kind, Role};
-use harl_core::hash::Hash;
 use harl_core::normalize::{self, Agent, AgentKind, PathAgent, Provider, Run, TITLE_LEN, Title, clip};
-use harl_core::store::{Reader, Record, Store};
+use harl_core::store::{Line, Reader, Record, Store};
 
 /// 开头 TITLE_SCAN 行里第一个像样的用户提示（见 `normalize::prompt_title`）的第一行，截到 TITLE_LEN 字符；
 /// 顺带拿事件上的父会话（dsh 的父会话只写在文件头里，光看路径不知道）和工作目录（各家都在某些行上带 `cwd`）
@@ -34,11 +33,22 @@ pub struct Head {
 
 /// workflow journal 不长（几百行），整份读完才有全部 agent 的 label；别的只读开头
 fn head(reader: &mut Reader<'_>, provider: &Provider, rec: &Record, journal: bool) -> Result<Head> {
-    let lines = if journal { reader.lines(rec)? } else { reader.lines_prefix(rec, TITLE_SCAN)? };
-    Ok(scan(provider, &rec.source, &lines))
+    let lines = match provider.by_line() {
+        true if journal => reader.lines(rec)?,
+        true => reader.lines_prefix(rec, TITLE_SCAN)?,
+        false => provider.unfold(reader.lines(rec)?),
+    };
+    let max = if journal { lines.len() } else { TITLE_SCAN };
+    Ok(scan(provider, &rec.source, &lines[..max.min(lines.len())]))
 }
 
-fn scan(provider: &Provider, path: &str, lines: &[(Hash, Vec<u8>)]) -> Head {
+/// 用已经读出来、改写好的行算会话头并缓存。给要读全部行才有会话头的 provider 用，省得再读一遍
+pub fn keep(store: &Store, provider: &Provider, rec: &Record, lines: &[Line]) {
+    let h = scan(provider, &rec.source, &lines[..TITLE_SCAN.min(lines.len())]);
+    let _ = store.put_cached(KIND, HEAD_VERSION, &rec.tree, &h);
+}
+
+fn scan(provider: &Provider, path: &str, lines: &[Line]) -> Head {
     let mut norm = provider.normalizer(path);
     let (mut title, mut fallback, mut parent, mut cwd) = (None, None, None, None);
     for (i, (h, line)) in lines.iter().enumerate() {
@@ -116,6 +126,10 @@ pub fn row_for(store: &Store, reader: &mut Reader<'_>, provider: &Provider, rec:
     let mut h = content_head(store, reader, provider, rec, path.kind == Some(AgentKind::Journal));
     h.parent = parent.or(h.parent);
     h.cwd = h.cwd.or(path.cwd.take());
+    if let (None, Some(from)) = (&h.cwd, path.cwd_from.take()) {
+        let side = store.latest_of(&rec.machine, &from).ok().flatten();
+        h.cwd = side.and_then(|side| content_head(store, reader, provider, &side, false).cwd);
+    }
     let dir = path.run.as_ref().map(|r| r.key.clone());
     h.agent = merge_path_agent(std::mem::take(&mut h.agent), path, h.parent.is_some());
     ListRow { session, head: h, dir }
@@ -188,7 +202,7 @@ mod tests {
 
     use super::*;
 
-    fn lines(ls: &[serde_json::Value]) -> Vec<(Hash, Vec<u8>)> {
+    fn lines(ls: &[serde_json::Value]) -> Vec<Line> {
         ls.iter()
             .map(|l| {
                 let b = format!("{l}\n").into_bytes();

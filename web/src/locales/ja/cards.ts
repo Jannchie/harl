@@ -75,7 +75,7 @@ export default {
   timeShare: {
     empty: '所要時間のデータがありません。',
     idle: 'その他の待ち',
-    idleHint: '経過時間 − モデル − ツール − hook（負の場合は 0）',
+    idleHint: '経過時間 − モデル − ツール − hook（負の場合は 0）。時間の記録がないステップと呼び出しもここに含まれます',
     ofWall: '経過時間に占める割合',
     otherModels: 'その他のモデル（{n}）',
     stopHookHint: 'ターン終了時に harness が実行する hook（Claude Code の Stop hook）',

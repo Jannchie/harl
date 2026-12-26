@@ -1,7 +1,7 @@
 // Portions derived from dsh-context (Apache-2.0, © 2025 bowenliang123), modified for harl. See THIRD_PARTY_NOTICES.md.
 // 文件活动：从工具调用里认出读 / 写 / 搜索了哪些文件，按文件聚合。
 // 规则取自 dsh-context 的 fileOps，扩到各家的工具名：Claude Code 的 Read / Edit / MultiEdit / Grep，
-// Codex 的 apply_patch，dsh 的 str_replace_editor 和 run_code 里嵌套的调用。shell 命令不解析（猜不准）。
+// Codex 的 apply_patch，Copilot Chat 的 replace_string_in_file / insert_edit_into_file，dsh 的 str_replace_editor 和 run_code 里嵌套的调用。shell 命令不解析（猜不准）。
 
 import { toolFailed, type Event } from '../api'
 
@@ -41,7 +41,8 @@ export interface FileOp {
  */
 const FILE_TOOLS: Record<OpKind, readonly string[]> = {
   read: ['read', 'read_file', 'read_image', 'view', 'notebookread', 'view_image'],
-  write: ['write', 'write_file', 'edit', 'multiedit', 'notebookedit', 'create_file', 'apply_patch', 'edit_file', 'str_replace_editor', 'str_replace_based_edit_tool'],
+  write: ['write', 'write_file', 'edit', 'multiedit', 'notebookedit', 'create_file', 'apply_patch', 'edit_file', 'str_replace_editor', 'str_replace_based_edit_tool',
+    'replace_string_in_file', 'multi_replace_string_in_file', 'insert_edit_into_file'],
   search: ['grep', 'glob', 'search', 'find', 'list_dir', 'ls', 'file_search', 'grep_search'],
 }
 
@@ -95,6 +96,7 @@ function pathOf(name: string, a: Record<string, unknown>): { path: string; patte
 function deltaOf(name: string, a: Record<string, unknown>): { added: number; removed: number } {
   const n = name.toLowerCase()
   if (n === 'edit' || n === 'edit_file') return { added: linesOf(a.new_string), removed: linesOf(a.old_string) }
+  if (n === 'replace_string_in_file') return { added: linesOf(a.newString), removed: linesOf(a.oldString) }
   if (n === 'multiedit' && Array.isArray(a.edits)) {
     let added = 0
     let removed = 0

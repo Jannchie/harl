@@ -44,7 +44,7 @@ function priceLine(m: ModelCost): string {
   )
 }
 const costTitle = computed(() =>
-  lines(fmtMoneyExact(props.s.cost), t('ctx.stats.costHint'), props.s.models.length > 0 && t('ctx.stats.costPriceHead'), ...props.s.models.map(priceLine)),
+  props.s.noUsage ? t('common.noUsage') : lines(fmtMoneyExact(props.s.cost), t('ctx.stats.costHint'), props.s.models.length > 0 && t('ctx.stats.costPriceHead'), ...props.s.models.map(priceLine)),
 )
 
 const counts = computed<Stat[]>(() => [
@@ -65,8 +65,8 @@ const counts = computed<Stat[]>(() => [
   {
     key: 'cost',
     label: t('ctx.stats.cost'),
-    value: fmtMoney(props.s.cost),
-    sub: props.familyCost != null ? `${fmtMoney(props.familyCost)} ${t('ctx.stats.family')}` : props.s.unpriced ? t('ctx.stats.unpriced') : undefined,
+    value: fmtMoney(props.s.noUsage ? null : props.s.cost),
+    sub: props.familyCost != null ? `${fmtMoney(props.familyCost)} ${t('ctx.stats.family')}` : props.s.noUsage ? t('common.noUsage') : props.s.unpriced ? t('ctx.stats.unpriced') : undefined,
     title: costTitle.value,
   },
 ])
@@ -266,8 +266,8 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
           <span class="w-16 shrink-0 ink-soft">{{ t('ctx.stats.agents') }}</span>
           <button type="button" class="segment border-0 surface ink-muted" v-tooltip="t('ctx.stats.ownCostHint')" @click="emit('nav', { kind: 'fleet' })">
             <i class="i-jannchie-robot h-3.5 w-3.5" aria-hidden="true" />{{ t('ctx.stats.currentAgent') }}
-            <span class="num ink-strong">{{ fmtBig(s.billed) }}</span>
-            <span class="num">{{ fmtMoney(s.cost) }}</span>
+            <span class="num ink-strong">{{ fmtBig(s.noUsage ? null : s.billed) }}</span>
+            <span class="num">{{ fmtMoney(s.noUsage ? null : s.cost) }}</span>
           </button>
           <button
             type="button"
@@ -292,8 +292,8 @@ const stripTotal = computed(() => props.s.timing.strip.reduce((a, x) => a + x.ms
               {{ t('ctx.tokens.cacheHit') }} <span class="num ink-strong">{{ fmtPct(s.cacheHit, 2) }}</span>
             </span>
           </div>
-          <div class="text-xl font-medium leading-tight num" v-tooltip="lines(fmtInt(s.billed), t('ctx.tokens.billedHint'))">{{ fmtBig(s.billed) }}</div>
-          <CompBar :segs="tokSegs" :height="12" />
+          <div class="text-xl font-medium leading-tight num" v-tooltip="s.noUsage ? t('common.noUsage') : lines(fmtInt(s.billed), t('ctx.tokens.billedHint'))">{{ fmtBig(s.noUsage ? null : s.billed) }}</div>
+          <CompBar v-if="!s.noUsage" :segs="tokSegs" :height="12" />
           <ul class="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-1 p-0 text-xs sm:grid-cols-3" :aria-label="t('ctx.tokens.statsHint')">
             <li
               v-for="seg in tokSegs.filter((x) => x.value > 0)"

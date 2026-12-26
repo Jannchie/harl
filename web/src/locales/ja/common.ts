@@ -84,6 +84,8 @@ export default {
   retry: '再試行',
   loadFailed: '読み込みに失敗しました：{error}',
   listSep: '、',
+  noUsage: '使用量の記録なし',
+  usageExcludes: '{names} を除く（使用量の記録なし）',
   collapse: '折りたたむ',
   metric: {
     input: '入力',

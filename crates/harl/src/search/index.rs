@@ -279,14 +279,14 @@ impl Index {
 /// 算一个快照要写的词。`old` 是索引到的那个快照，新的只是追加时只算多出来的行
 fn fresh<'r>(reader: &mut Reader<'_>, old: Option<&Record>, rec: &'r Record) -> Result<Fresh<'r>> {
     let provider = normalize::by_name(&rec.provider).expect("没有 normalizer 的调用方已经跳过");
-    let more = match old {
+    let more = match old.filter(|_| provider.by_line()) {
         Some(o) => reader.appended(o, rec)?.map(|l| (o.lines, l)),
         None => None,
     };
     let append = more.is_some();
     let (from, lines) = match more {
         Some(m) => m,
-        None => (0, reader.lines(rec)?),
+        None => (0, provider.unfold(reader.lines(rec)?)),
     };
     let (mut docs, mut said, mut model) = (Vec::new(), Vec::new(), None);
     normalize::normalize_from(provider, &rec.source, from, &lines, |ev| {

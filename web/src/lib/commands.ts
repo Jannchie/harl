@@ -2,7 +2,7 @@
 // 命令执行：把各家的 shell / 代码执行工具调用整理成一条条「跑了什么、跑了多久、结果如何」。
 // 程序名抽取、结果尾部标记、摘要 / 值得注意 / 程序分布的口径参考 dsh-context（Apache-2.0）的 commands，
 // 这里按 harl 的 Event 重新实现，并扩到 Claude Code（Bash / PowerShell）、Codex（shell / exec_command /
-// shell_command / local_shell）、pfh 和 dsh（bash / pwsh / run_code，以及 run_code 里嵌套的命令）。
+// shell_command / local_shell）、pfh 和 dsh（bash / pwsh / run_code，以及 run_code 里嵌套的命令）、Copilot Chat（run_in_terminal）。
 
 import { toolFailed, type Event } from '../api'
 
@@ -821,7 +821,7 @@ export interface CmdRow {
 /** ≥ 这个时长算「慢」 */
 export const SLOW_MS = 10_000
 
-const SHELL_TOOLS = new Set(['bash', 'powershell', 'pwsh', 'run_code', 'shell', 'shell_command', 'exec_command', 'exec', 'local_shell', 'container.exec'])
+const SHELL_TOOLS = new Set(['bash', 'powershell', 'pwsh', 'run_code', 'shell', 'shell_command', 'exec_command', 'exec', 'local_shell', 'container.exec', 'run_in_terminal'])
 /** shell 类里不是在跑命令的：往已有会话里写 stdin（它的结果续在让出的那条命令上）、取后台任务的输出 */
 const NOT_COMMANDS = new Set(['write_stdin', 'job_output'])
 

@@ -43,6 +43,7 @@ pub static PROVIDER: Provider = Provider {
     new: |path| Box::new(Normalizer::new(path)),
     superseded_by: |_| Vec::new(),
     mirror_id: |_| None,
+    unfold: None,
 };
 
 /// `CODEX_HOME` 可以是任意目录，所以不认 `.codex`，认 `sessions/` 或 `archived_sessions/` 下的 `rollout-*`

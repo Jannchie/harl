@@ -21,9 +21,9 @@
 
 ## canonical
 
-- **`LineNormalizer::line` 改 sink 风格支持一行多事件**，事件身份变成 `(seq, sub)`。触发：第一个非"一行一事件"的 harness（Gemini CLI 整文件 JSON；Cursor 在 SQLite 里根本不是文件）。
-  同时解决 `Parts::take` 每行只认第一个 tool block 的脆弱点。
-- **`Provider.discover`** 取代 `.jsonl` 扩展名过滤 + `owns` 子串匹配。触发：同上。
+- **`Parts::take` 每行只认第一个 tool block**。触发：某家开始在一行里写多个调用。整文件一个 JSON 的来源已经由 `Provider::unfold` 改写成一行一事件（Copilot Chat）。
+- **`Provider.discover`** 取代 `owns` 按路径匹配。触发：来源不是文件（Cursor 存在 SQLite 里）。
+- **Copilot Chat 的增量计算**：会话每变一次都要整份重读、重算（17 MB 的会话约 0.7 s）。触发：有人觉得慢。
 - **`Usage` 的 serde alias 改为各 provider 自建**。触发：两个 harness 用同一个键名表示不同语义。
 - **投影**：`Committed` 加 `records: Vec<Record>` 告诉投影哪些 source 变了；投影主键用 `(machine, source, seq)`，**不能用 `prov.chunk`**（chunk 跨文件去重，同一 hash 可能来自多个源文件）。`Event` 的 `&'static str` 字段要改成 `String` 才能反序列化。触发：做投影时。
 - **`(provider, session)` 唯一性依赖各 harness 用 UUID 命名文件**；pfh 开发版分散在各 workspace，可能撞。投影时以 `(machine, source, seq)` 为主键即可绕开。
@@ -72,7 +72,7 @@
 - **大文件按职责拆**：`commands.ts` 前 650 行是不依赖 Event 的 shell 程序名解析（对应后端 `programs.rs`），拆出来才好拿后端的用例对拍；`context.ts` 的估算、时间段可以独立。
   触发：web 有了测试之后（现在 `package.json` 没有 test 脚本）。
 - **价格目录"就绪"的响应式信号**：`pricing.ts` 的 `loaded` 不是响应式，`ContextView` 用 `priced++`、`Dashboard` 把 `apply()` 调两次、`modelWindow.ts` 另有一个 `version`。统一成一个 epoch。
-- **样例数据的花样**：`pnpm dev:sample` 的会话只有四种形状（每家一段 golden 样例）反复出现，没有 workflow 运行、长会话、上百个子 agent。
+- **样例数据的花样**：`pnpm dev:sample` 的会话只有五种形状（每家一段 golden 样例）反复出现，没有 workflow 运行、长会话、上百个子 agent。
   触发：要对着样例调某个只在特殊会话上出现的界面。做法：往 `crates/harl-core/src/golden/` 加样例（口径守护的存档跟着更新），见 [adr/0005](adr/0005-sample-data-instead-of-mock.md)。
 - **web 的格式化工具**：Rust 已由 rustfmt 定（[adr/0006](adr/0006-rustfmt.md)），web 没有（项目约定不用 prettier）。触发：定下用哪个工具（比如 oxfmt）。
 

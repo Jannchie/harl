@@ -5,7 +5,7 @@ import type { PricedSessionRow } from './pricing'
 import { projectOf, type Project } from './project'
 import { fmtDateTime } from './format'
 import { providerName } from './providers'
-import { totalTokens } from './tokens'
+import { noUsage, totalTokens } from './tokens'
 
 /** 会话的悬停说明：显示名（是 agent 的 label 时另起一行给完整标题）、项目路径、harness 和时间 */
 export function sessionTip(s: SessionInfo, path?: string | null): string {
@@ -16,8 +16,9 @@ export function sessionTip(s: SessionInfo, path?: string | null): string {
 export interface Family {
   /** 家族在当前范围里的会话数（含自己） */
   n: number
-  cost: number
-  tokens: number
+  /** 家族里一个有用量记录的都没有时是 null，tokens 也是 */
+  cost: number | null
+  tokens: number | null
 }
 
 export interface ListRow {
@@ -25,7 +26,9 @@ export interface ListRow {
   /** 显示名：会话列表里有这个快照就按它的（agent 的 label 优先，见 sessionTitle），否则用汇总里的标题 */
   title: string | null
   project: Project
-  tokens: number
+  /** 来源没留用量时是 null（未知），费用也是 */
+  tokens: number | null
+  cost: number | null
   running: boolean
   /** 只有家族里不止自己一个时才有 */
   family: Family | null
@@ -54,10 +57,12 @@ export function buildRows(
   const keys = sessions.map((s) => familyKey(s, byId, bySession))
   const fam = new Map<string, Family>()
   sessions.forEach((s, i) => {
-    const f = fam.get(keys[i]!) ?? { n: 0, cost: 0, tokens: 0 }
+    const f = fam.get(keys[i]!) ?? { n: 0, cost: null, tokens: null }
     f.n++
-    f.cost += s.cost_usd
-    f.tokens += totalTokens(s.tokens)
+    if (!noUsage(s)) {
+      f.cost = (f.cost ?? 0) + s.cost_usd
+      f.tokens = (f.tokens ?? 0) + totalTokens(s.tokens)
+    }
     fam.set(keys[i]!, f)
   })
   return sessions.map((s, i) => {
@@ -66,7 +71,8 @@ export function buildRows(
     const running = info ? isRunning(info, now) : s.last_ts ? now - Date.parse(s.last_ts) < RUNNING_MS : false
     const f = fam.get(keys[i]!)
     const title = (info && sessionTitle(info)) ?? s.title
-    return { s, title, project: projectOf(s), tokens: totalTokens(s.tokens), running, family: f && f.n > 1 ? f : null, now }
+    const known = !noUsage(s)
+    return { s, title, project: projectOf(s), tokens: known ? totalTokens(s.tokens) : null, cost: known ? s.cost_usd : null, running, family: f && f.n > 1 ? f : null, now }
   })
 }
 

@@ -87,10 +87,14 @@ export interface YearReport {
     cost_usd: number
     /** 没有价格的模型的 tokens，费用里不含 */
     unpricedTokens: number
+    /** 没留下用量的 provider，合计的 tokens 和费用里没有它们 */
+    withoutUsage: string[]
     /** 价格目录没拉到，费用按内置快照算的 */
     stalePrices: boolean
     /** 模型时间 + 工具时间，不含等人回答的 */
     active_ms: number
+    /** 没有时间记录、没算进 active_ms 的步占几成，0–1 */
+    untimed: number
     activeDays: number
     projects: number
     models: number
@@ -124,6 +128,7 @@ export interface YearReport {
   }
   /** 各榜按 value 从大到小，最多 5 项 */
   models: Ranked[]
+  /** 没留下用量的排在最后，value 是 0：星图上有它们的颜色 */
   providers: Ranked[]
   tools: Ranked[]
   /** shell 程序：解析命令得来的，去掉了不像程序名的 */

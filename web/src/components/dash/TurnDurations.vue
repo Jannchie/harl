@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import type { PricedSummary } from '../../lib/pricing'
+import { noUsage } from '../../lib/tokens'
 import { fmtDateTime, fmtList, fmtMoney, fmtMs, fmtPct, tn } from '../../lib/format'
 import { turnAnchor } from '../../lib/group'
 import { truncate } from '../../lib/text'
@@ -90,13 +91,13 @@ const stats = computed(() => [
             <td class="w-24 py-1 text-right text-xs num @max-sm:hidden" v-tooltip="`${tn('common.metric.stepsN', row.steps)} · ${tn('common.metric.toolCallsN', row.tool_calls)}`">
               {{ tn('common.metric.stepsN', row.steps) }}
             </td>
-            <td class="w-16 whitespace-nowrap py-1 text-right text-xs num" :class="{ 'ink-soft': row.unpriced }">{{ fmtMoney(row.cost_usd) }}</td>
+            <td class="w-16 whitespace-nowrap py-1 text-right text-xs num" :class="{ 'ink-soft': row.unpriced }">{{ fmtMoney(Object.values(row.by_model).some(noUsage) && row.cost_usd === 0 ? null : row.cost_usd) }}</td>
             <td
               class="w-20 @md:w-52 whitespace-nowrap rounded-r-lg py-1 pl-3 pr-1 text-right text-xs num"
-              v-tooltip="t('cards.turnDurations.wallHint', { wall: fmtMs(row.wall_ms), active: fmtMs(row.active_ms) })"
+              v-tooltip="t('cards.turnDurations.wallHint', { wall: fmtMs(row.wall_ms), active: fmtMs(row.active_ms || null) })"
             >
               <span class="font-medium">{{ fmtMs(row.wall_ms) }}</span>
-              <span class="ink-soft @max-md:hidden"> · {{ t('cards.turnDurations.active', { ms: fmtMs(row.active_ms) }) }}</span>
+              <span v-if="row.active_ms" class="ink-soft @max-md:hidden"> · {{ t('cards.turnDurations.active', { ms: fmtMs(row.active_ms) }) }}</span>
             </td>
           </tr>
         </tbody>

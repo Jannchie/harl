@@ -51,8 +51,9 @@ const valueText = computed(() => {
   const d = current.value
   if (!d) return summary.value
   const date = fmtDay(d.date, 'long')
+  // 没有用量的日子（那天只用了没留用量的来源）只说几轮
   return hasData(d)
-    ? t('yearCard.ring.day', { date, tokens: fmtInt(d.tokens), turns: tn('yearCard.ring.turns', d.turns) }) + (d.provider ? ` · ${providerName(d.provider)}` : '')
+    ? t(d.tokens > 0 ? 'yearCard.ring.day' : 'yearCard.ring.dayTurns', { date, tokens: fmtInt(d.tokens), turns: tn('yearCard.ring.turns', d.turns) }) + (d.provider ? ` · ${providerName(d.provider)}` : '')
     : t('yearCard.ring.idle', { date })
 })
 
@@ -312,11 +313,12 @@ function onKey(e: KeyboardEvent) {
     >
       <template v-if="current">
         <span class="text-sm" :style="{ color: colors.fg2 }">{{ fmtDay(current.date) }}</span>
-        <template v-if="hasData(current)">
+        <template v-if="current.tokens > 0">
           <span class="num text-[length:var(--n)] font-medium leading-tight">{{ fmtBig(current.tokens) }}</span>
           <span class="text-sm">{{ t('yearCard.tokens') }}</span>
           <span class="num text-sm" :style="{ color: colors.fg2 }">{{ tn('yearCard.ring.turns', current.turns) }}</span>
         </template>
+        <span v-else-if="current.turns > 0" class="num text-xl font-medium">{{ tn('yearCard.ring.turns', current.turns) }}</span>
         <span v-else class="mt-1 text-sm" :style="{ color: colors.fg2 }">{{ t('yearCard.ring.none') }}</span>
       </template>
       <!-- 转一圈是一年，圆心就数天；tokens 总数是下一节的事 -->

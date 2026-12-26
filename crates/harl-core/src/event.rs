@@ -3,7 +3,7 @@
 //! 形状取自 preferred-harness 的协议日志（session → turn → step → message / tool_call），
 //! 因为它是显式记录这些边界的；其他 harness 往里映射，缺的边界用推断补上并在 `inferred` 里声明。
 //!
-//! 一行 raw 对应一个 Event（1:1），`prov` 指回那一行的 chunk；没映射的字段原样留在 `ext`。
+//! 一行 raw 对应一个 Event（1:1），`prov` 指回那一行的 chunk（Copilot Chat 是改写后的一行，`prov` 是整份原文）；没映射的字段原样留在 `ext`。
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

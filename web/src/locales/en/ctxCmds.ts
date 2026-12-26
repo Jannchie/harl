@@ -3,7 +3,7 @@ import type zh from '../zh-CN/ctxCmds'
 export default {
   title: 'Command Executions',
   titleHint:
-    'Covers Claude Code Bash / PowerShell, Codex shell / exec_command / exec, and pfh and dsh bash / pwsh / run_code. Timing uses dsh job records when present; otherwise it is call-to-result time, which parallel calls can overstate',
+    'Covers Claude Code Bash / PowerShell, Codex shell / exec_command / exec, pfh and dsh bash / pwsh / run_code, and Copilot Chat run_in_terminal. Timing uses dsh job records when present; otherwise it is call-to-result time, which parallel calls can overstate',
   search: 'Filter commands…',
   filterLabel: 'Filter',
   sortLabel: 'Sort',

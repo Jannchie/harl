@@ -15,7 +15,7 @@ use anyhow::{Result, bail};
 use crate::hash::Hash;
 use crate::normalize::{self, LineNormalizer, Provider};
 use crate::stats::{Folder, SessionStats};
-use crate::store::{Reader, Record};
+use crate::store::{Line, Reader, Record};
 
 /// 一个快照读完时的状态，下一次从这里接着算
 pub struct Checkpoint {
@@ -38,22 +38,26 @@ impl Checkpoint {
     }
 }
 
+/// 从头算：`lines` 是整个快照改写好（`Provider::unfold`）的行
+pub fn stats_of(provider: &Provider, source: &str, lines: &[Line]) -> Result<SessionStats> {
+    let mut folder = Folder::default();
+    normalize::normalize(provider, source, lines, |ev| {
+        folder.push(&ev);
+        Ok(())
+    })?;
+    Ok(folder.finish())
+}
+
 /// 算一个快照的统计。`prev` 是同一个源文件旧快照的检查点：新快照是它的追加时接着算，否则从头算。
-/// 返回统计和这个快照的检查点（v3 记录才有：v≤2 的平铺 tree 没有块，判断不了追加）。
+/// 返回统计和这个快照的检查点（v3 记录才有：v≤2 的平铺 tree 没有块，判断不了追加；原文不是一行一事件的，多出来的行也不是多出来的事件）。
 pub fn stats(
     reader: &mut Reader<'_>,
     provider: &Provider,
     rec: &Record,
     prev: Option<Checkpoint>,
 ) -> Result<(SessionStats, Option<Checkpoint>)> {
-    if rec.flat_tree() {
-        let lines = reader.lines(rec)?;
-        let mut folder = Folder::default();
-        normalize::normalize(provider, &rec.source, &lines, |ev| {
-            folder.push(&ev);
-            Ok(())
-        })?;
-        return Ok((folder.finish(), None));
+    if rec.flat_tree() || !provider.by_line() {
+        return Ok((stats_of(provider, &rec.source, &provider.unfold(reader.lines(rec)?))?, None));
     }
     let blocks = reader.blocks(rec)?;
     let (mut cp, first_block, skip) = match prev.filter(|p| p.provider == provider.name && p.source == rec.source) {

@@ -105,12 +105,13 @@ fn initialize(params: &Value) -> Value {
 }
 
 /// 给模型看的说明，所以是英文
-const INSTRUCTIONS: &str = "harl archives coding-agent sessions (Claude Code, Codex, pfh, dsh) on this machine. \
+const INSTRUCTIONS: &str = "harl archives coding-agent sessions (Claude Code, Codex, pfh, dsh, Copilot Chat) on this machine. \
 Use list_projects / list_sessions / search_sessions to find sessions, read_session to read one (ids are the \
 `id` fields those tools return), usage_summary for tokens, cost and time, storage_status for the archive itself. \
 Dates are local calendar dates (YYYY-MM-DD) in the machine's time zone unless tz_offset_min is given. \
 cost_usd is what the tokens would cost at the vendors' API list prices, not a bill; tokens of models \
-without a known price are left out of it and reported as unpriced_tokens.";
+without a known price are left out of it and reported as unpriced_tokens. \
+Copilot Chat keeps no usable token records: its tokens and cost_usd are null (unknown, not zero) and totals leave it out.";
 
 // ---- 工具清单 ----
 
@@ -134,7 +135,7 @@ fn filter_props() -> Value {
         "days": { "type": "integer", "minimum": 1, "description": "Only the last N days (rolling window ending now)" },
         "tz_offset_min": { "type": "integer", "description": "Time zone offset in minutes east of UTC for local dates; defaults to the machine's" },
         "provider": {
-            "description": "Harness filter: claude-code, codex, pfh, dsh (one, an array, or comma separated)",
+            "description": "Harness filter: claude-code, codex, pfh, dsh, copilot-chat (one, an array, or comma separated)",
             "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }],
         },
         "model": {
@@ -379,10 +380,26 @@ fn row_project(r: &SessionRow) -> String {
     summary::project_of(r.repo.as_deref(), r.cwd.as_deref())
 }
 
+/// 请求过模型，却一个 token 都没有：来源没留下用量（Copilot Chat），不是没用
+fn no_usage(steps: u32, t: &Tokens) -> bool {
+    steps > 0 && t.total() == 0
+}
+
+/// 用量；没有记录的给 null
+fn usage(steps: u32, t: &Tokens) -> Value {
+    if no_usage(steps, t) { Value::Null } else { tokens(t) }
+}
+
+/// 费用；没有用量记录的给 null，不给 0：0 会被读成免费
+fn cost_usd(steps: u32, t: &Tokens, cost: &Cost) -> Value {
+    if no_usage(steps, t) { Value::Null } else { json!(cost.rounded()) }
+}
+
 #[derive(Default)]
 struct ProjectAgg {
     sessions: u32,
     turns: u32,
+    steps: u32,
     tool_calls: u32,
     tokens: Tokens,
     wall_ms: u64,
@@ -394,6 +411,7 @@ impl ProjectAgg {
     fn add(&mut self, r: &SessionRow) {
         self.sessions += 1;
         self.turns += r.turns;
+        self.steps += r.steps;
         self.tool_calls += r.tool_calls;
         self.tokens.add(&r.tokens);
         self.wall_ms += r.wall_ms;
@@ -420,8 +438,8 @@ fn project_json(project: &str, a: &ProjectAgg) -> Value {
         "sessions": a.sessions,
         "turns": a.turns,
         "tool_calls": a.tool_calls,
-        "tokens": tokens(&a.tokens),
-        "cost_usd": a.cost.rounded(),
+        "tokens": usage(a.steps, &a.tokens),
+        "cost_usd": cost_usd(a.steps, &a.tokens, &a.cost),
         "unpriced_tokens": a.cost.unpriced_tokens,
         "wall_ms": a.wall_ms,
         "last_ts": a.last_ts,
@@ -469,8 +487,8 @@ fn session_json(r: &SessionRow) -> Value {
         "steps": r.steps,
         "tool_calls": r.tool_calls,
         "tool_failures": r.tool_failures,
-        "tokens": tokens(&r.tokens),
-        "cost_usd": cost.rounded(),
+        "tokens": usage(r.steps, &r.tokens),
+        "cost_usd": cost_usd(r.steps, &r.tokens, &cost),
         "unpriced_tokens": cost.unpriced_tokens,
         "model_ms": r.model_ms,
         "tool_ms": r.tool_ms,
@@ -806,9 +824,12 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
         by.iter()
             .map(|(k, m)| {
                 let cost = costs.and_then(|c| c.get(k)).copied().unwrap_or_default();
-                let mut v = json!({ "steps": m.steps, "tokens": tokens(&m.tokens), "model_ms": m.model_ms });
+                let mut v = json!({ "steps": m.steps, "tokens": usage(m.steps, &m.tokens), "model_ms": m.model_ms });
                 // 没有价格的给 null，不给 0：0 会被读成免费
-                v["cost_usd"] = json!((cost.unpriced_tokens == 0).then(|| cost.rounded()));
+                v["cost_usd"] = match cost.unpriced_tokens {
+                    0 => cost_usd(m.steps, &m.tokens, &cost),
+                    _ => Value::Null,
+                };
                 (k.clone(), v)
             })
             .collect()
@@ -817,11 +838,13 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
         .by_provider
         .iter()
         .map(|(name, p)| {
+            let steps = p.by_model.values().map(|m| m.steps).sum();
+            let cost = pricing::sum(costs.by_provider.get(name).into_iter().flatten());
             let v = json!({
                 "sessions": p.sessions,
                 "turns": p.turns,
-                "tokens": tokens(&p.tokens),
-                "cost_usd": pricing::sum(costs.by_provider.get(name).into_iter().flatten()).rounded(),
+                "tokens": usage(steps, &p.tokens),
+                "cost_usd": cost_usd(steps, &p.tokens, &cost),
                 "model_ms": p.model_ms,
                 "tool_ms": p.tool_ms,
                 "wall_ms": p.wall_ms,
@@ -850,8 +873,8 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
             "steps": t.steps,
             "tool_calls": t.tool_calls,
             "tool_failures": t.tool_failures,
-            "tokens": tokens(&t.tokens),
-            "cost_usd": pricing::sum(&costs.by_model).rounded(),
+            "tokens": usage(t.steps, &t.tokens),
+            "cost_usd": cost_usd(t.steps, &t.tokens, &pricing::sum(&costs.by_model)),
             "model_ms": t.model_ms,
             "tool_ms": t.tool_ms,
             "wall_ms": t.wall_ms,
@@ -883,8 +906,8 @@ fn usage_summary(ctx: &Ctx, a: UsageSummary) -> Result<Value> {
                     "turns": d.turns,
                     "steps": d.steps,
                     "tool_calls": d.tool_calls,
-                    "tokens": tokens(&d.tokens),
-                    "cost_usd": pricing::sum(&costs.by_model).rounded(),
+                    "tokens": usage(d.steps, &d.tokens),
+                    "cost_usd": cost_usd(d.steps, &d.tokens, &pricing::sum(&costs.by_model)),
                     "model_ms": d.model_ms,
                     "tool_ms": d.tool_ms,
                     "wall_ms": d.wall_ms,
@@ -1042,6 +1065,49 @@ mod tests {
         assert!(near["items"].as_array().unwrap().iter().any(|i| i["seq"] == seq));
         let r = rpc(&ctx, "tools/call", json!({ "name": "read_session", "arguments": { "id": "nope" } }));
         assert_eq!(r["result"]["isError"], true);
+    }
+
+    /// Copilot Chat：整份 JSON 的会话读得到、搜得到，工作目录来自 workspace.json，空会话不出现，用量是 null 不是 0
+    #[test]
+    fn copilot_chat_reads_as_unknown_usage() {
+        let (dir, mut store) = testkit::two_sessions();
+        let w = "/h/.config/Code/User/workspaceStorage/w1";
+        let chat = r#"{"version":3,"sessionId":"chat-1","creationDate":1782000000000,"requests":[{"requestId":"r1",
+            "timestamp":1782000000000,"message":{"text":"rename the helper"},"response":[],
+            "result":{"timings":{"totalElapsed":9000},"metadata":{"toolCallRounds":[
+                {"id":"x","response":"Renamed the zebra helper.","toolCalls":[]}]}}}]}"#;
+        let mut batch = store.batch().unwrap();
+        for (source, text) in [
+            (format!("{w}/workspace.json"), "{\n  \"folder\": \"file:///p/app\"\n}"),
+            (format!("{w}/chatSessions/chat-1.json"), chat),
+            (format!("{w}/chatSessions/chat-2.json"), r#"{"version":3,"sessionId":"chat-2","requests":[]}"#),
+        ] {
+            batch.put_snapshot("copilot-chat", &source, Utc::now(), text.len() as u64, text.as_bytes()).unwrap();
+        }
+        batch.commit().unwrap();
+        search::Indexer::default().round(&store, true).unwrap();
+        let repos = Repos::open(&dir);
+        let ctx = Ctx { store: &store, repos: &repos };
+
+        let only = json!({ "provider": "copilot-chat" });
+        let list = tool(&ctx, "list_sessions", only.clone());
+        assert_eq!(list["total"], 1);
+        let s = &list["sessions"][0];
+        assert_eq!((&s["title"], &s["cwd"]), (&json!("rename the helper"), &json!("/p/app")));
+        assert_eq!((&s["tokens"], &s["cost_usd"], &s["wall_ms"]), (&Value::Null, &Value::Null, &json!(9000)));
+        assert_eq!(tool(&ctx, "list_sessions", json!({}))["total"], 3);
+
+        let found = tool(&ctx, "search_sessions", json!({ "query": "zebra" }));
+        assert_eq!(found["total"], 1);
+        assert!(found["sessions"][0]["match"]["snippet"].as_str().unwrap().contains("zebra"));
+        let conv = tool(&ctx, "read_session", json!({ "id": "chat-1" }));
+        assert!(conv["items"].as_array().unwrap().iter().any(|i| i["text"] == "Renamed the zebra helper."));
+
+        let usage = tool(&ctx, "usage_summary", json!({}));
+        assert_eq!(usage["by_provider"]["copilot-chat"]["cost_usd"], Value::Null);
+        assert_eq!(usage["by_model"]["unknown"]["tokens"], Value::Null);
+        assert_eq!(usage["totals"]["tokens"]["input"], 400);
+        assert_eq!(tool(&ctx, "usage_summary", only)["totals"]["cost_usd"], Value::Null);
     }
 
     #[test]

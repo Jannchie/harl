@@ -88,7 +88,7 @@ API（都在 `/api` 下，JSON）：`version`（当前与最新版本）、`POST
 
 ### 会话列表
 
-`/api/sessions` 的每一行来自会话头（`crates/harl/src/head.rs`：只读快照开头 40 行，按 tree 缓存，口径版本 `HEAD_VERSION`）。
+`/api/sessions` 的每一行来自会话头（`crates/harl/src/head.rs`：只读快照开头 40 行，按 tree 缓存，口径版本 `HEAD_VERSION`；Copilot Chat 要读整份，算统计时顺手把会话头也存下）。
 内容里读出来的进缓存；只能从路径看出来的（路径上的父会话、pfh 的 workspace、workflow 的类别和 run 目录）每次现补——同样的内容可能出现在不同路径下。
 workflow 的 journal（`subagents/workflows/wf_<run>/journal.jsonl`，看路径认）整份读，只用来给同一 run 目录的 agent 补 `label`，本身不进列表。
 
@@ -206,7 +206,7 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 
 ## 上下文视图
 
-会话页的「上下文」视图（`web/src/lib/context.ts`、`components/ctx/`）移植自 dsh-context，但不依赖任何 harness 的运行时，只重放归档的 canonical 事件，四家 provider 通用：
+会话页的「上下文」视图（`web/src/lib/context.ts`、`components/ctx/`）移植自 dsh-context，但不依赖任何 harness 的运行时，只重放归档的 canonical 事件，五家 provider 通用（Copilot Chat 不记 system、工具 schema 和每次请求的 prompt，所以只有消息面，数字全是估算）：
 
 - 上下文 = system prompt + 工具 schema + 消息面。消息面按事件顺序追加，压缩时移走（dsh 按 `shadowedSeqs` 逐条，其他整面换掉）；某次请求的快照拍在它第一条回复之前。
 - 七类组成：system、工具 schema、用户消息、注入的上下文、skill、助手回复、工具结果。各家的来源：dsh 的 `request/header`、`system/message`、注入的 `user/message`；Claude Code 的 `prompt_snapshot` 与各种 attachment；Codex 的 developer 消息；pfh 的 `systemSections`。
@@ -217,11 +217,26 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 ## canonical 事件
 
 形状取自 preferred-harness 的协议日志：session → turn → step → message / tool_call / tool_result，
-外加 request_header（模型这一步实际收到的上下文）和 meta。一行 raw 对一个事件，`prov.chunk` 指回那一行。
+外加 request_header（模型这一步实际收到的上下文）和 meta。一行 raw 对一个事件，`prov.chunk` 指回那一行；Copilot Chat 例外，见下面。
 
 - 显式给的边界直接用（pfh、dsh 全部；Claude Code 的 `promptId`、`turn_duration`、`requestId`；Codex 的 turn），推断的在 `inferred` 里声明。
 - 跨事件关系用 `links` 连边，normalizer 不合并不丢弃：`spawned`（Agent → 子会话）、`notifies`（后台任务通知 → 原调用）、`delivered_from`（SendMessage → 子会话收到的消息）、`replay_of`（Codex fork 重放的历史 → 父会话）。
 - 没映射的字段原样留在 `ext`。
+
+### Copilot Chat
+
+VS Code 的 GitHub Copilot Chat（provider id `copilot-chat`，`normalize/copilot.rs`）。文件在 VS Code 用户目录（含 Insiders）的 `workspaceStorage/<hash>/chatSessions/`，没开文件夹的窗口在 `globalStorage/emptyWindowChatSessions/`。
+
+- 两种格式：`.json` 是整个会话一个对象，每次保存整份重写；`.jsonl` 第一行是完整状态，后面每行改一处（设值、截断并追加、删除）。
+  raw 层照旧按字节归档，分行切块去重；同一会话两种都有时只看 `.jsonl`。
+- 都不是一行一事件，所以 `Provider::unfold` 先还原成完整会话，再改写成一行一事件，之后和别家走同一条路。
+  `seq` 是改写后的行号，不是原文的行号；`prov.chunk` 是整份原文的 hash。改写要读整份，会话增长时不能接着算，每次从头算。
+- 工作目录只在 `workspaceStorage/<hash>/workspace.json` 里，那个文件一起归档，但不算会话。旁边别的扩展存的东西不扫。
+- 没有任何提问的会话照样归档，不进会话列表和统计。
+- 用量当作未知：多数记录没有，少数新记录只报一轮里最后一次请求的 prompt，拼不出每次请求的用量，数字留在轮次结束事件的 `ext`。
+  界面显示「–」，不算进费用、tokens 和命中率；MCP 的 token 和费用字段是 null。没有 `modelId` 的轮次，模型记 `unknown`。
+- 工具什么时候返回一律不记，每一步的时刻只有较新的记录才有。统计里 `untimed` 是没有时间的步数或调用数，算平均时去掉；一多半的步没有时间时，年度报告不列工作时间。
+- `insert_edit_into_file` 只记了改动片段，分不出增删，不计入改动量。子 agent 内部的调用记录里没有。
 
 ## 存储
 

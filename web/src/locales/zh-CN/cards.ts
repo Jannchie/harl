@@ -73,7 +73,7 @@ export default {
   timeShare: {
     empty: '没有时长数据。',
     idle: '其他等待',
-    idleHint: '墙钟 − 模型 − 工具 − hook，为负时记 0',
+    idleHint: '墙钟 − 模型 − 工具 − hook，为负时记 0；没有时间记录的步骤和调用也在这里',
     ofWall: '占墙钟',
     otherModels: '其他模型（{n}）',
     stopHookHint: 'turn 结束时 harness 跑的 hook（Claude Code 的 Stop hook）',

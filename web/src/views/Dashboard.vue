@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { api, type SummaryFilter } from '../api'
 import { ensurePricing, modelLabel, priceSummary, type PricedSummary } from '../lib/pricing'
 import { fmtDateTime, tn } from '../lib/format'
-import { type DateRange, dayCount, isDateStr, isEmpty, isPreset, isRangeEmpty, localDate, presetLabel, presetRange, sameRange, spanOf } from '../lib/summaryModel'
+import { type DateRange, dayCount, isDateStr, isEmpty, isPreset, isRangeEmpty, localDate, presetLabel, presetRange, sameRange, spanOf, usageNote } from '../lib/summaryModel'
 import { providerName } from '../lib/providers'
 import { projectOfOption } from '../lib/project'
 import { describe } from '../lib/errors'
@@ -392,7 +392,7 @@ const tzLabel = computed(() => {
 
     <!-- 卡片里的断点看这一栏的宽度（uno.config.ts 的 CONTAINER） -->
     <div v-else-if="summary" class="@container flex flex-col gap-3 transition-opacity" :class="{ 'opacity-55 pointer-events-none': loading }">
-      <KpiRow :totals="summary.totals" :user-wait-ms="summary.by_category.user?.ms" :pricing="summary.pricing" />
+      <KpiRow :totals="summary.totals" :user-wait-ms="summary.by_category.user?.ms" :pricing="summary.pricing" :usage-note="usageNote(summary.by_provider)" :tools-untimed="summary.totals.tool_calls > 0 && Object.values(summary.by_category).every((c) => c.calls <= (c.untimed ?? 0))" />
 
       <CalendarHeat
         :daily="(calSummary ?? summary).daily"

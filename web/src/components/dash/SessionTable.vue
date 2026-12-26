@@ -22,7 +22,7 @@ const { sort, sorted } = useSort(
   rows,
   {
     title: (r) => r.title ?? '',
-    cost: (r) => r.s.cost_usd,
+    cost: (r) => r.cost,
     turns: (r) => r.s.turns,
     tokens: (r) => r.tokens,
     tools: (r) => r.s.tool_calls,
@@ -85,7 +85,7 @@ const td = 'py-1.5 pl-4 text-right num'
                 <span class="shrink-0 text-xs ink-soft @max-md:hidden" v-tooltip="r.project.path">{{ r.project.label }}</span>
               </div>
             </td>
-            <td :class="[td, 'font-medium']">{{ fmtMoneyExact(r.s.cost_usd) }}</td>
+            <td :class="[td, 'font-medium']">{{ fmtMoneyExact(r.cost) }}</td>
             <td :class="td">{{ fmtInt(r.s.turns) }}</td>
             <td :class="[td, '@max-md:hidden']" v-tooltip="fmtInt(r.tokens)">{{ fmtBig(r.tokens) }}</td>
             <td :class="[td, '@max-lg:hidden']">{{ fmtInt(r.s.tool_calls) }}</td>

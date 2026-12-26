@@ -5,7 +5,7 @@ import { forest } from './agents'
 import type { PricedSessionRow, PricedSummary } from './pricing'
 import { projectOf } from './project'
 import { localDate } from './summaryModel'
-import { totalTokens } from './tokens'
+import { totalTokens, untimedShare, withoutUsage } from './tokens'
 import type {
   FunFact,
   FunFactId,
@@ -26,11 +26,13 @@ const MAX_FACTS = 6
 const sum = (xs: readonly number[]) => xs.reduce((a, x) => a + x, 0)
 /** 分母是 0 时算 0：稀疏的年份不能冒出 NaN */
 const ratio = (a: number, b: number) => (b > 0 ? a / b : 0)
+/** 一多半的步没有时间记录（Copilot Chat）：加出来的工作时间没有意义，当作没有 */
+const mostlyUntimed = (x: { by_model: PricedSummary['by_model'] }) => untimedShare(x.by_model) > 0.5
 const activeMs = (x: { model_ms: number; tool_ms: number }) => x.model_ms + x.tool_ms
 /** 单个会话干了多久：同时跑的工具各计各的，加起来会超过实际经过的时间，所以以墙钟为上限 */
 const workedMs = (x: { model_ms: number; tool_ms: number; wall_ms: number }) => Math.min(activeMs(x), x.wall_ms)
 /** 全年 agent 干活的时间：工具时间里有一部分是在等人回答（user 类），那时没在干活 */
-const workingMs = (s: PricedSummary) => Math.max(0, activeMs(s.totals) - (s.by_category.user?.ms ?? 0))
+const workingMs = (s: PricedSummary) => mostlyUntimed(s) ? 0 : Math.max(0, activeMs(s.totals) - (s.by_category.user?.ms ?? 0))
 
 // ---- 日期：只在日期串上按 UTC 算，夏令时切换的那天（23 或 25 小时）也不会多一天少一天 ----
 
@@ -220,6 +222,7 @@ const record = (r: PricedSessionRow, value: number): SessionRecord => ({ id: r.i
 function buildRecords(rows: PricedSessionRow[], bySession: Map<string, SessionInfo>): YearReport['records'] {
   const rowById = new Map(rows.map((r) => [r.id, r]))
   const tops = rows.filter((r) => !r.parent_session)
+  const timed = (value: (r: PricedSessionRow) => number) => (r: PricedSessionRow) => (mostlyUntimed(r) ? 0 : value(r))
 
   // 纪录先在人开的会话里找，一个都没有才轮到子 agent
   const best = (value: (r: PricedSessionRow) => number): SessionRecord | null => {
@@ -228,10 +231,10 @@ function buildRecords(rows: PricedSessionRow[], bySession: Map<string, SessionIn
   }
 
   return {
-    longest: best(workedMs),
+    longest: best(timed(workedMs)),
     biggest: best((r) => totalTokens(r.tokens)),
     mostAgents: mostAgents(rowById, bySession),
-    longestTurn: best((r) => r.longest_turn_ms),
+    longestTurn: best(timed((r) => r.longest_turn_ms)),
   }
 }
 
@@ -330,6 +333,7 @@ export function buildYearReport(
   const activeDays = days.filter((d) => d.turns > 0).length
 
   const tokens = totalTokens(s.totals.tokens)
+  const unrecorded = withoutUsage(s.by_provider)
   const models = new Map(
     Object.entries(s.by_model)
       .filter(([m, a]) => isRealModel(m) && totalTokens(a.tokens) > 0)
@@ -360,8 +364,10 @@ export function buildYearReport(
       outputTokens: s.totals.tokens.output,
       cost_usd: s.totals.cost_usd,
       unpricedTokens: s.totals.unpriced_tokens,
+      withoutUsage: unrecorded,
       stalePrices: s.pricing === 'snapshot',
       active_ms: workingMs(s),
+      untimed: untimedShare(s.by_model),
       activeDays,
       projects: projects.size,
       models: models.size,
@@ -377,7 +383,10 @@ export function buildYearReport(
     busiestOutweighs: busiestOutweighs(days),
     rhythm: buildRhythm(s),
     models: rank(models, tokens),
-    providers: rank(Object.entries(s.by_provider).map(([p, a]) => [p, totalTokens(a.tokens)] as const), tokens),
+    providers: [
+      ...rank(Object.entries(s.by_provider).map(([p, a]) => [p, totalTokens(a.tokens)] as const), tokens),
+      ...unrecorded.map((name) => ({ name, value: 0, share: 0 })),
+    ],
     tools: rank(tools, sum(tools.map(([, n]) => n))),
     programs: rank(programs, sum(programs.map(([, n]) => n))),
     skills: rank(skills, sum(skills.map(([, n]) => n))),

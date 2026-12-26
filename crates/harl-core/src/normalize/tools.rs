@@ -1,5 +1,5 @@
 //! 工具名 → 类别。各 harness 的名字不同（`Bash` / `bash` / `powershell`，`Read` / `read_file`），
-//! 按功能归到同一类，统计和 UI 才能跨 harness 比。名字大小写不敏感；`mcp__*` 一律是 mcp。
+//! 按功能归到同一类，统计和 UI 才能跨 harness 比。名字大小写不敏感；`mcp__*`（Copilot Chat 是 `mcp_*`）一律是 mcp。
 //! 名单来自对本机全部会话的统计（2026-09），没见过的归 other。
 
 use serde_json::Value;
@@ -26,6 +26,14 @@ const TABLE: &[(&str, ToolCategory)] = &[
     ("job_output", Shell),
     ("exec", Shell),
     ("local_shell", Shell),
+    ("run_in_terminal", Shell),
+    ("get_terminal_output", Shell),
+    ("run_tests", Shell),
+    ("runtests", Shell),
+    ("run_vs_code_task", Shell),
+    ("install_python_packages", Shell),
+    ("configure_python_environment", Shell),
+    ("create_virtual_environment", Shell),
     ("container.exec", Shell),
     // 读文件
     ("read", Read),
@@ -34,6 +42,8 @@ const TABLE: &[(&str, ToolCategory)] = &[
     ("view_image", Read),
     ("read_image", Read),
     ("view", Read),
+    ("get_errors", Read),
+    ("get_changed_files", Read),
     // 改文件
     ("edit", Edit),
     ("multiedit", Edit),
@@ -43,6 +53,11 @@ const TABLE: &[(&str, ToolCategory)] = &[
     ("apply_patch", Edit),
     ("write_file", Edit),
     ("create_file", Edit),
+    ("insert_edit_into_file", Edit),
+    ("replace_string_in_file", Edit),
+    ("multi_replace_string_in_file", Edit),
+    ("vscode_editfile_internal", Edit),
+    ("create_directory", Edit),
     // 也能只读（command: view），按名字只能归一类；web 的文件活动会再看参数
     ("str_replace_editor", Edit),
     ("str_replace_based_edit_tool", Edit),
@@ -56,15 +71,21 @@ const TABLE: &[(&str, ToolCategory)] = &[
     ("ls", Search),
     ("file_search", Search),
     ("grep_search", Search),
+    ("semantic_search", Search),
+    ("list_code_usages", Search),
     // 网络
     ("webfetch", Web),
     ("websearch", Web),
     ("web_fetch", Web),
     ("web_search", Web),
+    ("fetch_webpage", Web),
+    ("vscode_fetchwebpage_internal", Web),
+    ("open_simple_browser", Web),
     ("image_generation", Web),
     // 子 agent 与后台任务
     ("agent", Agent),
     ("run_subagent", Agent),
+    ("runsubagent", Agent),
     ("subagenthandback", Agent),
     ("sendmessage", Agent),
     ("listagents", Agent),
@@ -81,6 +102,7 @@ const TABLE: &[(&str, ToolCategory)] = &[
     ("askuserquestion", User),
     ("request_user_input", User),
     ("ask_user_question", User),
+    ("vscode_askquestions", User),
     ("request_user_input_async", User),
     ("senduserfile", User),
     ("artifact", User),
@@ -95,6 +117,9 @@ const TABLE: &[(&str, ToolCategory)] = &[
     ("exitworktree", Meta),
     ("todowrite", Meta),
     ("todo_write", Meta),
+    ("manage_todo_list", Meta),
+    ("tool_search", Meta),
+    ("memory", Meta),
     ("update_plan", Meta),
     ("sleep", Meta),
     ("set_workspace", Meta),
@@ -111,7 +136,7 @@ const TABLE: &[(&str, ToolCategory)] = &[
 ];
 
 pub fn categorize(name: &str) -> ToolCategory {
-    if name.starts_with("mcp__") {
+    if name.starts_with("mcp_") {
         return Mcp;
     }
     let lower = name.to_ascii_lowercase();
