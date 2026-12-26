@@ -204,10 +204,12 @@ export function paintGalaxy(g: CanvasRenderingContext2D, stars: YearStar[], o: G
     })
     // 钟点沿着 12 点方向写在各自的圈上，描一圈底色，压在星上也认得出
     g.fillStyle = o.colors.fg2
-    g.font = `500 ${Math.round(l.size * 0.82)}px ${l.family}`
+    // 圆盘小的时候圈距也小，字跟着收，不然几个钟点会连成一串
+    const size = Math.min(l.size * 0.82, ((o.outer - o.inner) / HOURS.length) * 0.5)
+    g.font = `500 ${size}px ${l.family}`
     g.lineJoin = 'round'
     g.strokeStyle = o.colors.bg
-    g.lineWidth = l.size * 0.35
+    g.lineWidth = size * 0.35
     for (const h of HOURS) {
       const d = depthOf(o, h)
       // 贴着圆心或最外圈的会和别的字挤在一起
