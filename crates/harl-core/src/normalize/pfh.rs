@@ -22,6 +22,7 @@ pub static PROVIDER: Provider = Provider {
     new: |path| Box::new(Normalizer::new(path)),
     superseded_by: |_| Vec::new(),
     mirror_id: |_| None,
+    unfold: None,
 };
 
 /// 从 ~/.pfh 出发，顺着每个 agent 目录的 sessions-meta.json 里记的 workspace 找下去，直到没有新的

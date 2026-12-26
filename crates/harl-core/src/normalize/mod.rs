@@ -2,9 +2,13 @@
 //!
 //! 一个 provider 要回答三件事：哪些文件是我的（`owns`）、默认去哪找（`default_roots`）、
 //! 怎么逐行归一化（`new`）。加一个 harness 只需在 `PROVIDERS` 里加一项。
+//!
+//! normalizer 总是一行一事件。原文不是这样的（整个会话一个 JSON、增量日志）由 `unfold` 先改写成一行一事件，
+//! 事件的 seq 是改写后的行号。
 
 pub mod claude;
 pub mod codex;
+pub mod copilot;
 pub mod dsh;
 pub mod homes;
 pub mod pfh;
@@ -38,6 +42,8 @@ pub struct Provider {
     superseded_by: fn(&str) -> Vec<String>,
     /// 会在同一台机器上被整份镜像到别的路径时，给出认镜像用的会话 id；不会的给 None
     mirror_id: fn(&str) -> Option<String>,
+    /// 原文不是一行一事件的，把整份原文改写成一行一事件；原文就是的给 None
+    unfold: Option<fn(Vec<Line>) -> Vec<Line>>,
 }
 
 impl Provider {
@@ -45,9 +51,23 @@ impl Provider {
     pub fn normalizer(&self, path: &str) -> Box<dyn LineNormalizer + Send> {
         (self.new)(path)
     }
+
+    /// 快照的全部原文 → 喂给 normalizer 的行。读了整份快照的都要过一遍它
+    pub fn unfold(&self, raw: Vec<Line>) -> Vec<Line> {
+        match self.unfold {
+            Some(f) => f(raw),
+            None => raw,
+        }
+    }
+
+    /// 原文是不是一行一事件：是的话才能只读开头几行、只读某一行、只读追加的行
+    pub fn by_line(&self) -> bool {
+        self.unfold.is_none()
+    }
 }
 
-pub static PROVIDERS: &[Provider] = &[pfh::PROVIDER, dsh::PROVIDER, codex::PROVIDER, claude::PROVIDER];
+pub static PROVIDERS: &[Provider] =
+    &[pfh::PROVIDER, dsh::PROVIDER, codex::PROVIDER, claude::PROVIDER, copilot::PROVIDER];
 
 /// `source` 已是 `/` 分隔的绝对路径（见 store::source_key）
 pub fn provider_of(source: &str) -> Option<&'static Provider> {
@@ -131,6 +151,8 @@ pub struct PathAgent {
     pub run: Option<Run>,
     /// 路径上看得出的工作目录（pfh 开发版的日志就在 workspace 下面）；内容里写了 cwd 的以内容为准
     pub cwd: Option<String>,
+    /// 工作目录记在旁边的另一个文件里（Copilot Chat 的 workspace.json）：它的 source
+    pub cwd_from: Option<String>,
 }
 
 /// agent 的类别。序列化成小写字符串（`main`、`subagent`……，`Other` 原样）
@@ -145,11 +167,18 @@ pub enum AgentKind {
     Workflow,
     /// workflow 的运行日志，不是对话
     Journal,
+    /// 一句话都没说过的会话，不进列表
+    Empty,
     /// provider 自己的类别：Codex 的 `review`、dsh 文件头的 `origin`
     Other(String),
 }
 
 impl AgentKind {
+    /// 是不是对话：workflow 的运行日志、空会话不是，不进会话列表
+    pub fn is_session(&self) -> bool {
+        !matches!(self, Self::Journal | Self::Empty)
+    }
+
     pub fn as_str(&self) -> &str {
         match self {
             Self::Main => "main",
@@ -157,6 +186,7 @@ impl AgentKind {
             Self::Fork => "fork",
             Self::Workflow => "workflow",
             Self::Journal => "journal",
+            Self::Empty => "empty",
             Self::Other(s) => s,
         }
     }
@@ -170,6 +200,7 @@ impl From<&str> for AgentKind {
             "fork" => Self::Fork,
             "workflow" => Self::Workflow,
             "journal" => Self::Journal,
+            "empty" => Self::Empty,
             _ => Self::Other(s.to_string()),
         }
     }
@@ -308,6 +339,11 @@ const AUTOMATIC: &[&str] = &[
     "[Workflow harness",
     // Codex 同意计划的按钮
     "Implement the plan.",
+    // Copilot Chat 的「继续 / 重试 / 暂停」按钮、后台终端的通知
+    "@agent Continue",
+    "@agent Try Again",
+    "@agent Pause",
+    "[Terminal ",
 ];
 
 /// user 文字里人自己打的部分：去掉 IDE 插件带的上下文，去掉行首整块的 `<tag>…</tag>`（harness 塞的提醒、粘贴块）
@@ -334,7 +370,7 @@ fn first_line(s: &str) -> Option<String> {
     s.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("[Image")).map(str::to_string)
 }
 
-/// 把一个快照的每一行变成事件，交给 sink。不丢行：空行和解析不了的半行也各是一个 Meta 事件。
+/// 把一个快照的每一行（`Provider::unfold` 过的）变成事件，交给 sink。不丢行：空行和解析不了的半行也各是一个 Meta 事件。
 pub fn normalize(provider: &Provider, path: &str, lines: &[Line], sink: impl FnMut(Event) -> Result<()>) -> Result<()> {
     normalize_from(provider, path, 0, lines, sink)
 }
@@ -400,11 +436,11 @@ pub fn xml_tag<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     Some(text[i..i + j].trim()).filter(|s| !s.is_empty())
 }
 
-/// 文件名去掉 .jsonl（以及压缩后缀）
+/// 文件名去掉 .jsonl / .json（以及压缩后缀）
 pub fn file_stem(path: &str) -> &str {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     let name = name.strip_suffix(".zstd").or_else(|| name.strip_suffix(".zst")).unwrap_or(name);
-    name.strip_suffix(".jsonl").unwrap_or(name)
+    name.strip_suffix(".jsonl").or_else(|| name.strip_suffix(".json")).unwrap_or(name)
 }
 
 /// 所在目录名（dsh 这种一个会话一个目录的）
@@ -530,6 +566,7 @@ pub fn run(provider: &Provider, path: &str, lines: &[&str]) -> Vec<Event> {
             (crate::hash::hash(&b), b)
         })
         .collect();
+    let lines = provider.unfold(lines);
     let mut out = Vec::new();
     normalize(provider, path, &lines, |ev| {
         out.push(ev);

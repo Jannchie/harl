@@ -73,6 +73,9 @@ pub struct ModelAgg {
     pub steps: u32,
     pub tokens: Tokens,
     pub model_ms: u64,
+    /// 其中不知道用了多久的步（没进 model_ms）：算每步平均时长时不算它们
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub untimed: u32,
 }
 
 impl ModelAgg {
@@ -80,6 +83,7 @@ impl ModelAgg {
         self.steps += o.steps;
         self.tokens.add(&o.tokens);
         self.model_ms += o.model_ms;
+        self.untimed += o.untimed;
     }
 }
 
@@ -89,6 +93,9 @@ pub struct ToolAgg {
     pub calls: u32,
     pub failures: u32,
     pub ms: u64,
+    /// 其中不知道用了多久的调用（没进 ms）：算平均时长时不算它们
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub untimed: u32,
     /// 最后一次调用结果的时间
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_ts: Option<DateTime<Utc>>,
@@ -103,6 +110,7 @@ impl ToolAgg {
         self.calls += o.calls;
         self.failures += o.failures;
         self.ms += o.ms;
+        self.untimed += o.untimed;
         self.last_ts = self.last_ts.max(o.last_ts);
         self.sessions += o.sessions;
     }
@@ -318,7 +326,7 @@ impl Signals {
 }
 
 /// SessionStats 的口径版本：本文件的算法或任何 normalizer 的输出口径变了就 +1，index.db 里按 tree 缓存的旧统计自动作废
-pub const STATS_VERSION: u32 = 23;
+pub const STATS_VERSION: u32 = 24;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct SessionStats {
@@ -575,11 +583,13 @@ impl Folder {
                             }
                         }
                     }
+                    let timed = start.is_some() && ev.ts.is_some() && !ev.backfilled;
                     let one = ToolAgg {
                         category: cat,
                         calls: 1,
                         failures: failed as u32,
-                        ms: if ev.backfilled { 0 } else { ms_between(start, ev.ts) },
+                        ms: if timed { ms_between(start, ev.ts) } else { 0 },
+                        untimed: !timed as u32,
                         last_ts: ev.ts,
                         sessions: 0,
                     };
@@ -632,7 +642,8 @@ impl Folder {
             self.out.last_user = Some(one_line(t, LAST_USER_CHARS));
         }
 
-        if clock_ts.is_some() {
+        // 结果没记时间（Copilot Chat）：下一步是从什么时候开始的就不知道了
+        if clock_ts.is_some() || ev.kind == Kind::ToolResult {
             self.last_ts = clock_ts;
         }
     }
@@ -695,7 +706,12 @@ impl TurnAcc {
 /// 一步结束：tokens、模型时间记到 turn 和会话两级。费用不在这里算：web 端用 llm-pricing 按 (model, tokens, 时间窗) 折算
 fn finish_step(turn: &mut TurnStat, out: &mut SessionStats, mixes: &mut Vec<StepMix>, s: StepAcc) {
     let model = s.model.unwrap_or_else(|| "unknown".into());
-    let mut agg = ModelAgg { steps: 1, model_ms: ms_between(s.prev_ts, s.last_ts), ..Default::default() };
+    let mut agg = ModelAgg {
+        steps: 1,
+        model_ms: ms_between(s.prev_ts, s.last_ts),
+        untimed: (s.prev_ts.is_none() || s.last_ts.is_none()) as u32,
+        ..Default::default()
+    };
     if let Some(u) = &s.usage {
         agg.tokens.add_usage(u);
     }

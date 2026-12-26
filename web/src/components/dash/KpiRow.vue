@@ -4,14 +4,18 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PricedTotals as SummaryTotals, PricingSource } from '../../lib/pricing'
 import { fmtBig, fmtInt, fmtMoney, fmtMoneyExact, fmtMs, fmtPct, tn } from '../../lib/format'
-import { cacheHitRate, promptTokens as promptOf, totalTokens } from '../../lib/tokens'
+import { cacheHitRate, noUsage, promptTokens as promptOf, totalTokens } from '../../lib/tokens'
 
 // 一块只说三件事：是什么、多少、一句最要紧的补充。口径说明放在悬停提示里，不占版面。
 const props = defineProps<{
   totals: SummaryTotals
+  /** 哪些来源没留下用量（summaryModel.usageNote），写在费用和 tokens 旁边 */
+  usageNote?: string | null
   /** by_category.user.ms：工具时间里在等人回答的部分 */
   userWaitMs?: number
   pricing?: PricingSource
+  /** 工具调用一次都没记下用了多久 */
+  toolsUntimed?: boolean
 }>()
 
 const { t } = useI18n()
@@ -36,32 +40,35 @@ interface Kpi {
 
 const kpis = computed<Kpi[]>(() => {
   const totals = props.totals
+  const unknown = noUsage(totals)
+  const note = unknown ? t('common.noUsage') : (props.usageNote ?? undefined)
+  const withNote = (title: string) => (note ? `${note}\n\n${title}` : title)
   const priceSrc = props.pricing === 'snapshot' ? t('dash.kpi.priceSnapshot') : t('dash.kpi.priceLive')
   return [
     {
       key: 'cost',
       icon: 'i-jannchie-currency-dollar',
       label: t('dash.kpi.cost'),
-      value: fmtMoney(totals.cost_usd),
-      sub: totals.unpriced_steps > 0 ? tn('dash.kpi.unpriced', totals.unpriced_steps) : undefined,
+      value: fmtMoney(unknown ? null : totals.cost_usd),
+      sub: totals.unpriced_steps > 0 ? tn('dash.kpi.unpriced', totals.unpriced_steps) : note,
       // 未定价的 tokens 占到 1% 以上，总费用才明显偏低，这时才标黄
       subTone: totals.unpriced_tokens > 0.01 * totalTokens(totals.tokens) ? 'ink-warning' : undefined,
-      title: t('dash.kpi.costTitle', { exact: fmtMoneyExact(totals.cost_usd), src: priceSrc }),
+      title: withNote(t('dash.kpi.costTitle', { exact: fmtMoneyExact(unknown ? null : totals.cost_usd), src: priceSrc })),
     },
     {
       key: 'tokens',
       icon: 'i-jannchie-sigma',
       label: 'tokens',
-      value: fmtBig(totalTokens(totals.tokens)),
+      value: fmtBig(unknown ? null : totalTokens(totals.tokens)),
       // 输入含缓存读写，输入 + 输出 = 总数
-      sub: t('dash.kpi.tokensSub', { input: fmtBig(promptTokens.value), output: fmtBig(totals.tokens.output) }),
-      title: t('dash.kpi.tokensTitle', {
+      sub: unknown ? undefined : t('dash.kpi.tokensSub', { input: fmtBig(promptTokens.value), output: fmtBig(totals.tokens.output) }),
+      title: unknown ? t('common.noUsage') : withNote(t('dash.kpi.tokensTitle', {
         prompt: fmtInt(promptTokens.value),
         input: fmtInt(totals.tokens.input),
         read: fmtInt(totals.tokens.cache_read),
         write: fmtInt(totals.tokens.cache_write),
         output: fmtInt(totals.tokens.output),
-      }),
+      })),
     },
     {
       key: 'cache',
@@ -81,7 +88,7 @@ const kpis = computed<Kpi[]>(() => {
       icon: 'i-jannchie-hourglass',
       label: t('common.metric.wall'),
       value: fmtMs(totals.wall_ms),
-      sub: t('dash.kpi.wallSub', { model: fmtPct(share(totals.model_ms), 0), tool: fmtPct(share(totals.tool_ms), 0) }),
+      sub: t('dash.kpi.wallSub', { model: fmtPct(share(totals.model_ms), 0), tool: fmtPct(props.toolsUntimed ? null : share(totals.tool_ms), 0) }),
       title: props.userWaitMs
         ? t('dash.kpi.wallTitleWait', { model: fmtMs(totals.model_ms), tool: fmtMs(totals.tool_ms), wait: fmtMs(props.userWaitMs) })
         : t('dash.kpi.wallTitle', { model: fmtMs(totals.model_ms), tool: fmtMs(totals.tool_ms) }),

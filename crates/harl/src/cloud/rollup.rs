@@ -255,7 +255,7 @@ mod tests {
     }
 
     fn turn(ts: Option<&str>, model: &str, input: u64) -> TurnStat {
-        let agg = ModelAgg { steps: 1, tokens: Tokens { input, ..Default::default() }, model_ms: 10 };
+        let agg = ModelAgg { steps: 1, tokens: Tokens { input, ..Default::default() }, model_ms: 10, untimed: 0 };
         TurnStat {
             ts: ts.map(at),
             steps: 1,

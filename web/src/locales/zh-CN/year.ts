@@ -10,6 +10,7 @@ export default {
     sessions: '个会话',
     sessionsSub: '个会话，其中 {sub} 个是子 agent',
     active: 'agent 工作时间，并行时分别累计',
+    untimed: '不含没有时间记录的步骤（{pct}）',
     cost: '按 API 官方价折算',
     unpriced: '未计入 {tokens} tokens，缺少价格数据',
     turns: '{n} 轮对话',
@@ -19,6 +20,7 @@ export default {
   },
   calendar: {
     busiest: '{date}用量最高',
+    busiestTurns: '{date}轮数最多',
     busiestBody: '{tokens} tokens，{turns}，agent 工作 {time}。',
     outweighs: '超过{from}到{to}的总和。',
     months: '每月 tokens',

@@ -6,7 +6,7 @@ import { modelLabel, type PricedModelAgg as ModelAgg } from '../../lib/pricing'
 import { fmtBig, fmtInt, fmtMoneyExact, fmtMs, fmtPct } from '../../lib/format'
 import { useChartTheme } from '../../lib/chartTheme'
 import { modelOrder, modelPalette } from '../../lib/summaryModel'
-import { cacheHitRate } from '../../lib/tokens'
+import { avgMs, cacheHitRate, noUsage } from '../../lib/tokens'
 import { useSort } from '../../lib/sort'
 import DashCard from './DashCard.vue'
 import SortTh from './SortTh.vue'
@@ -22,10 +22,11 @@ const rows = computed(() =>
     return {
       name,
       m,
+      unknown: noUsage(m),
       color: pal.value.slots.includes(name) ? pal.value.color(name) : null,
       hit: cacheHitRate(m.tokens),
-      perStep: m.steps > 0 ? m.model_ms / m.steps : null,
-      share: props.totalCost > 0 ? m.cost_usd / props.totalCost : null,
+      perStep: avgMs(m.model_ms, m.steps, m.untimed),
+      share: props.totalCost > 0 && !noUsage(m) ? m.cost_usd / props.totalCost : null,
     }
   }),
 )
@@ -34,18 +35,18 @@ const { sort, sorted } = useSort(
   {
     name: (r) => modelLabel(r.name),
     steps: (r) => r.m.steps,
-    input: (r) => r.m.tokens.input,
-    output: (r) => r.m.tokens.output,
-    cr: (r) => r.m.tokens.cache_read,
-    cw: (r) => r.m.tokens.cache_write,
+    input: (r) => (r.unknown ? null : r.m.tokens.input),
+    output: (r) => (r.unknown ? null : r.m.tokens.output),
+    cr: (r) => (r.unknown ? null : r.m.tokens.cache_read),
+    cw: (r) => (r.unknown ? null : r.m.tokens.cache_write),
     hit: (r) => r.hit,
-    cost: (r) => (r.m.unpriced ? null : r.m.cost_usd),
+    cost: (r) => (r.m.unpriced || r.unknown ? null : r.m.cost_usd),
     perStep: (r) => r.perStep,
   },
   'cost',
 )
 const sum = computed(() => {
-  const z = { steps: 0, input: 0, output: 0, cr: 0, cw: 0, cost: 0, ms: 0 }
+  const z = { steps: 0, input: 0, output: 0, cr: 0, cw: 0, cost: 0, ms: 0, untimed: 0 }
   for (const r of rows.value) {
     z.steps += r.m.steps
     z.input += r.m.tokens.input
@@ -54,9 +55,11 @@ const sum = computed(() => {
     z.cw += r.m.tokens.cache_write
     z.cost += r.m.cost_usd
     z.ms += r.m.model_ms
+    z.untimed += r.m.untimed ?? 0
   }
   return z
 })
+const allUnknown = computed(() => rows.value.every((r) => r.unknown))
 
 // 数字格 / 合计行共用的几组类
 const td = 'py-1.5 pl-4 text-right num'
@@ -99,6 +102,11 @@ const foot = 'border-t border-line py-2'
               >
             </td>
             <td :class="td">{{ fmtInt(r.m.steps) }}</td>
+            <template v-if="r.unknown">
+              <td v-for="k in 6" :key="k" :class="[td, 'ink-soft']" v-tooltip="t('common.noUsage')">–</td>
+              <td :class="td" />
+            </template>
+            <template v-else>
             <td :class="td" v-tooltip="fmtInt(r.m.tokens.input)">{{ fmtBig(r.m.tokens.input) }}</td>
             <td
               :class="td"
@@ -116,6 +124,7 @@ ${t('cards.modelTable.cacheWrite1hPart', { n: fmtInt(r.m.tokens.cache_write_1h) 
               {{ r.m.unpriced ? '—' : fmtMoneyExact(r.m.cost_usd) }}
             </td>
             <td :class="[td, 'ink-soft']">{{ r.m.unpriced ? '' : fmtPct(r.share, 1) }}</td>
+            </template>
             <td :class="[td, 'rounded-r-lg pr-1']">{{ fmtMs(r.perStep) }}</td>
           </tr>
         </tbody>
@@ -123,16 +132,13 @@ ${t('cards.modelTable.cacheWrite1hPart', { n: fmtInt(r.m.tokens.cache_write_1h) 
           <tr class="font-medium">
             <td :class="foot" class="pl-1">{{ t('common.metric.total') }}</td>
             <td :class="[td, foot]">{{ fmtInt(sum.steps) }}</td>
-            <td :class="[td, foot]">{{ fmtBig(sum.input) }}</td>
-            <td :class="[td, foot]">{{ fmtBig(sum.output) }}</td>
-            <td :class="[td, foot]">{{ fmtBig(sum.cr) }}</td>
-            <td :class="[td, foot]">{{ fmtBig(sum.cw) }}</td>
+            <td v-for="(n, i) in [sum.input, sum.output, sum.cr, sum.cw]" :key="i" :class="[td, foot]">{{ fmtBig(allUnknown ? null : n) }}</td>
             <td :class="[td, foot]">
               {{ fmtPct(sum.input + sum.cr + sum.cw > 0 ? sum.cr / (sum.input + sum.cr + sum.cw) : null) }}
             </td>
-            <td :class="[td, foot]">{{ fmtMoneyExact(sum.cost) }}</td>
+            <td :class="[td, foot]">{{ fmtMoneyExact(allUnknown ? null : sum.cost) }}</td>
             <td :class="[td, foot]"></td>
-            <td :class="[td, foot, 'pr-1']">{{ fmtMs(sum.steps > 0 ? sum.ms / sum.steps : null) }}</td>
+            <td :class="[td, foot, 'pr-1']">{{ fmtMs(avgMs(sum.ms, sum.steps, sum.untimed)) }}</td>
           </tr>
         </tfoot>
       </table>

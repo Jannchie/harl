@@ -1092,7 +1092,8 @@ fn windows_workdir(input: &Value) -> bool {
 /// 一次 shell 工具调用用到的程序（去重，主程序在前）；不是 shell 调用、拿不到命令就空
 ///
 /// 认的形状：Claude Code / pfh / dsh 的 `bash`（`command`）、`PowerShell` / `pwsh`（`command`）、
-/// Codex 的 `shell`（`command` 是 argv）、`shell_command`（`command`）、`exec_command`（`cmd`），dsh 的 `run_code`
+/// Codex 的 `shell`（`command` 是 argv）、`shell_command`（`command`）、`exec_command`（`cmd`），dsh 的 `run_code`，
+/// Copilot Chat 的 `run_in_terminal`（`command`；调用参数里没有是哪种 shell，按 bash 解析）
 pub fn programs_of_call(tool: &str, input: Option<&Value>) -> Vec<String> {
     let name = tool.to_ascii_lowercase();
     if name == "run_code" {
@@ -1115,7 +1116,7 @@ pub fn programs_of_call(tool: &str, input: Option<&Value>) -> Vec<String> {
         "bash" | "shell" | "exec" if input.get("command").is_some_and(Value::is_array) => argv_programs(input),
         "bash" | "exec" => str_of(input, "command").map(|c| programs(c, Dialect::Bash)).unwrap_or_default(),
         "powershell" | "pwsh" => str_of(input, "command").map(|c| programs(c, Dialect::Pwsh)).unwrap_or_default(),
-        "shell" | "shell_command" | "exec_command" => {
+        "shell" | "shell_command" | "exec_command" | "run_in_terminal" => {
             let d = if windows_workdir(input) { Dialect::Pwsh } else { Dialect::Bash };
             str_of(input, "command").or_else(|| str_of(input, "cmd")).map(|c| programs(c, d)).unwrap_or_default()
         }

@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::Result;
 
-use harl_core::normalize;
-use harl_core::store::{Reader, Store};
+use harl_core::normalize::{self, Provider};
+use harl_core::store::{Line, Reader, Record, Store};
 
 use super::{At, Candidate, Hit, Part, index, tokens};
 
@@ -57,7 +57,7 @@ fn content(store: &Store, reader: &mut Reader<'_>, id: &str, seq: u32, part: Par
     let mut out = Vec::new();
     if let Some(rec) = store.record_by_tree(id)?
         && let Some(provider) = normalize::by_name(&rec.provider)
-        && let Some(line) = reader.line(&rec, seq)?
+        && let Some(line) = line(reader, provider, &rec, seq)?
     {
         normalize::normalize_from(provider, &rec.source, seq, &[line], |ev| {
             out = index::texts(&ev).into_iter().filter(|(p, _)| *p == part).flat_map(|(_, t)| t).collect();
@@ -65,6 +65,13 @@ fn content(store: &Store, reader: &mut Reader<'_>, id: &str, seq: u32, part: Par
         })?;
     }
     Ok(out)
+}
+
+fn line(reader: &mut Reader<'_>, provider: &Provider, rec: &Record, seq: u32) -> Result<Option<Line>> {
+    if provider.by_line() {
+        return reader.line(rec, seq);
+    }
+    Ok(provider.unfold(reader.lines(rec)?).into_iter().nth(seq as usize))
 }
 
 /// 几段文字里命中最集中的一处，切成普通 / 命中交替的几截

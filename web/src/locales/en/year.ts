@@ -12,6 +12,7 @@ export default {
     sessions: 'session | sessions',
     sessionsSub: 'session, {sub} run by subagents | sessions, {sub} of them run by subagents',
     active: 'of agent working time, parallel sessions added up',
+    untimed: 'Excludes steps with no recorded timing ({pct})',
     cost: 'at API list prices',
     unpriced: 'Excludes {tokens} tokens with no price data',
     turns: '{n} turn | {n} turns',
@@ -21,6 +22,7 @@ export default {
   },
   calendar: {
     busiest: '{date} had the highest usage',
+    busiestTurns: '{date} had the most turns',
     busiestBody: '{tokens} tokens, {turns}, and {time} of agent work.',
     outweighs: 'More than {from} to {to} combined.',
     months: 'Tokens by month',

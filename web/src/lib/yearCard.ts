@@ -33,7 +33,7 @@ export const CARD_COLORS: Record<CardOptions['scheme'], CardColors> = {
     fg2: '#a1a1aa',
     line: '#38383f',
     idle: '#5a5a63',
-    tone: { tool: '#e0a93b', accent: '#6aa6f8', user: '#9288d0', ok: '#4cc38a', other: '#6b6b70' },
+    tone: { tool: '#e0a93b', accent: '#6aa6f8', user: '#9288d0', ok: '#4cc38a', pink: '#cf6f96', other: '#6b6b70' },
   },
   light: {
     bg: '#ffffff',
@@ -41,7 +41,7 @@ export const CARD_COLORS: Record<CardOptions['scheme'], CardColors> = {
     fg2: '#4b4b54',
     line: '#d0d0d6',
     idle: '#a9a9b2',
-    tone: { tool: '#b06a08', accent: '#1d4ed8', user: '#6f63b8', ok: '#15803d', other: '#8f8f94' },
+    tone: { tool: '#b06a08', accent: '#1d4ed8', user: '#6f63b8', ok: '#15803d', pink: '#d9709a', other: '#8f8f94' },
   },
 }
 
@@ -273,7 +273,7 @@ const rowWidth = (p: Pen, row: LegendItem[]) => row.reduce((a, i) => a + legendW
 
 /** 颜色对应哪个 harness。一行放不下先去掉占比，再折成几行；图上有的颜色这里一定都有 */
 function legendRows({ p, r }: Scene, w: number): LegendItem[][] {
-  const items = (pct: boolean) => r.providers.map((v) => ({ text: providerName(v.name) + (pct ? ` ${fmtShare(v.share)}` : ''), color: CARD_COLORS.dark.tone[providerTone(v.name)] }))
+  const items = (pct: boolean) => r.providers.map((v) => ({ text: providerName(v.name) + (pct && v.value ? ` ${fmtShare(v.share)}` : ''), color: CARD_COLORS.dark.tone[providerTone(v.name)] }))
   const full = items(r.providers.length > 1)
   if (rowWidth(p, full) <= w) return full.length ? [full] : []
   const rows: LegendItem[][] = [[]]

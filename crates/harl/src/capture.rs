@@ -1,7 +1,8 @@
 //! capture：扫描会话文件、把变了的存进 store，以及后台模式下"会话文件有变化"的信号（`Changes`）。
 //! 存进去之后做什么（推远端、预热缓存）由调用方定，这里不管。
 
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -9,9 +10,9 @@ use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use notify::{EventKind, RecursiveMode, Watcher};
 use rust_i18n::t;
-use walkdir::WalkDir;
+use walkdir::{DirEntry, WalkDir};
 
-use harl_core::normalize::{self, homes};
+use harl_core::normalize::{self, copilot, homes};
 use harl_core::store::{self, Outcome, Store};
 
 use crate::term::{human_bytes, warn};
@@ -57,12 +58,27 @@ impl Roots {
     }
 }
 
-/// 递归找出所有会话文件（.jsonl 和 .jsonl.zstd，包含子 agent 目录），按 source 去重：同一个文件不管从哪个 root、用什么写法找到都只算一个
+/// 是不是要归档的文件：`.jsonl` 看名字就行；`.json` 到处都是，只收把会话存成 `.json` 的 provider 认的
+fn is_session_path(p: &Path) -> bool {
+    match p.file_name().and_then(|n| n.to_str()) {
+        Some(name) if name.ends_with(".json") => {
+            normalize::provider_of(&store::source_key(p)).is_some_and(|pr| !pr.by_line())
+        }
+        name => name.is_some_and(store::is_session_file),
+    }
+}
+
+/// 递归找出所有会话文件（.jsonl、.jsonl.zstd 和 Copilot Chat 的 .json，包含子 agent 目录），按 source 去重：
+/// 同一个文件不管从哪个 root、用什么写法找到都只算一个
 pub fn discover(roots: &[PathBuf]) -> Vec<Found> {
     let mut files: Vec<Found> = roots
         .iter()
-        .flat_map(|root| WalkDir::new(root).into_iter().filter_map(Result::ok))
-        .filter(|e| e.file_type().is_file() && e.file_name().to_str().is_some_and(store::is_session_file))
+        .flat_map(|root| {
+            // VS Code 的 workspaceStorage 里大多是别的扩展的东西，几万个文件，不进去翻
+            let wanted = |e: &DirEntry| !(e.file_type().is_dir() && copilot::is_unrelated_dir(&slashed(e.path())));
+            WalkDir::new(root).into_iter().filter_entry(wanted).filter_map(Result::ok)
+        })
+        .filter(|e| e.file_type().is_file() && is_session_path(e.path()))
         .filter_map(|e| {
             let source = store::source_key(e.path());
             match e.metadata() {
@@ -79,7 +95,14 @@ pub fn discover(roots: &[PathBuf]) -> Vec<Found> {
         .collect();
     files.sort_by(|a, b| a.source.cmp(&b.source));
     files.dedup_by(|a, b| a.source == b.source);
+    // workspace.json 只为知道会话的工作目录：没聊过天的 workspace 不要
+    let used: HashSet<String> = files.iter().filter_map(|f| copilot::workspace_file(&f.source)).collect();
+    files.retain(|f| !copilot::is_workspace_file(&f.source) || used.contains(&f.source));
     files
+}
+
+fn slashed(p: &Path) -> String {
+    normalize::slashed(&p.to_string_lossy())
 }
 
 /// 一次 capture 的结果
@@ -223,10 +246,38 @@ fn on_change(tx: mpsc::Sender<()>) -> impl notify::EventHandler {
         if matches!(ev.kind, EventKind::Access(_)) {
             return;
         }
-        let relevant =
-            ev.paths.iter().any(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(store::is_session_file));
-        if relevant {
+        if ev.paths.iter().any(|p| is_session_path(p)) {
             let _ = tx.send(());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// VS Code 的目录里只收会话，和真有会话的 workspace 的 workspace.json
+    #[test]
+    fn vscode_storage_is_filtered() {
+        let dir = std::env::temp_dir().join(format!("harl-vscode-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("Code/User/workspaceStorage");
+        for rel in [
+            "w1/workspace.json",
+            "w1/state.json",
+            "w1/chatSessions/s1.json",
+            "w1/chatSessions/s2.jsonl",
+            "w1/some.extension/data.jsonl",
+            "w2/workspace.json",
+        ] {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "{}").unwrap();
+        }
+        let files = discover(std::slice::from_ref(&root));
+        let base = store::source_key(&root);
+        let found: Vec<&str> = files.iter().filter_map(|f| f.source.strip_prefix(base.as_str())).collect();
+        assert_eq!(found, ["/w1/chatSessions/s1.json", "/w1/chatSessions/s2.jsonl", "/w1/workspace.json"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

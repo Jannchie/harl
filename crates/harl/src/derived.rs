@@ -53,6 +53,14 @@ fn stats_for(store: &Store, provider: &Provider, rec: &Record) -> Result<Session
     if let Some(s) = store.cached::<SessionStats>(STATS_KIND, stats::STATS_VERSION, &rec.tree)? {
         return Ok(s);
     }
+    if !provider.by_line() {
+        // 整份文件才能还原出一行一事件，会话头也要读全部：一次读出来两样都算
+        let lines = provider.unfold(store.reader().lines(rec)?);
+        head::keep(store, provider, rec, &lines);
+        let s = resume::stats_of(provider, &rec.source, &lines)?;
+        store.put_cached(STATS_KIND, stats::STATS_VERSION, &rec.tree, &s)?;
+        return Ok(s);
+    }
     let key = (rec.machine.clone(), rec.source.clone());
     // 拿出来算，算完放回去；两个线程同时算同一个源文件时，后到的那个从头算，结果一样
     let prev = resume_memo().as_mut().and_then(|m| m.remove(&key)).map(|(_, cp)| cp);

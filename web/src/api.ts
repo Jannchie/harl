@@ -1,7 +1,7 @@
 // 与 `harl serve` 的 JSON API 契约。类型对应 crates/harl-core/src/event.rs 里 Event 的 serde 形状：
 // snake_case；Option 为 None 的字段不出现；inferred / links 为空不出现；ext 总是存在。
 
-export type Provider = 'claude-code' | 'pfh' | 'dsh' | 'codex' | (string & {})
+export type Provider = 'claude-code' | 'pfh' | 'dsh' | 'codex' | 'copilot-chat' | (string & {})
 
 export interface Status {
   data_dir: string
@@ -182,6 +182,8 @@ export interface ModelAgg {
   steps: number
   tokens: Tokens
   model_ms: number
+  /** 其中不知道用了多久的步（没进 model_ms）；没有就不给 */
+  untimed?: number
 }
 
 /** 工具类别（后端按工具名归类；不同 harness 的 Bash / bash / PowerShell 都落到 shell） */
@@ -193,6 +195,8 @@ export interface ToolAgg {
   failures: number
   /** user 类别的 ms 是在等人回答，不是执行时间 */
   ms: number
+  /** 其中不知道用了多久的调用（没进 ms）；没有就不给 */
+  untimed?: number
   /** 最后一次调用结果的时间（RFC3339）；STATS_VERSION 14 起才有 */
   last_ts?: string
   /** 用过它的会话数：只有 summary 的范围聚合（Summary.by_tool）带，没有就是 0 */

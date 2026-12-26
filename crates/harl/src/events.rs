@@ -16,7 +16,7 @@ use harl_core::store::{Record, Store};
 pub fn each(store: &Store, rec: &Record, f: impl FnMut(Event) -> Result<()>) -> Result<()> {
     let provider =
         normalize::by_name(&rec.provider).with_context(|| t!("main.no_normalizer", provider = rec.provider))?;
-    let lines = store.reader().lines(rec)?;
+    let lines = provider.unfold(store.reader().lines(rec)?);
     normalize::normalize(provider, &rec.source, &lines, f)
 }
 

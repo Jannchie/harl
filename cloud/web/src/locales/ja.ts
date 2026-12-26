@@ -238,7 +238,7 @@ export default {
   },
   landing: {
     title: 'AI エージェントのログ保存と\n利用量の集計',
-    lead: 'Claude Code・Codex・pfh・dsh に対応し、トークン・費用・時間を集計します。ログとダッシュボードは手元のマシンに置かれます。',
+    lead: 'Claude Code・Codex・pfh・dsh・VS Code の Copilot Chat に対応し、トークン・費用・時間を集計します。ログとダッシュボードは手元のマシンに置かれます。',
     platform: 'プラットフォーム',
     makeCards: 'バッジとカードを作る',
     archiveTitle: 'エージェントが消すログを残す',

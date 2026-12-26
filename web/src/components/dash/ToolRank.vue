@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import type { ToolAgg } from '../../api'
 import { useChartTheme } from '../../lib/chartTheme'
 import { fmtAgo, fmtBig, fmtInt, fmtMs, fmtPct } from '../../lib/format'
+import { avgMs } from '../../lib/tokens'
 import { categoryColor, categoryLabel } from '../../lib/summaryModel'
 import { useSort } from '../../lib/sort'
 import SortTh from './SortTh.vue'
@@ -28,8 +29,8 @@ interface Row {
   calls: number
   failures: number
   failRate: number
-  avgMs: number
-  ms: number
+  avgMs: number | null
+  ms: number | null
   sessions: number
   last: string | null
 }
@@ -43,8 +44,9 @@ const all = computed<Row[]>(() =>
       calls: x.calls,
       failures: x.failures,
       failRate: x.calls > 0 ? x.failures / x.calls : 0,
-      avgMs: x.calls > 0 ? x.ms / x.calls : 0,
-      ms: x.ms,
+      avgMs: avgMs(x.ms, x.calls, x.untimed),
+      // 一次都不知道用了多久的，合计也不知道
+      ms: x.calls > (x.untimed ?? 0) ? x.ms : null,
       sessions: x.sessions ?? 0,
       last: x.last_ts ?? null,
     }))

@@ -294,6 +294,10 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
     let mut slowest: Vec<SlowTurn> = Vec::new();
 
     for Snapshot { rec, stats: s, head } in snapshots {
+        // 一轮都没有的（空会话、workflow 的运行日志）不贡献任何数字，它们的项目也不列进选项
+        if s.turn_stats.is_empty() {
+            continue;
+        }
         let repo = head.cwd.as_deref().and_then(repo_of);
         // 项目：在仓库里的按仓库（`git:` 开头），不在的按目录
         let project = project_of(repo.as_deref(), head.cwd.as_deref());
@@ -590,7 +594,7 @@ mod tests {
     use crate::testkit::two_sessions;
 
     fn agg(steps: u32, input: u64, ms: u64) -> ModelAgg {
-        ModelAgg { steps, tokens: Tokens { input, ..Default::default() }, model_ms: ms }
+        ModelAgg { steps, tokens: Tokens { input, ..Default::default() }, model_ms: ms, ..Default::default() }
     }
 
     fn turn() -> TurnStat {

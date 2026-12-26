@@ -84,6 +84,8 @@ export default {
   retry: 'Retry',
   loadFailed: 'Failed to load: {error}',
   listSep: ', ',
+  noUsage: 'No usage records',
+  usageExcludes: 'Excludes {names} (no usage records)',
   collapse: 'Collapse',
   metric: {
     input: 'Input',

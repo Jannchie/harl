@@ -52,7 +52,7 @@ const spans = computed(() => {
 
 <template>
   <section v-if="report.busiestDay">
-    <i18n-t keypath="year.calendar.busiest" tag="h2" scope="global" class="m-0 text-balance text-3xl font-medium leading-tight">
+    <i18n-t :keypath="report.busiestDay.tokens > 0 ? 'year.calendar.busiest' : 'year.calendar.busiestTurns'" tag="h2" scope="global" class="m-0 text-balance text-3xl font-medium leading-tight">
       <template #date>
         <RouterLink
           :to="dayLink(report.busiestDay.date)"
@@ -63,13 +63,15 @@ const spans = computed(() => {
       </template>
     </i18n-t>
     <p class="m-0 mt-3 max-w-xl text-pretty text-base leading-relaxed ink-muted num">
-      {{
+      <!-- 一年都没有用量记录时按轮数挑的这天，tokens 是未知 -->
+      <template v-if="report.busiestDay.tokens === 0">{{ tn('year.scale.turns', report.busiestDay.turns) }}</template>
+      <template v-else>{{
         t('year.calendar.busiestBody', {
           tokens: fmtBig(report.busiestDay.tokens),
           turns: tn('year.scale.turns', report.busiestDay.turns),
           time: fmtMs(report.busiestDay.active_ms),
         })
-      }}
+      }}</template>
       {{ outweighs }}
     </p>
 

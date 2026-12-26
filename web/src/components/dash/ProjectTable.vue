@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { fmtAgo, fmtBig, fmtInt, fmtMoneyExact, fmtMs, fmtPct, tn } from '../../lib/format'
 import type { PricedSessionRow } from '../../lib/pricing'
 import { projectOf } from '../../lib/project'
-import { totalTokens } from '../../lib/tokens'
+import { noUsage, totalTokens } from '../../lib/tokens'
 import { useSort, useTopN } from '../../lib/sort'
 import DashCard from './DashCard.vue'
 import SortTh from './SortTh.vue'
@@ -23,31 +23,35 @@ interface Row {
   turns: number
   tokens: number
   cost: number
+  /** 有没留用量的会话 */
+  unrecorded: boolean
   wall: number
   tools: number
   last: string | null
 }
 
-const rows = computed<Row[]>(() => {
+const rows = computed(() => {
   const m = new Map<string, Row>()
   for (const s of props.sessions) {
     const p = projectOf(s)
     let r = m.get(p.key)
     if (!r) {
-      r = { key: p.key, label: p.label, path: p.path, sessions: 0, turns: 0, tokens: 0, cost: 0, wall: 0, tools: 0, last: null }
+      r = { key: p.key, label: p.label, path: p.path, sessions: 0, turns: 0, tokens: 0, cost: 0, unrecorded: false, wall: 0, tools: 0, last: null }
       m.set(p.key, r)
     }
     r.sessions += 1
     r.turns += s.turns
     r.tokens += totalTokens(s.tokens)
     r.cost += s.cost_usd
+    r.unrecorded ||= noUsage(s)
     r.wall += s.wall_ms
     r.tools += s.tool_calls
     if (s.last_ts && (!r.last || s.last_ts > r.last)) r.last = s.last_ts
   }
-  return [...m.values()]
+  // 只有没留用量的会话：未知，不是 0
+  return [...m.values()].map((r) => (r.unrecorded && r.tokens === 0 ? { ...r, tokens: null, cost: null } : r))
 })
-const totalCost = computed(() => rows.value.reduce((a, r) => a + r.cost, 0))
+const totalCost = computed(() => rows.value.reduce((a, r) => a + (r.cost ?? 0), 0))
 
 const { sort, sorted } = useSort(
   rows,
@@ -106,7 +110,7 @@ const td = 'py-1.5 pl-4 text-right num'
             </td>
             <td :class="td">
               <span class="font-medium">{{ fmtMoneyExact(r.cost) }}</span>
-              <span class="ml-1.5 inline-block w-10 text-xs ink-soft">{{ fmtPct(totalCost > 0 ? r.cost / totalCost : null, 0) }}</span>
+              <span class="ml-1.5 inline-block w-10 text-xs ink-soft">{{ r.cost == null ? '' : fmtPct(totalCost > 0 ? r.cost / totalCost : null, 0) }}</span>
             </td>
             <td :class="td">{{ fmtInt(r.sessions) }}</td>
             <td :class="td">{{ fmtInt(r.turns) }}</td>

@@ -1,5 +1,5 @@
 //! 口径守护：`SessionStats` 按 tree 缓存在 index.db 里，口径（stats / composition / programs 的算法、任何 normalizer 的输出）
-//! 变了而 `STATS_VERSION` 没 +1，旧缓存就悄悄继续生效。这里对四家 provider 各一段固定样例算统计，和存档
+//! 变了而 `STATS_VERSION` 没 +1，旧缓存就悄悄继续生效。这里对五家 provider 各一段固定样例算统计，和存档
 //! `golden/stats.json` 比：结果变了测试就失败，提示先升版本再更新存档。
 //!
 //! 更新存档：`HARL_BLESS=1 cargo test -p harl-core golden`。只有两种情况让更新：`STATS_VERSION` 升了，或者样例本身改了
@@ -10,11 +10,11 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use crate::hash::{hash, hex};
-use crate::normalize::{self, Provider, claude, codex, dsh, pfh};
+use crate::normalize::{self, Provider, claude, codex, copilot, dsh, pfh};
 use crate::stats::{STATS_VERSION, session_stats};
 
 /// (provider, 样例当作哪个路径的文件, 样例内容)
-const SESSIONS: [(&Provider, &str, &str); 4] = [
+const SESSIONS: [(&Provider, &str, &str); 5] = [
     (&claude::PROVIDER, "/h/.claude/projects/p/s1.jsonl", include_str!("golden/claude.jsonl")),
     (
         &codex::PROVIDER,
@@ -23,6 +23,11 @@ const SESSIONS: [(&Provider, &str, &str); 4] = [
     ),
     (&dsh::PROVIDER, "/h/.dsh/sessions/--p--/s1/session.v3.jsonl.zstd", include_str!("golden/dsh.jsonl")),
     (&pfh::PROVIDER, "/w/.pfh/agent/protocol-events/s1.jsonl", include_str!("golden/pfh.jsonl")),
+    (
+        &copilot::PROVIDER,
+        "/h/.config/Code/User/workspaceStorage/ab12/chatSessions/s1.jsonl",
+        include_str!("golden/copilot.jsonl"),
+    ),
 ];
 
 /// 样例的非空行（检出时换行可能被换成 CRLF，`lines` 两种都认）

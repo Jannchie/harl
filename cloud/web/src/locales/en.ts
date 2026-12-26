@@ -238,7 +238,7 @@ export default {
   },
   landing: {
     title: 'Log archive and usage stats for coding agents',
-    lead: 'Works with Claude Code, Codex, pfh and dsh, and counts tokens, cost and time. Logs and the dashboard stay on your machine.',
+    lead: 'Works with Claude Code, Codex, pfh, dsh and VS Code Copilot Chat, and counts tokens, cost and time. Logs and the dashboard stay on your machine.',
     platform: 'Platform',
     makeCards: 'Make badges and cards',
     archiveTitle: 'Keeps what agents delete',

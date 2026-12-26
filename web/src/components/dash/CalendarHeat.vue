@@ -9,7 +9,7 @@ import { useElementWidth } from '../../lib/media'
 import { tooltipBase, ttRow, ttTitle, useChartTheme } from '../../lib/chartTheme'
 import { fmtBig, fmtInt, fmtMoney, fmtMoneyExact, fmtMs, monthNames as monthNamesOf, weekdayNames } from '../../lib/format'
 import { addDays, chartSummary, type DateRange, localDate, monthEnd, monthStart } from '../../lib/summaryModel'
-import { totalTokens } from '../../lib/tokens'
+import { noUsage, totalTokens } from '../../lib/tokens'
 import DashCard from './DashCard.vue'
 import { heatScale, type HeatScale } from 'harl-ui/heat-scale'
 import { usePref } from '../../lib/prefs'
@@ -167,14 +167,14 @@ const option = computed<EChartsOption>(() => {
   const shade = (v: number) => (v > 0 ? 1 + at(v) * (th.heat.length - 1) : 0)
   const data = days.map((d) => [d.date, shade(m.pick(d))] as [string, number])
   const sel = props.selected ?? null
+  // 0（那天没有用量记录，或者确实是 0）不经过渐变，直接用空格子的颜色：--surface 是 oklch，visualMap 认不出，会画成黑的
+  const blank = { visualMap: false, itemStyle: { color: th.empty } }
   // 选中的那天描一圈前景色；其余天在选了某天时变淡，一眼看出现在只看哪天
-  const items = data.map((v) =>
-    sel == null
-      ? { value: v }
-      : v[0] === sel
-        ? { value: v, itemStyle: { borderColor: th.fg, borderWidth: 2 } }
-        : { value: v, itemStyle: { opacity: 0.45 } },
-  )
+  const items = data.map((v) => {
+    const base = v[1] > 0 ? undefined : blank
+    const mark = sel == null ? {} : v[0] === sel ? { borderColor: th.fg, borderWidth: 2 } : { opacity: 0.45 }
+    return { value: v, ...base, itemStyle: { ...base?.itemStyle, ...mark } }
+  })
   return {
     tooltip: {
       ...tooltipBase(th),
@@ -193,9 +193,11 @@ const option = computed<EChartsOption>(() => {
           `<hr style="border:0;border-top:1px solid ${th.line};margin:4px 0">` +
           ttRow(null, 'turns / steps', `${fmtInt(d.turns)} / ${fmtInt(d.steps)}`, true) +
           ttRow(null, t('common.metric.toolCalls'), fmtInt(d.tool_calls), true) +
-          ttRow(null, t('common.metric.cost'), fmtMoneyExact(d.cost_usd), true) +
-          ttRow(null, 'tokens in / out', `${fmtBig(d.tokens.input)} / ${fmtBig(d.tokens.output)}`, true) +
-          ttRow(null, t('common.metric.cacheRead'), fmtBig(d.tokens.cache_read), true) +
+          ttRow(null, t('common.metric.cost'), fmtMoneyExact(noUsage(d) ? null : d.cost_usd), true) +
+          (noUsage(d)
+            ? ttRow(null, 'tokens', '–', true)
+            : ttRow(null, 'tokens in / out', `${fmtBig(d.tokens.input)} / ${fmtBig(d.tokens.output)}`, true) +
+              ttRow(null, t('common.metric.cacheRead'), fmtBig(d.tokens.cache_read), true)) +
           ttRow(null, t('dash.calendarHeat.modelToolWall'), `${fmtMs(d.model_ms)} / ${fmtMs(d.tool_ms)} / ${fmtMs(d.wall_ms)}`, true)
         )
       },

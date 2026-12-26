@@ -4,7 +4,8 @@
 //! - Claude Code 的 tool_result 行带 `toolUseResult.structuredPatch`（Edit / MultiEdit / 覆盖写的 Write 都有），
 //!   是实际落盘的 diff；新建文件是 `type: create` 加 `content`，全部算新增。有它就只用它
 //! - 否则看调用参数：`old_string` / `new_string` 一类去掉首尾相同的行后计差，`content` / `file_text` 一类全部算新增，
-//!   `apply_patch` 的补丁按 `+` / `-` 行计。覆盖已有文件的写入看不到旧内容，只记新增
+//!   `apply_patch` 的补丁按 `+` / `-` 行计。覆盖已有文件的写入看不到旧内容，只记新增。
+//!   Copilot Chat 的 `insert_edit_into_file` 给的是省略了中间的片段，算不出增删，不计
 //! - Codex 的 shell / exec 里嵌着的补丁：裸的 `*** Begin Patch`（heredoc），或 `apply_patch("…")` 的 JS 字符串
 //! - dsh 的 run_code 不看参数（代码里写了什么不等于执行了什么），用它逐个派发的嵌套调用（`tool/*-dispatch`）
 //!
@@ -219,6 +220,12 @@ fn of_edit(name: &str, input: &Value) -> ByLanguage {
         };
     }
     let Some(a) = object(input) else { return ByLanguage::new() };
+    // Copilot Chat 的 multi_replace_string_in_file：每处各带路径
+    if let Some(Value::Array(list)) = a.get("replacements") {
+        let mut by = ByLanguage::new();
+        list.iter().for_each(|r| merge(&mut by, &of_edit("replace_string_in_file", r)));
+        return by;
+    }
     let path = s(&a, &["file_path", "filePath", "path", "notebook_path"]);
     if let Some(Value::Array(edits)) = a.get("edits") {
         for e in edits.iter().filter_map(Value::as_object) {

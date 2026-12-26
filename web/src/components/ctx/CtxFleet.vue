@@ -63,7 +63,7 @@ const slots = computed(() => {
 const familyCost = computed(() => {
   const fam = cards.value.filter((c) => c.role !== 'parent').map((c) => slots.value.get(c.info.session))
   if (fam.length < 2 || fam.some((s) => typeof s !== 'object')) return null
-  return fam.reduce((a, s) => a + (s as Exclude<FleetSlot, string>).cost, 0)
+  return fam.reduce((a, s) => a + ((s as Exclude<FleetSlot, string>).cost ?? 0), 0)
 })
 watch(familyCost, (v) => emit('family', v), { immediate: true })
 
@@ -77,8 +77,8 @@ const familyStats = computed<FamilyStats | null>(() => {
       out.partial++
       continue
     }
-    out.billed += s.billed
-    out.cost += s.cost
+    out.billed += s.billed ?? 0
+    out.cost += s.cost ?? 0
   }
   return out.partial < kids.length ? out : null
 })

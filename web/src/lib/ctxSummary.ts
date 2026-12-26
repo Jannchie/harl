@@ -15,7 +15,7 @@ import {
   type ToolTime,
 } from './context'
 import { priceCard, priceTokens, type PriceCard } from './pricing'
-import { addTokens, cacheHitRate, promptTokens, totalTokens, zeroTokens } from './tokens'
+import { addTokens, cacheHitRate, noUsage, promptTokens, totalTokens, zeroTokens } from './tokens'
 
 /** 当前 agent 的所有子孙 agent 的合计（Agent 网络算好交给概况卡；不含当前 agent 自己） */
 export interface FamilyStats {
@@ -74,6 +74,8 @@ export interface CtxSummary {
   injects: number
   skills: number
   tokens: Tokens
+  /** 来源没留下用量（见 tokens.noUsage）：billed 和 cost 是未知，不是 0 */
+  noUsage: boolean
   /** 新输入 + 缓存读写 + 输出 */
   billed: number
   /** 缓存读 ÷ prompt */
@@ -146,6 +148,7 @@ export function summarize(fold: CtxFold): CtxSummary {
     injects: fold.events.filter((e) => e.kind === 'inject').length,
     skills: new Set(fold.events.filter((e) => e.form === 'skill').map((e) => e.name)).size,
     tokens,
+    noUsage: noUsage({ steps: fold.steps.length, tokens }),
     billed: totalTokens(tokens),
     cacheHit: cacheHitRate(tokens),
     cost,
@@ -254,8 +257,9 @@ export interface FleetStats {
   /** 最后一次请求的 prompt */
   last: number
   peak: number
-  billed: number
-  cost: number
+  /** 来源没留下用量时是 null，费用也是 */
+  billed: number | null
+  cost: number | null
   wallMs: number
   parts: Parts
 }
@@ -267,8 +271,8 @@ export function fleetStats(f: CtxFold, s: CtxSummary): FleetStats {
     steps: s.steps,
     last: last?.prompt ?? 0,
     peak: Math.max(0, ...f.steps.map((x) => x.prompt ?? 0)),
-    billed: s.billed,
-    cost: s.cost,
+    billed: s.noUsage ? null : s.billed,
+    cost: s.noUsage ? null : s.cost,
     wallMs: s.wallMs,
     parts: last ? last.anchored : zeroParts(),
   }

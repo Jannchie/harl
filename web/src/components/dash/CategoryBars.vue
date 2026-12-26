@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import type { ToolAgg, ToolCategory } from '../../api'
 import { useChartTheme } from '../../lib/chartTheme'
 import { fmtBig, fmtInt, fmtMs, fmtPct } from '../../lib/format'
+import { avgMs } from '../../lib/tokens'
 import { categoryColor, categoryLabel } from '../../lib/summaryModel'
 import { useSort } from '../../lib/sort'
 import SortTh from './SortTh.vue'
@@ -20,8 +21,8 @@ interface Row {
   calls: number
   failures: number
   failRate: number
-  avgMs: number
-  ms: number
+  avgMs: number | null
+  ms: number | null
 }
 
 /** 颜色跟着类别走；默认按调用数排，点列头换 */
@@ -35,8 +36,9 @@ const rows = computed<Row[]>(() =>
       calls: x.calls,
       failures: x.failures,
       failRate: x.calls > 0 ? x.failures / x.calls : 0,
-      avgMs: x.calls > 0 ? x.ms / x.calls : 0,
-      ms: x.ms,
+      avgMs: avgMs(x.ms, x.calls, x.untimed),
+      // 一次都不知道用了多久的，合计也不知道
+      ms: x.calls > (x.untimed ?? 0) ? x.ms : null,
     }
   }),
 )
@@ -48,7 +50,7 @@ const { sort, sorted } = useSort(
 const maxCalls = computed(() => Math.max(1, ...rows.value.map((r) => r.calls)))
 
 function tip(r: Row): string {
-  const avg = fmtMs(r.calls > 0 ? r.avgMs : null)
+  const avg = fmtMs(r.avgMs)
   const total = r.key === 'user' ? t('cards.tools.totalMsUser') : t('cards.tools.totalMs')
   return [
     `${r.key} · ${r.label}`,

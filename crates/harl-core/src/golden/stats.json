@@ -505,6 +505,234 @@
     "turns": 1,
     "wall_ms": 11000
   },
+  "copilot-chat": {
+    "by_category": {
+      "edit": {
+        "calls": 1,
+        "category": "edit",
+        "failures": 0,
+        "ms": 0,
+        "untimed": 1
+      },
+      "read": {
+        "calls": 1,
+        "category": "read",
+        "failures": 0,
+        "ms": 0,
+        "untimed": 1
+      },
+      "shell": {
+        "calls": 1,
+        "category": "shell",
+        "failures": 1,
+        "ms": 0,
+        "untimed": 1
+      }
+    },
+    "by_model": {
+      "claude-sonnet-4-5": {
+        "model_ms": 0,
+        "steps": 3,
+        "tokens": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 0,
+          "output": 0,
+          "reasoning": 0
+        },
+        "untimed": 3
+      },
+      "unknown": {
+        "model_ms": 3000,
+        "steps": 1,
+        "tokens": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 0,
+          "output": 0,
+          "reasoning": 0
+        }
+      }
+    },
+    "by_tool": {
+      "read_file": {
+        "calls": 1,
+        "category": "read",
+        "failures": 0,
+        "ms": 0,
+        "untimed": 1
+      },
+      "replace_string_in_file": {
+        "calls": 1,
+        "category": "edit",
+        "failures": 0,
+        "ms": 0,
+        "untimed": 1
+      },
+      "run_in_terminal": {
+        "calls": 1,
+        "category": "shell",
+        "failures": 1,
+        "ms": 0,
+        "untimed": 1
+      }
+    },
+    "ctx": {
+      "estimated": true,
+      "parts": {
+        "assistant": 143,
+        "inject": 0,
+        "other": 0,
+        "skill": 0,
+        "system": 0,
+        "tool": 47,
+        "tools": 0,
+        "user": 28
+      },
+      "tokens": 218
+    },
+    "first_ts": "2026-06-21T00:00:00Z",
+    "last_ts": "2026-06-21T00:01:33Z",
+    "last_user": "which file was it?",
+    "model_ms": 3000,
+    "programs": {
+      "pnpm": {
+        "failures": 1,
+        "n": 1
+      }
+    },
+    "steps": 4,
+    "tokens": {
+      "cache_read": 0,
+      "cache_write": 0,
+      "cache_write_1h": 0,
+      "input": 0,
+      "output": 0,
+      "reasoning": 0
+    },
+    "tool_calls": 3,
+    "tool_failures": 1,
+    "tool_ms": 0,
+    "turn_stats": [
+      {
+        "by_model": {
+          "claude-sonnet-4-5": {
+            "model_ms": 0,
+            "steps": 3,
+            "tokens": {
+              "cache_read": 0,
+              "cache_write": 0,
+              "cache_write_1h": 0,
+              "input": 0,
+              "output": 0,
+              "reasoning": 0
+            },
+            "untimed": 3
+          }
+        },
+        "by_tool": {
+          "read_file": {
+            "calls": 1,
+            "category": "read",
+            "failures": 0,
+            "ms": 0,
+            "untimed": 1
+          },
+          "replace_string_in_file": {
+            "calls": 1,
+            "category": "edit",
+            "failures": 0,
+            "ms": 0,
+            "untimed": 1
+          },
+          "run_in_terminal": {
+            "calls": 1,
+            "category": "shell",
+            "failures": 1,
+            "ms": 0,
+            "untimed": 1
+          }
+        },
+        "hook_ms": 0,
+        "id": "request_1",
+        "languages": {
+          "TypeScript": {
+            "chars_added": 6,
+            "chars_removed": 6,
+            "lines_added": 1,
+            "lines_removed": 1
+          }
+        },
+        "model_ms": 0,
+        "peak_ctx": 0,
+        "places": {
+          "/p/src": {
+            "edits": 1,
+            "touches": 1
+          }
+        },
+        "programs": {
+          "pnpm": {
+            "failures": 1,
+            "n": 1
+          }
+        },
+        "steps": 3,
+        "tokens": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 0,
+          "output": 0,
+          "reasoning": 0
+        },
+        "tool_calls": 3,
+        "tool_failures": 1,
+        "tool_ms": 0,
+        "ts": "2026-06-21T00:00:00Z",
+        "wall_ms": 42000
+      },
+      {
+        "by_model": {
+          "unknown": {
+            "model_ms": 3000,
+            "steps": 1,
+            "tokens": {
+              "cache_read": 0,
+              "cache_write": 0,
+              "cache_write_1h": 0,
+              "input": 0,
+              "output": 0,
+              "reasoning": 0
+            }
+          }
+        },
+        "by_tool": {},
+        "hook_ms": 0,
+        "id": "request_2",
+        "model_ms": 3000,
+        "peak_ctx": 0,
+        "steps": 1,
+        "tokens": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 0,
+          "output": 0,
+          "reasoning": 0
+        },
+        "tool_calls": 0,
+        "tool_failures": 0,
+        "tool_ms": 0,
+        "ts": "2026-06-21T00:01:30Z",
+        "wall_ms": 3000
+      }
+    ],
+    "turns": 2,
+    "wall_ms": 45000
+  },
   "dsh": {
     "by_category": {
       "meta": {
@@ -707,7 +935,7 @@
     "turns": 1,
     "wall_ms": 2100
   },
-  "fixtures": "7664839b98c5e0a0b6460895763f364995908745ffa707d3b6de6cfed9b0b006",
+  "fixtures": "50b1ba8bc95c55d8946801425e64019341312ce4bf5c6c1b49668e3297216234",
   "pfh": {
     "by_category": {
       "read": {
@@ -883,5 +1111,5 @@
     "turns": 1,
     "wall_ms": 6000
   },
-  "stats_version": 23
+  "stats_version": 24
 }

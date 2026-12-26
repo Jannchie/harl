@@ -110,7 +110,7 @@ function estimate(model: string, tk: Tokens, window?: Window): Cost {
     outputTokens: tk.output,
     window,
   })
-  // 一个 token 都没有的（<synthetic>、unknown 这类占位模型）费用确实是 0，不算未定价
+  // 一个 token 都没有的（<synthetic>、unknown 这类占位模型）费用是 0，不算未定价；其中没有用量记录的（tokens.noUsage）由界面显示成未知
   return { cost_usd: e.cost, unpriced: e.pricing == null && totalTokens(tk) > 0 }
 }
 
@@ -190,10 +190,11 @@ function priceTags(tags: ByTag | undefined, window?: Window): Record<string, Pri
   const out: Record<string, PricedTag> = {}
   for (const [tag, models] of Object.entries(tags ?? {})) {
     const by_model = priceModels(models, window)
-    const agg: PricedTag = { steps: 0, tokens: zeroTokens(), model_ms: 0, cost_usd: 0, unpriced: false, by_model }
+    const agg: PricedTag = { steps: 0, tokens: zeroTokens(), model_ms: 0, untimed: 0, cost_usd: 0, unpriced: false, by_model }
     for (const m of Object.values(by_model)) {
       agg.steps += m.steps
       agg.model_ms += m.model_ms
+      agg.untimed! += m.untimed ?? 0
       addTokens(agg.tokens, m.tokens)
       agg.cost_usd += m.cost_usd
       agg.unpriced ||= m.unpriced

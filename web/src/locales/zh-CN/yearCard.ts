@@ -40,6 +40,7 @@ export default {
     label: '{year} 年每天的 tokens',
     summary: '{days}，共 {tokens} tokens，最忙的是 {date}，{peak} tokens',
     day: '{date}：{tokens} tokens，{turns}',
+    dayTurns: '{date}：{turns}',
     idle: '{date}：没有活动',
     turns: '{n} 轮',
     none: '没有活动',

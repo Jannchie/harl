@@ -10,7 +10,7 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/badge/jannchie/hours.svg?project=harl&amp;range=all" alt="Harness Time"></a>
 </p>
 
-harl archives the session logs of AI coding agents (Claude Code, Codex, preferred-harness (pfh) and dsh) into a local, append-only, content-addressed store, and serves a web dashboard for browsing conversations and analyzing token usage, cost and time.
+harl archives the session logs of AI coding agents (Claude Code, Codex, GitHub Copilot Chat in VS Code, preferred-harness (pfh) and dsh) into a local, append-only, content-addressed store, and serves a web dashboard for browsing conversations and analyzing token usage, cost and time.
 
 Agent harnesses rotate, compact or delete their own logs; harl keeps a byte-exact copy of every version. Each capture stores only the lines it has not seen before, so a 520 MiB log directory archives to about 150 MiB and later captures cost a few KiB. All harnesses are normalized into one event stream, so the dashboard compares them on the same terms. Optionally, [harl cloud](https://harl.jannchie.com) turns hourly totals into badges and cards such as the ones on this page.
 

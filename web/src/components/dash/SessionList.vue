@@ -36,8 +36,8 @@ const SORTS = computed(() =>
 )
 const SORT_BY: Record<SortKey, (r: ListRow) => number> = {
   recent: (r) => (r.s.last_ts ? Date.parse(r.s.last_ts) : 0),
-  cost: (r) => r.s.cost_usd,
-  tokens: (r) => r.tokens,
+  cost: (r) => r.cost ?? -1,
+  tokens: (r) => r.tokens ?? -1,
   ctx: (r) => r.s.ctx ?? 0,
   turns: (r) => r.s.turns,
 }

@@ -2,10 +2,11 @@
 // 颜色跟着实体走，不跟着排名走：模型顺序在这里定一次，所有图表复用。
 import type { Summary, ToolCategory } from '../api'
 import { t } from '../i18n'
-import { pad, tn } from './format'
+import { fmtList, pad, tn } from './format'
 import type { ChartTheme } from './chartTheme'
 import type { PricedModelAgg } from './pricing'
-import { providerTone } from './providers'
+import { providerName, providerTone } from './providers'
+import { withoutUsage } from './tokens'
 
 export const MAX_SERIES = 8
 export const OTHER = 'other'
@@ -41,6 +42,12 @@ export function modelPalette(byModel: Record<string, PricedModelAgg>, theme: Cha
 /** provider 的颜色和列表页的点同一个来源（providers.providerTone），这里换成图表主题里的实色 */
 export function providerColor(provider: string, theme: ChartTheme): string {
   return theme[providerTone(provider)]
+}
+
+/** 费用和 tokens 的合计里不含谁（没留下用量的 provider），写在合计旁边；没有就是 null */
+export function usageNote(byProvider: Summary['by_provider']): string | null {
+  const names = withoutUsage(byProvider).map(providerName)
+  return names.length ? t('common.usageExcludes', { names: fmtList(names) }) : null
 }
 
 /** 工具类别固定顺序 + 固定槽位；meta / other 是"剩下的"，用灰 */

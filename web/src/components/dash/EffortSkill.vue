@@ -7,6 +7,7 @@ import type { DailyAgg } from '../../api'
 import type { EChartsOption } from '../../lib/echarts'
 import { modelLabel, type PricedTag } from '../../lib/pricing'
 import { fmtBig, fmtInt, fmtMoney, fmtMoneyExact, fmtMs, fmtPct, tn } from '../../lib/format'
+import { avgMs } from '../../lib/tokens'
 import { axisBase, tooltipBase, ttRow, ttTitle, useChartTheme } from '../../lib/chartTheme'
 import { bucketOf, dateRange, type DateRange, granOf, spanOf } from '../../lib/summaryModel'
 import { useSort } from '../../lib/sort'
@@ -70,7 +71,7 @@ const rows = computed<Row[]>(() =>
       color,
       order,
       share: props.totalCost > 0 && !a.unpriced ? a.cost_usd / props.totalCost : null,
-      perStepMs: n && a.model_ms / n,
+      perStepMs: avgMs(a.model_ms, a.steps, a.untimed),
       perStepOut: n && a.tokens.output / n,
       perStepCost: n && !a.unpriced ? a.cost_usd / n : null,
     }

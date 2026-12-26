@@ -41,6 +41,7 @@ export default {
     label: '{year} 年の日ごとのトークン',
     summary: '{days}、合計 {tokens} トークン、最多は {date} の {peak} トークン',
     day: '{date}：{tokens} トークン、{turns}',
+    dayTurns: '{date}：{turns}',
     idle: '{date}：活動なし',
     turns: '{n} ターン',
     none: '活動なし',

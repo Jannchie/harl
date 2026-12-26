@@ -41,6 +41,7 @@ export default {
     label: 'Tokens per day in {year}',
     summary: '{days}, {tokens} tokens, busiest on {date} with {peak} tokens',
     day: '{date}: {tokens} tokens, {turns}',
+    dayTurns: '{date}: {turns}',
     idle: '{date}: no activity',
     turns: '{n} turn | {n} turns',
     none: 'No activity',

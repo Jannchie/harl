@@ -75,7 +75,7 @@ export default {
   timeShare: {
     empty: 'No duration data.',
     idle: 'Other waiting',
-    idleHint: 'Wall time − model − tools − hooks, floored at 0',
+    idleHint: 'Wall time − model − tools − hooks, floored at 0; steps and calls with no recorded timing also land here',
     ofWall: 'of wall time',
     otherModels: 'Other models ({n})',
     stopHookHint: 'Hooks the harness runs when a turn ends (Claude Code Stop hook)',

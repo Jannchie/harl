@@ -21,7 +21,7 @@ const { t } = useI18n()
       <li v-for="p in report.providers" :key="p.name" class="flex items-center gap-2">
         <span class="h-2.5 w-2.5 rounded-sm" :class="providerDot(p.name)" aria-hidden="true" />
         <span class="ink-muted">{{ providerName(p.name) }}</span>
-        <span v-if="report.providers.length > 1" class="ink-soft num">{{ fmtShare(p.share) }}</span>
+        <span v-if="report.providers.length > 1 && p.value" class="ink-soft num">{{ fmtShare(p.share) }}</span>
       </li>
     </ul>
     <div class="mt-6 text-center">

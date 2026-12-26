@@ -40,6 +40,7 @@ pub static PROVIDER: Provider = Provider {
     superseded_by: |_| Vec::new(),
     // Windows 的 projects/ssh-… 可能是本机 WSL 会话的逐字节副本
     mirror_id: |path| Some(session_id(path).to_owned()),
+    unfold: None,
 };
 
 /// `CLAUDE_CONFIG_DIR` 换掉了 `~/.claude` 时，它下面的 `projects/`，写成 source 的形状（`/` 分隔、`/` 结尾）
@@ -847,7 +848,7 @@ mod tests {
         let a = Normalizer::new("/h/.claude/projects/p/s1/subagents/workflows/wf_ab-1/agent-a01.jsonl");
         assert_eq!(a.identity(), ("agent-a01".to_string(), Some("s1".to_string())));
         let run = Run { source: RunSource::Dir, key: "wf_ab-1".into() };
-        assert_eq!(a.path_agent(), PathAgent { kind: Some(AgentKind::Workflow), run: Some(run), cwd: None });
+        assert_eq!(a.path_agent(), PathAgent { kind: Some(AgentKind::Workflow), run: Some(run), ..Default::default() });
         let j = Normalizer::new("/h/.claude/projects/p/s1/subagents/workflows/wf_ab-1/journal.jsonl");
         assert_eq!(j.path_agent().kind, Some(AgentKind::Journal));
         assert_eq!(Normalizer::new(SUB_PATH).path_agent(), PathAgent::default());

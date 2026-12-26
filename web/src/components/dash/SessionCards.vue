@@ -82,7 +82,7 @@ function ctxTip(r: ListRow): string {
         <dl class="m-0 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
           <div class="min-w-0 flex items-baseline justify-between gap-2">
             <dt class="ink-soft">{{ t('dashMore.card.cost') }}</dt>
-            <dd class="m-0 font-medium num">{{ fmtMoneyExact(c.r.s.cost_usd) }}</dd>
+            <dd class="m-0 font-medium num">{{ fmtMoneyExact(c.r.cost) }}</dd>
           </div>
           <div class="min-w-0 flex items-baseline justify-between gap-2">
             <dt class="ink-soft">{{ t('dashMore.card.billed') }}</dt>
