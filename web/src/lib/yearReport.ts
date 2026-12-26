@@ -10,11 +10,11 @@ import type {
   FunFact,
   FunFactId,
   Ranked,
-  RingBar,
   SessionRecord,
   YearDay,
   YearMonth,
   YearReport,
+  YearStar,
 } from './yearTypes'
 
 const HOUR_MS = 3_600_000
@@ -172,7 +172,30 @@ function busiestOutweighs(days: YearDay[]): YearReport['busiestOutweighs'] {
   return n >= OUTWEIGHS_MIN_DAYS ? { from: active[0]!.date, to: active[n - 1]!.date } : null
 }
 
+// ---- 星图 ----
+
+/** tokens 取平方根：会话之间差好几个数量级，线性画只剩最大的几颗 */
+function buildStars(rows: readonly PricedSessionRow[], days: readonly YearDay[], tzOffsetMin: number): YearStar[] {
+  const index = new Map(days.map((d, i) => [d.date, i]))
+  const max = Math.max(0, ...rows.map((r) => totalTokens(r.tokens)))
+  return rows.flatMap((r) => {
+    const date = dateAt(r.first_ts, tzOffsetMin)
+    const i = date === null ? undefined : index.get(date)
+    if (date === null || i === undefined) return []
+    const local = Date.parse(r.first_ts!) + tzOffsetMin * 60_000
+    const hour = (local % DAY_MS) / HOUR_MS
+    return [{ date, angle: ((i + hour / 24) / days.length) * 2 * Math.PI, hour, size: Math.sqrt(ratio(totalTokens(r.tokens), max)), provider: r.provider }]
+  })
+}
+
 // ---- 作息 ----
+
+/** 连着这么多小时最闲，当作睡觉 */
+const QUIET_HOURS = 5
+function quietUntil(hours: readonly number[]): number {
+  const load = hours.map((_, h) => sum(Array.from({ length: QUIET_HOURS }, (_x, k) => hours[(h + k) % 24]!)))
+  return (load.indexOf(Math.min(...load)) + QUIET_HOURS) % 24
+}
 
 function buildRhythm(s: PricedSummary): YearReport['rhythm'] {
   const hours = Array<number>(24).fill(0)
@@ -185,6 +208,7 @@ function buildRhythm(s: PricedSummary): YearReport['rhythm'] {
     hours,
     weekdays,
     peakHour: hours.indexOf(Math.max(...hours)),
+    quietUntil: quietUntil(hours),
     peakWeekday: weekdays.indexOf(Math.max(...weekdays)),
   }
 }
@@ -345,6 +369,7 @@ export function buildYearReport(
       linesRemoved: sum(lines.map((c) => c.lines_removed)),
     },
     days,
+    stars: buildStars(rows, days, s.tz_offset_min),
     months: buildMonths(days, byDate),
     streak: buildStreak(days),
     // 一个 token 都没报的年份退回按轮数挑
@@ -375,23 +400,6 @@ function buildDebuts(daily: readonly Daily[], models: Map<string, number>): Year
     .slice(0, MAX_DEBUTS)
     .map(([model, date]) => ({ model, date }))
     .sort((a, b) => (a.date === b.date ? models.get(b.model)! - models.get(a.model)! : a.date < b.date ? -1 : 1))
-}
-
-/** 有活动就至少这么长，看得出那天来过 */
-const MIN_BAR = 0.06
-
-/**
- * 长度取平方根：每天的 tokens 相差两三个数量级，线性画只剩最忙的几根，其余贴着圈看不见；
- * 取对数又把忙和闲压得差不多长。平方根下中等的日子约占最忙那天的两成，忙的仍然突出
- */
-export function yearRing({ days }: Pick<YearReport, 'days'>): RingBar[] {
-  const max = Math.max(0, ...days.map((d) => d.tokens))
-  return days.map((d, i) => ({
-    date: d.date,
-    angle: (i / days.length) * 2 * Math.PI,
-    length: d.turns > 0 ? Math.max(MIN_BAR, Math.sqrt(ratio(d.tokens, max))) : 0,
-    provider: d.provider,
-  }))
 }
 
 /** 没指定年份时看哪年：最近有数据的那年。一月里先看去年，新的一年才几天，没什么可讲 */

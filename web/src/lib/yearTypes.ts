@@ -15,6 +15,19 @@ export interface YearDay {
   provider: Provider | null
 }
 
+/** 一个会话，星图上的一颗星 */
+export interface YearStar {
+  /** 哪天开始的，本地日期 YYYY-MM-DD */
+  date: string
+  /** 开始的时刻在一年里的位置：从 12 点方向顺时针的弧度 */
+  angle: number
+  /** 几点开始的，0–24，带小数 */
+  hour: number
+  /** tokens 的平方根，最大的会话是 1 */
+  size: number
+  provider: Provider
+}
+
 export interface YearMonth {
   /** 1–12 */
   month: number
@@ -86,6 +99,8 @@ export interface YearReport {
   }
   /** 1 月 1 日到 12 月 31 日，每天一项；没到的日子也在（全 0） */
   days: YearDay[]
+  /** 这一年里开始的每个会话，含子 agent */
+  stars: YearStar[]
   /** 恰好 12 项 */
   months: YearMonth[]
   streak: {
@@ -103,6 +118,8 @@ export interface YearReport {
     /** 7 项，0 = 周一 */
     weekdays: number[]
     peakHour: number
+    /** 最闲的那几个小时从几点结束 */
+    quietUntil: number
     peakWeekday: number
   }
   /** 各榜按 value 从大到小，最多 5 项 */
@@ -128,16 +145,6 @@ export interface YearReport {
   }
   /** 从有意思到没意思排，最多 6 条 */
   facts: FunFact[]
-}
-
-/** 年轮：一圈等高线，每天占一个角度，当天的 tokens 把线往外顶，颜色是当天主要的 provider。页面和分享图画的是同一个 */
-export interface RingBar {
-  date: string
-  /** 从 12 点方向顺时针的弧度 */
-  angle: number
-  /** 0–1，0 是没有活动 */
-  length: number
-  provider: Provider | null
 }
 
 /** 分享图的选项 */

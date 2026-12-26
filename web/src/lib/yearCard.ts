@@ -1,12 +1,12 @@
 // 年度报告的分享图：直接用 Canvas 2D 画，不截 DOM。竖版 1080×1440、横版 1200×630，深浅两套，文字跟界面语言走。
-// 版面是自下而上算的：页脚、榜单、趣味换算先占掉各自要的高度，剩下的全给年轮；数据少了就少一块，不留空位。
+// 版面是自下而上算的：页脚、榜单、趣味换算先占掉各自要的高度，剩下的全给星图；数据少了就少一块，不留空位。
 // 所有文字都经过 Pen：先量宽，放不下先缩字号，再截断。
 import { locale, t } from '../i18n'
-import type { CardOptions, RingBar, YearReport } from './yearTypes'
+import type { CardOptions, YearReport } from './yearTypes'
 import { fmtBig, fmtInt, fmtMoney, fmtMonthDay, fmtShare, monthNames, pad } from './format'
 import { modelLabel, priceCard } from './pricing'
 import { providerName, providerTone, type ProviderTone } from './providers'
-import { yearRing } from './yearReport'
+import { galaxyRadii, paintGalaxy } from './yearGalaxy'
 import { factText } from './yearText'
 
 export const CARD_SIZE: Record<CardOptions['format'], { w: number; h: number }> = {
@@ -19,10 +19,8 @@ interface CardColors {
   fg: string
   fg2: string
   line: string
-  /** 没有活动的日子 */
+  /** 次要的柱子 */
   idle: string
-  /** 还没到的日子 */
-  ahead: string
   tone: Record<ProviderTone, string>
 }
 
@@ -35,7 +33,6 @@ export const CARD_COLORS: Record<CardOptions['scheme'], CardColors> = {
     fg2: '#a1a1aa',
     line: '#38383f',
     idle: '#5a5a63',
-    ahead: '#38383f',
     tone: { tool: '#e0a93b', accent: '#6aa6f8', user: '#9288d0', ok: '#4cc38a', other: '#6b6b70' },
   },
   light: {
@@ -44,151 +41,8 @@ export const CARD_COLORS: Record<CardOptions['scheme'], CardColors> = {
     fg2: '#4b4b54',
     line: '#d0d0d6',
     idle: '#a9a9b2',
-    ahead: '#d0d0d6',
     tone: { tool: '#b06a08', accent: '#1d4ed8', user: '#6f63b8', ok: '#15803d', other: '#8f8f94' },
   },
-}
-
-// ---- 年轮 ----
-
-/** 月份写在圈内，像表盘：放圈外要给最长的线让位，短线那边就离得很远，年轮也被挤小 */
-interface RingMonths {
-  /** 十二个月的名字 */
-  names: string[]
-  font: string
-  size: number
-}
-
-/** 线的根部到月份的距离；中间还要放得下选中那天的刻度 */
-const RING_GAP = 14
-
-interface RingPaint {
-  cx: number
-  cy: number
-  /** 最长的那根线够到的半径 */
-  outer: number
-  /** 线从哪个半径长出来；圆心里面留给数字 */
-  inner: number
-  colors: CardColors
-  /** 这天之后的日子画得更淡 */
-  through: string
-  /** 不给就不标 */
-  months?: RingMonths
-  /** 正在看的那天：其余的退后 */
-  active?: string | null
-}
-
-type Point = [number, number]
-
-/** 相邻几天按高斯权重平均：等高线要连成一条起伏，单日的尖刺会把它扯碎。首尾相接 */
-const SPREAD = 2
-function relief(bars: RingBar[]): number[] {
-  const n = bars.length
-  const near = Array.from({ length: SPREAD * 6 + 1 }, (_, i) => i - SPREAD * 3)
-  const weight = near.map((d) => Math.exp(-(d * d) / (2 * SPREAD * SPREAD)))
-  const flat = bars.map((_, i) => near.reduce((a, d, k) => a + weight[k]! * (bars[(i + d + n) % n]?.length ?? 0), 0))
-  const top = Math.max(...flat)
-  return flat.map((v) => (top > 0 ? v / top : 0))
-}
-
-/** 过各点中点的闭合曲线 */
-function closedCurve(g: CanvasRenderingContext2D, pts: Point[]) {
-  const mid = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-  g.beginPath()
-  g.moveTo(...mid(pts[pts.length - 1]!, pts[0]!))
-  pts.forEach((p, i) => g.quadraticCurveTo(...p, ...mid(p, pts[(i + 1) % pts.length]!)))
-  g.closePath()
-}
-
-/** 最里一圈到最外一圈，没有活动的地方也留这么宽（占线能长的长度） */
-const RING_REST = 0.08
-
-/**
- * 画一圈：一层层等高线套着，用量多的日子把它们往外顶开，像树的年轮。颜色是那天用得最多的 harness。
- * 只画线和月份，圆心里的字由调用方放（页面上是 DOM，图片上是画出来的）
- */
-export function paintYearRing(g: CanvasRenderingContext2D, bars: RingBar[], o: RingPaint) {
-  if (!bars.length) return
-  const depth = o.outer - o.inner
-  const at = (r: number, a: number): Point => [o.cx + Math.sin(a) * r, o.cy - Math.cos(a) * r]
-  const tone = (b: RingBar) =>
-    b.length > 0 ? o.colors.tone[providerTone(b.provider ?? '')] : b.date > o.through ? o.colors.ahead : o.colors.idle
-  // 忙日子中间夹着的闲日，等高线是两边撑起来的，颜色也跟最近的那天，不然满是灰色竖纹
-  const near = (i: number) => {
-    for (let d = 0; d <= SPREAD * 3; d++) {
-      const b = [bars[i - d], bars[i + d]].find((x) => x && x.length > 0)
-      if (b) return tone(b)
-    }
-    return tone(bars[i]!)
-  }
-  const height = relief(bars)
-  const color = g.createConicGradient(-Math.PI / 2, o.cx, o.cy)
-  bars.forEach((b, i) => color.addColorStop(b.angle / (Math.PI * 2), near(i)))
-  color.addColorStop(1, near(0))
-  g.save()
-  g.lineJoin = 'round'
-  g.strokeStyle = color
-  // 圈数跟着大小走，线与线之间始终看得清
-  const rings = Math.min(26, Math.max(10, Math.round(depth / 7)))
-  const thin = Math.max(0.8, depth / 170)
-  for (let k = 0; k <= rings; k++) {
-    const f = k / rings
-    // 越往外越疏：忙的日子像坡，不像一叠等宽的条
-    const r = (h: number) => o.inner + depth * (RING_REST * f + (1 - RING_REST) * h * f ** 1.15)
-    closedCurve(g, bars.map((b, i) => at(r(height[i]!), b.angle)))
-    g.lineWidth = k === rings ? thin * 2 : thin
-    g.globalAlpha = (0.3 + 0.7 * f) * (o.active ? 0.4 : 1)
-    g.stroke()
-  }
-  g.globalAlpha = 1
-  const active = o.active ? bars.find((b) => b.date === o.active) : undefined
-  if (active) {
-    // 等高线是几天平均的，指着的这天按它自己的数画
-    const tip = at(o.inner + depth * (RING_REST + (1 - RING_REST) * Math.min(1, active.length)), active.angle)
-    g.strokeStyle = g.fillStyle = o.colors.fg
-    g.lineWidth = 2
-    g.beginPath()
-    g.moveTo(...at(o.inner - 8, active.angle))
-    g.lineTo(...tip)
-    g.stroke()
-    g.beginPath()
-    g.arc(...tip, 4, 0, Math.PI * 2)
-    g.fill()
-  }
-  if (o.months) {
-    const m = o.months
-    g.font = m.font
-    g.fillStyle = o.colors.fg2
-    g.textAlign = 'center'
-    g.textBaseline = 'alphabetic'
-    for (let i = 0; i < 12; i++) {
-      const days = bars.filter((b) => Number(b.date.slice(5, 7)) === i + 1)
-      if (!days.length) continue
-      const name = m.names[i] ?? ''
-      const a = (days[0]!.angle + days[days.length - 1]!.angle) / 2
-      const w = g.measureText(name).width
-      const h = m.size * 0.74
-      // 横着的字在左右两侧比在上下两端更占半径
-      const [x, y] = at(o.inner - RING_GAP - (Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * h) / 2, a)
-      g.fillText(name, x, y + h / 2)
-    }
-  }
-  g.restore()
-}
-
-/** 线从半径的几成处长出来 */
-const RING_INNER = 0.55
-
-/** 边长（或窄的那边）是 side 的框里年轮的几个半径。core 是月份以内、能放字的圆 */
-export function ringRadii(g: CanvasRenderingContext2D, side: number, m?: RingMonths): { outer: number; inner: number; core: number } {
-  const outer = side / 2 - 2
-  const inner = outer * RING_INNER
-  if (!m) return { outer, inner, core: inner - 8 }
-  g.save()
-  g.font = m.font
-  const widest = Math.max(...m.names.map((n) => g.measureText(n).width))
-  g.restore()
-  return { outer, inner, core: inner - RING_GAP - widest }
 }
 
 // ---- 文字 ----
@@ -381,21 +235,21 @@ interface Scene {
   p: Pen
   r: YearReport
   o: CardOptions
-  bars: RingBar[]
   stats: Stat[]
 }
 
-/** 年轮连同圆心里的数，画在 w × h 的框里 */
-function drawRing({ p, r, bars }: Scene, x: number, y: number, w: number, h: number) {
-  const months = { names: monthNames('short'), font: p.font(SMALL), size: SMALL }
-  const { outer, inner, core } = ringRadii(p.g, Math.min(w, h), months)
+/** 星图连同圆心里的数，画在 w × h 的框里 */
+function drawGalaxy({ p, r }: Scene, x: number, y: number, w: number, h: number) {
+  const labels = { months: monthNames('short'), color: p.c.fg2, family: p.family, size: SMALL }
+  const { outer, inner, core } = galaxyRadii(p.g, Math.min(w, h), labels)
   const cx = x + w / 2
   const cy = y + h / 2
-  paintYearRing(p.g, bars, { cx, cy, outer, inner, colors: p.c, through: r.through, months })
+  const colors = CARD_COLORS.dark
+  paintGalaxy(p.g, r.stars, { cx, cy, outer, inner, colors, startHour: r.rhythm.quietUntil, labels })
   if (!r.totals.tokens) return
   // 圆里越靠下弦越短，每行按自己那一行底边的弦长收
   const chord = (bottom: number) => 2 * Math.sqrt(Math.max(0, (core - 4) ** 2 - (bottom - cy) ** 2))
-  const big = { size: Math.round(core * 0.62), min: 32, weight: 600, align: 'center' } as const
+  const big = { size: Math.round(core * 0.62), min: 32, weight: 600, align: 'center', color: colors.fg } as const
   const value = fmtBig(r.totals.tokens)
   const room = core * 2 - 16
   const cap = p.cap(p.fit(value, room, big), 600)
@@ -403,7 +257,7 @@ function drawRing({ p, r, bars }: Scene, x: number, y: number, w: number, h: num
   const step = Math.round(small * 1.5)
   const top = cy - (cap + step) / 2
   p.text(value, cx, top + cap, room, big)
-  p.text(t('yearCard.tokens'), cx, top + cap + step, chord(top + cap + step), { size: small, min: SMALL, align: 'center' })
+  p.text(t('yearCard.tokens'), cx, top + cap + step, chord(top + cap + step), { size: small, min: SMALL, align: 'center', color: colors.fg })
 }
 
 const throughText = (r: YearReport) => t('yearCard.through', { date: fmtMonthDay(r.through, { month: 'short' }) })
@@ -417,9 +271,9 @@ const LEGEND_GAP = 28
 const legendWidth = (p: Pen, i: LegendItem) => 26 + p.width(i.text, SMALL)
 const rowWidth = (p: Pen, row: LegendItem[]) => row.reduce((a, i) => a + legendWidth(p, i) + LEGEND_GAP, -LEGEND_GAP)
 
-/** 颜色对应哪个 harness。一行放不下先去掉占比，再折成几行；圈上有的颜色这里一定都有 */
+/** 颜色对应哪个 harness。一行放不下先去掉占比，再折成几行；图上有的颜色这里一定都有 */
 function legendRows({ p, r }: Scene, w: number): LegendItem[][] {
-  const items = (pct: boolean) => r.providers.map((v) => ({ text: providerName(v.name) + (pct ? ` ${fmtShare(v.share)}` : ''), color: p.c.tone[providerTone(v.name)] }))
+  const items = (pct: boolean) => r.providers.map((v) => ({ text: providerName(v.name) + (pct ? ` ${fmtShare(v.share)}` : ''), color: CARD_COLORS.dark.tone[providerTone(v.name)] }))
   const full = items(r.providers.length > 1)
   if (rowWidth(p, full) <= w) return full.length ? [full] : []
   const rows: LegendItem[][] = [[]]
@@ -539,17 +393,17 @@ function drawPortrait(s: Scene) {
   if (legend.length) drawLegend(p, legend, M, bottom - 26, w, 'left')
   bottom -= legend.length ? 26 + LEGEND_ROW * legend.length + 16 : PAD
 
-  // 剩下的高度全给年轮；旁边没有数字可放时它独占整行
+  // 剩下的高度全给星图；旁边没有数字可放时它独占整行
   const area = bottom - top
   const n = s.stats.length
   const sw = n ? 232 : 0
   const ringW = n ? w - sw - 24 : w
-  drawRing(s, M, top, ringW, area)
+  drawGalaxy(s, M, top, ringW, area)
   if (n) {
     const x = M + w - sw
     const cap = p.cap(46, 500)
     const block = cap + 32
-    // 撑满年轮的高度；少的时候保持间距，整组居中
+    // 撑满星图的高度；少的时候保持间距，整组居中
     const pitch = n > 1 ? Math.min(124, (area - 24 - block) / (n - 1)) : 0
     let y = top + (area - pitch * (n - 1) - block) / 2
     s.stats.forEach((v, i) => {
@@ -570,11 +424,11 @@ function drawLandscape(s: Scene) {
   const rw = W - M * 2 - lw - 32
   const rx = W - M - rw
 
-  // 右边是年轮，图例和左边的页脚同一条基线
+  // 右边是星图，图例和左边的页脚同一条基线
   const legend = legendRows(s, rw)
   drawLegend(p, legend, rx, foot, rw, 'center')
   const ringTop = M - 14
-  drawRing(s, rx, ringTop, rw, foot - legend.length * LEGEND_ROW - 10 - ringTop)
+  drawGalaxy(s, rx, ringTop, rw, foot - legend.length * LEGEND_ROW - 10 - ringTop)
 
   drawMark(p, M, foot, null)
 
@@ -638,7 +492,7 @@ export async function drawYearCard(canvas: HTMLCanvasElement, r: YearReport, o: 
   if (!g) throw new Error('canvas 2d is not available')
   const p = new Pen(g, CARD_COLORS[o.scheme], family)
   p.rect(p.c.bg, 0, 0, w, h)
-  const s: Scene = { p, r, o, bars: yearRing(r), stats: statsOf(r, o) }
+  const s: Scene = { p, r, o, stats: statsOf(r, o) }
   if (o.format === 'portrait') drawPortrait(s)
   else drawLandscape(s)
 }
