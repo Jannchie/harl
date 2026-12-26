@@ -4,6 +4,8 @@
 //! 表 `docs` 是不存原文的 FTS5（`content=''`），也不存词的位置（`detail=none`），只回答"哪些事件里有这个词"，
 //! 打分在 `super`，片段从快照现读。rowid 编码了位置，见 `DocId`。
 //!
+//! 表 `prose` 存人和 AI 说的话的原文（压缩），数用词要逐字数，见 `super::prose`。
+//!
 //! 按源文件记索引到了哪个 tree。新快照是追加时只加新行（活跃会话每次 capture 都会来一遍），否则整个会话重来。
 
 use std::collections::{HashMap, HashSet};
@@ -21,10 +23,11 @@ use harl_core::event::{Event, Kind, Role};
 use harl_core::normalize;
 use harl_core::store::{Reader, Record, Store};
 
+use super::prose::{self, Said};
 use super::tokens;
 
 /// 索引的口径：分词、收哪些文字变了就 +1，旧索引整个作废
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const DB: &str = "search.db";
 const LOCK: &str = "search.lock";
 
@@ -153,6 +156,7 @@ struct Fresh<'r> {
     /// 接在已有的后面；false 是先删掉这个会话原来的
     append: bool,
     docs: Vec<(u32, Part, String)>,
+    said: Vec<Said>,
 }
 
 impl Index {
@@ -167,10 +171,12 @@ impl Index {
             if version(&db)? != VERSION {
                 db.execute_batch(&format!(
                     "DROP TABLE IF EXISTS terms; DROP TABLE IF EXISTS docs; DROP TABLE IF EXISTS sources;
+                     DROP TABLE IF EXISTS prose;
                      CREATE TABLE sources(sid INTEGER PRIMARY KEY AUTOINCREMENT, machine TEXT NOT NULL,
                                           source TEXT NOT NULL, tree TEXT NOT NULL, UNIQUE(machine, source));
                      CREATE VIRTUAL TABLE docs USING fts5(t, content='', contentless_delete=1, detail=none,
                                                           tokenize=\"unicode61 remove_diacritics 0\");
+                     CREATE TABLE prose(id INTEGER PRIMARY KEY, body BLOB NOT NULL);
                      CREATE VIRTUAL TABLE terms USING fts5vocab(docs, 'row');
                      PRAGMA user_version={VERSION};"
                 ))?;
@@ -193,6 +199,16 @@ impl Index {
         let mut rows = q.query([format!("\"{term}\"{}", if prefix { " *" } else { "" })])?;
         while let Some(r) = rows.next()? {
             f(DocId(r.get(0)?));
+        }
+        Ok(())
+    }
+
+    /// 人和 AI 说的话，一次写入的一批是一行：(会话, 压缩的一批)，按会话、先后排
+    pub fn prose(&self, mut f: impl FnMut(Sid, Vec<u8>) -> Result<()>) -> Result<()> {
+        let mut q = self.db.prepare("SELECT id, body FROM prose ORDER BY id")?;
+        let mut rows = q.query([])?;
+        while let Some(r) = rows.next()? {
+            f(DocId(r.get(0)?).sid(), r.get(1)?)?;
         }
         Ok(())
     }
@@ -230,9 +246,12 @@ impl Index {
             Some(sid) => {
                 if !item.append {
                     let (from, to) = (DocId::new(sid, 0, Part::User), DocId::new(sid + 1, 0, Part::User));
-                    self.db
-                        .prepare_cached("DELETE FROM docs WHERE rowid >= ?1 AND rowid < ?2")?
-                        .execute([from.0, to.0])?;
+                    for sql in [
+                        "DELETE FROM docs WHERE rowid >= ?1 AND rowid < ?2",
+                        "DELETE FROM prose WHERE id >= ?1 AND id < ?2",
+                    ] {
+                        self.db.prepare_cached(sql)?.execute([from.0, to.0])?;
+                    }
                 }
                 self.db.prepare_cached("UPDATE sources SET tree=?2 WHERE sid=?1")?.execute(params![sid, r.tree])?;
                 sid
@@ -247,6 +266,11 @@ impl Index {
         let mut ins = self.db.prepare_cached("INSERT INTO docs(rowid, t) VALUES(?1, ?2)")?;
         for (seq, part, t) in &item.docs {
             ins.execute(params![DocId::new(sid, *seq, *part).0, t])?;
+        }
+        if let Some(first) = item.said.first() {
+            self.db
+                .prepare_cached("INSERT INTO prose(id, body) VALUES(?1, ?2)")?
+                .execute(params![DocId::new(sid, first.seq, Part::Assistant).0, prose::pack(&item.said)?])?;
         }
         Ok(())
     }
@@ -264,8 +288,12 @@ fn fresh<'r>(reader: &mut Reader<'_>, old: Option<&Record>, rec: &'r Record) -> 
         Some(m) => m,
         None => (0, reader.lines(rec)?),
     };
-    let mut docs = Vec::new();
+    let (mut docs, mut said, mut model) = (Vec::new(), Vec::new(), None);
     normalize::normalize_from(provider, &rec.source, from, &lines, |ev| {
+        if ev.model.is_some() {
+            model.clone_from(&ev.model);
+        }
+        said.extend(prose::said(&ev, model.as_deref()));
         for (part, texts) in texts(&ev) {
             let mut t = String::new();
             texts.iter().for_each(|s| tokens::index(s, &mut t));
@@ -275,7 +303,7 @@ fn fresh<'r>(reader: &mut Reader<'_>, old: Option<&Record>, rec: &'r Record) -> 
         }
         Ok(())
     })?;
-    Ok(Fresh { rec, append, docs })
+    Ok(Fresh { rec, append, docs, said })
 }
 
 /// 同一时间只有一个进程在建：serve 和几个 `harl mcp` 可能同时开着

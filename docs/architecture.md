@@ -44,7 +44,7 @@ harl        main      只有 clap 定义、分发和各子命令的打印
             api       /api/status（serve、mcp、harl status 共用）和 /api/sessions 的形状
             mcp       MCP 的协议和只读工具；HTTP 挂在 serve 的 /mcp，stdio 是 harl mcp
             pricing   编进来的价目表和费用折算，只有 mcp 用
-            search    会话搜索：全文索引（search.db）、分词、打分、片段；/api/search 和 mcp 共用，见下面「搜索」
+            search    会话搜索：全文索引（search.db）、分词、打分、片段；用词的计数；/api/search 和 mcp 共用，见下面「搜索」
             capture   扫描、存快照、文件变化信号        events   一个快照的事件流、slim 占位与原文
             derived   stats / head 的缓存、预热、GC     summary  仪表盘聚合（纯计算，不碰存储）
             head      会话头                            cloud    harl cloud 的客户端：要上传的小时桶（纯计算）、
@@ -158,6 +158,18 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 - 打分：少见的词重；用户说的 > 助手说的 > 推理和工具；几个词落在同一条消息里的加分；新的略微靠前；子 agent 的会话降权。
 - serve 启动时在后台补齐（最近的会话先建），之后每次 capture 补一次，新快照是追加时只索引新行。`harl mcp` 自己也每五分钟补一次，
   靠 `search.lock` 保证同时只有一个进程在建。没建完时结果里的 `pending`（MCP 是 `not_indexed`）是还只搜得到元数据的会话数。
+
+### 用词
+
+`search/prose.rs`，页面 `/phrases`。`/api/phrases?who=ai|user&q=`（换行分隔，至多 8 个）按 天 × 模型 给出消息数和每个说法的次数，外加最近几处；`/api/phrases/common?who=` 是最常用的短句。
+
+- FTS 不存原文和次数，数不了短语，所以人和 AI 说的话另存一份压缩的在 `search.db` 的 `prose` 表，查询时整个扫一遍（10 万条约 0.6 秒）。
+- AI 只算主会话里发给人看的正文：推理、工具、压缩摘要、子 agent 不算。
+- 用户只算自己打的字（`normalize::typed`）：harness 写的提示、IDE 上下文、粘贴块、超过 1000 个字符的消息不算。算在接着回复的那个模型上。
+- 时间戳和长度都相同的消息只算一次：Claude Code 恢复会话时把旧消息原样抄进新文件。
+- 不知道模型的不算：Codex 导入的别家会话没有模型，时间也都是导入的时刻。
+- 不分大小写；头尾是英文字母数字时要在词的边界上（`just` 不算 `adjust`）。
+- 常用短句是前后有停顿的一小段：中日文 2–8 个字，英文 2–4 个词；一条消息里说几遍算一次。用户行尾也算停顿，整条就是一句短话的原样算一个。
 
 ## 统计口径
 

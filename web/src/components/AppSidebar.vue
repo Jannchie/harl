@@ -66,6 +66,7 @@ const NAV = [
   { name: 'dashboard', label: 'common.nav.dashboard', icon: 'i-jannchie-chart-column' },
   { name: 'sessions', label: 'common.nav.archive', icon: 'i-jannchie-archive' },
   { name: 'year', label: 'common.nav.year', icon: 'i-jannchie-calendar-star' },
+  { name: 'phrases', label: 'common.nav.phrases', icon: 'i-jannchie-quote' },
 ] as const
 
 const hit = (s: SessionInfo) => !providerSel.value.length || providerSel.value.includes(s.provider)

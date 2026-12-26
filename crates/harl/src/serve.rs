@@ -21,6 +21,7 @@ use rust_embed::RustEmbed;
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 
+use harl_core::event::Role;
 use harl_core::store::{Record, Store};
 
 use crate::api;
@@ -235,6 +236,67 @@ async fn search_sessions(
     let found = with_store(&app, move |store| {
         let (rows, _) = session_list(store, &cache, &repos)?;
         Ok(api::search(store, &rows, &summary::csv(q.provider.as_deref()), &q.q, &page)?)
+    })
+    .await?;
+    Ok(Json(found))
+}
+
+/// 数谁说的话
+#[derive(Deserialize, Default, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum Who {
+    #[default]
+    Ai,
+    User,
+}
+
+impl From<Who> for Role {
+    fn from(w: Who) -> Self {
+        match w {
+            Who::Ai => Role::Assistant,
+            Who::User => Role::User,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct CommonQuery {
+    #[serde(default)]
+    who: Who,
+}
+
+#[derive(Deserialize)]
+struct PhrasesQuery {
+    #[serde(default)]
+    who: Who,
+    #[serde(default)]
+    tz: i32,
+    /// 换行分隔的说法
+    q: String,
+}
+
+async fn phrases(State(app): State<App>, Query(q): Query<PhrasesQuery>) -> Result<Json<api::Phrases>, ApiError> {
+    let list: Vec<String> = q.q.lines().map(str::trim).filter(|p| !p.is_empty()).map(String::from).collect();
+    if list.len() > search::prose::MAX_PHRASES {
+        return Err(ApiError(StatusCode::BAD_REQUEST, format!("at most {} phrases", search::prose::MAX_PHRASES)));
+    }
+    let (cache, repos) = (app.sessions.clone(), app.repos.clone());
+    let found = with_store(&app, move |store| {
+        let (rows, _) = session_list(store, &cache, &repos)?;
+        Ok(api::phrases(store, &rows, q.who.into(), list, q.tz)?)
+    })
+    .await?;
+    Ok(Json(found))
+}
+
+async fn common_phrases(
+    State(app): State<App>,
+    Query(q): Query<CommonQuery>,
+) -> Result<Json<Vec<search::prose::Common>>, ApiError> {
+    let (cache, repos) = (app.sessions.clone(), app.repos.clone());
+    let found = with_store(&app, move |store| {
+        let (rows, _) = session_list(store, &cache, &repos)?;
+        Ok(api::common_phrases(store, &rows, q.who.into())?)
     })
     .await?;
     Ok(Json(found))
@@ -522,6 +584,8 @@ fn router(app: App, updater: Arc<Updater>) -> Router {
         .route("/api/summary", get(summary))
         .route("/api/sessions", get(sessions))
         .route("/api/search", get(search_sessions))
+        .route("/api/phrases", get(phrases))
+        .route("/api/phrases/common", get(common_phrases))
         .route("/api/sessions/{id}/events", get(events))
         .route("/api/sessions/{id}/blobs/{seq}/{ord}", get(blob))
         .route("/api/sessions/{id}/raw", get(raw))

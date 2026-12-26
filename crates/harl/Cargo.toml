@@ -24,6 +24,7 @@ chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rusqlite.workspace = true
+zstd.workspace = true
 walkdir.workspace = true
 clap = { version = "4", features = ["derive", "env", "string"] }
 dirs = "6"

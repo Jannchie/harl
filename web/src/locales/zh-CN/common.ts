@@ -11,6 +11,7 @@ export default {
     dashboard: '概览',
     archive: '归档',
     year: '年度报告',
+    phrases: '用词',
   },
   sidebar: {
     searchPlaceholder: '搜索会话内容、标题…',
