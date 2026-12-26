@@ -25,7 +25,8 @@ interface Row {
   cost: number
   /** 有没留用量的会话 */
   unrecorded: boolean
-  wall: number
+  /** 只有导入的统计时不知道 */
+  wall: number | null
   tools: number
   last: string | null
 }
@@ -36,7 +37,7 @@ const rows = computed(() => {
     const p = projectOf(s)
     let r = m.get(p.key)
     if (!r) {
-      r = { key: p.key, label: p.label, path: p.path, sessions: 0, turns: 0, tokens: 0, cost: 0, unrecorded: false, wall: 0, tools: 0, last: null }
+      r = { key: p.key, label: p.label, path: p.path, sessions: 0, turns: 0, tokens: 0, cost: 0, unrecorded: false, wall: null, tools: 0, last: null }
       m.set(p.key, r)
     }
     r.sessions += 1
@@ -44,7 +45,7 @@ const rows = computed(() => {
     r.tokens += totalTokens(s.tokens)
     r.cost += s.cost_usd
     r.unrecorded ||= noUsage(s)
-    r.wall += s.wall_ms
+    if (!s.imported) r.wall = (r.wall ?? 0) + s.wall_ms
     r.tools += s.tool_calls
     if (s.last_ts && (!r.last || s.last_ts > r.last)) r.last = s.last_ts
   }

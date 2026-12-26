@@ -4,7 +4,7 @@
 //! 子 agent 扩展的会话在父会话同名的目录下：`<时间>_<父 id>/<运行>/run-<n>/session.jsonl`，父会话从路径认。
 //!
 //! 一条 assistant 消息就是一次模型调用，可以带好几个工具调用，所以先由 `unfold` 拆开：消息自己一行（文字、推理、usage），
-//! 后面每个调用一行（`type: tool_call`）。别的行原样过。
+//! 后面每个调用一行（`type: tool_call`）；没有调用、说完了或被打断的，补一行 `turn_end`。别的行原样过。
 //!
 //! turn 是推断的：一条 user 消息开始一轮。行上的 `timestamp` 是写入的时刻（消息说完），`message.timestamp` 是请求发出的时刻，用前者。
 //! `/fork` 出来的会话把父会话的历史抄在前面，头上有 `parentSession`：比会话头还早的行是抄来的，
@@ -37,8 +37,8 @@ pub static PROVIDER: Provider = Provider {
 fn unfold(raw: Vec<Line>) -> Vec<Line> {
     let mut out = Vec::with_capacity(raw.len());
     for (h, line) in raw {
-        // 绝大多数行没有工具调用，不解析
-        if !line.windows(10).any(|w| w == b"\"toolCall\"") {
+        // 只有 assistant 消息要拆，别的行不解析
+        if !line.windows(12).any(|w| w == b"\"stopReason\"") {
             out.push((h, line));
             continue;
         }
@@ -54,11 +54,16 @@ fn unfold(raw: Vec<Line>) -> Vec<Line> {
         let of = |k: &str| row.get(k).cloned().unwrap_or_default();
         let (id, ts) = (of("id"), of("timestamp"));
         let model = row.get("message").and_then(|m| m.get("model")).cloned().unwrap_or_default();
+        // 出错的不算结束：pi 会自己重试
+        let stop = row.get("message").and_then(|m| m.get("stopReason")).and_then(Value::as_str);
+        let end = matches!(stop, Some("stop" | "length" | "aborted"))
+            .then(|| json!({ "type": "turn_end", "id": id, "timestamp": ts }));
         out.push((h, Value::Object(row).to_string().into_bytes()));
         for c in calls {
             let v = json!({ "type": "tool_call", "id": id, "timestamp": ts, "model": model, "call": c });
             out.push((h, v.to_string().into_bytes()));
         }
+        out.extend(end.map(|v| (h, v.to_string().into_bytes())));
     }
     out
 }
@@ -217,6 +222,7 @@ impl LineNormalizer for Normalizer {
                 let (call, name) = (get("id"), get("name"));
                 ev.tool = Some(tools::call(call, name, c.remove("arguments")));
             }
+            "turn_end" => ev.kind = Kind::TurnCompleted,
             "thinking_level_change" => self.effort = take_str(&mut obj, "thinkingLevel"),
             "compaction" => {
                 ev.signal = Some(Signal::Compaction);

@@ -26,6 +26,7 @@ crates/harl        CLI 二进制，含 serve（axum；web 的构建产物用 rus
 web                Vue 3 + Vite + TS + UnoCSS 的 UI：按项目分组的会话侧栏、对话 / 事件两种视图、用量仪表盘、年度报告
 cloud              harl cloud 的服务端（Cloudflare Worker + D1）和它的 web app，见 cloud.md
 ui                 两套界面（web、cloud/web）共用的设计 token、组件类和组件，见下面
+docs/import.md     `harl import` 的文件格式和口径
 docs/backlog.md    任务池：判断"到时候再改"的项（附触发时机）和等确认的事项
 docs/adr/          架构决策记录
 ```
@@ -222,6 +223,11 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 - 显式给的边界直接用（pfh、dsh 全部；Claude Code 的 `promptId`、`turn_duration`、`requestId`；Codex 的 turn），推断的在 `inferred` 里声明。
 - 跨事件关系用 `links` 连边，normalizer 不合并不丢弃：`spawned`（Agent → 子会话）、`notifies`（后台任务通知 → 原调用）、`delivered_from`（SendMessage → 子会话收到的消息）、`replay_of`（Codex fork 重放的历史 → 父会话）。
 - 没映射的字段原样留在 `ext`。
+
+### 导入的统计
+
+`harl import` 存进来的会话只有每轮的用量，没有事件（`harl-core::import`，格式见 [import.md](import.md)）。记录的 provider 是真正的来源，
+所以按 source 开头的 `import:/` 认，取 provider 一律用 `normalize::of(rec)`，不直接 `by_name`。`normalize::live` 保证同一个会话有日志时只算日志。
 
 ### Pi
 
