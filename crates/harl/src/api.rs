@@ -7,6 +7,7 @@ use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
+use harl_core::event::Role;
 use harl_core::normalize::{self, AgentKind, Run};
 use harl_core::store::{self, Record, Store};
 
@@ -113,7 +114,7 @@ fn newest<'a>(sessions: impl Iterator<Item = &'a Session>) -> Vec<&'a Session> {
     newest.into_values().collect()
 }
 
-/// AI 用词的计数（`crate::search::prose`）
+/// 用词的计数（`crate::search::prose`）
 #[derive(Serialize)]
 pub struct Phrases {
     /// 查的说法，和 `counts`、`recent` 一一对应
@@ -131,21 +132,21 @@ pub struct PhrasePlace {
     pub place: prose::Place,
 }
 
-/// 人能看到 AI 说话的会话：子 agent 说给另一个 agent 听的不算
+/// 人在里面说话的会话：子 agent 是和另一个 agent 说的，不算
 fn spoken(sessions: &[Session]) -> Vec<&str> {
     newest(sessions.iter().filter(|s| s.parent_session.is_none())).into_iter().map(|s| s.id.as_str()).collect()
 }
 
-pub fn phrases(store: &Store, sessions: &[Session], phrases: Vec<String>, tz: i32) -> Result<Phrases> {
+pub fn phrases(store: &Store, sessions: &[Session], who: Role, phrases: Vec<String>, tz: i32) -> Result<Phrases> {
     let ids = spoken(sessions);
-    let found = prose::count(store, &ids, &phrases, tz)?;
+    let found = prose::count(store, &ids, who, &phrases, tz)?;
     let place = |p: prose::Place| PhrasePlace { id: ids[p.i].to_string(), place: p };
     let recent = found.recent.into_iter().map(|ps| ps.into_iter().map(place).collect()).collect();
     Ok(Phrases { phrases, cells: found.cells, recent, pending: found.pending })
 }
 
-pub fn common_phrases(store: &Store, sessions: &[Session]) -> Result<Vec<prose::Common>> {
-    prose::common(store, &spoken(sessions))
+pub fn common_phrases(store: &Store, sessions: &[Session], who: Role) -> Result<Vec<prose::Common>> {
+    prose::common(store, &spoken(sessions), who)
 }
 
 /// 在会话列表里搜（`crate::search`）。`providers` 空就是不限

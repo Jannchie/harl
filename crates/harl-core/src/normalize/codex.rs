@@ -171,6 +171,17 @@ fn agent_of(sub: Option<&Value>) -> Agent {
     }
 }
 
+/// IDE 插件把打开的文件写在前面
+const IDE_CONTEXT: &str = "# Context from my IDE setup:";
+
+/// 去掉 IDE 插件写在前面的上下文，剩下人说的；只有上下文就是空的
+pub fn request(t: &str) -> &str {
+    match t.strip_prefix(IDE_CONTEXT) {
+        Some(rest) => rest.split_once("## My request for Codex:").map_or("", |(_, req)| req),
+        None => t,
+    }
+}
+
 /// Codex 的包装当标题时怎么算（见 `LineNormalizer::wrapper_title`）：
 /// - 注入的上下文（`INJECTED_PREFIXES`；/review 子任务的第一条 user 消息就是 AGENTS.md）跳过
 /// - IDE 插件的 `# Context from my IDE setup:`：真正的话在 `## My request for Codex:` 下面
@@ -179,9 +190,8 @@ pub fn wrapper_title(t: &str) -> Option<Title> {
     if INJECTED_PREFIXES.iter().any(|p| t.starts_with(p)) {
         return Some(Title::Skip);
     }
-    if let Some(rest) = t.strip_prefix("# Context from my IDE setup:") {
-        let req = rest.split_once("## My request for Codex:").and_then(|(_, req)| first_line(req));
-        return Some(req.map_or(Title::Skip, Title::Real));
+    if t.starts_with(IDE_CONTEXT) {
+        return Some(first_line(request(t)).map_or(Title::Skip, Title::Real));
     }
     t.starts_with("<user_action>")
         .then(|| xml_tag(t, "action").map_or(Title::Skip, |a| Title::Fallback(format!("/{a}"))))

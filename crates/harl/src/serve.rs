@@ -21,6 +21,7 @@ use rust_embed::RustEmbed;
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 
+use harl_core::event::Role;
 use harl_core::store::{Record, Store};
 
 use crate::api;
@@ -240,8 +241,34 @@ async fn search_sessions(
     Ok(Json(found))
 }
 
+/// 数谁说的话
+#[derive(Deserialize, Default, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum Who {
+    #[default]
+    Ai,
+    User,
+}
+
+impl From<Who> for Role {
+    fn from(w: Who) -> Self {
+        match w {
+            Who::Ai => Role::Assistant,
+            Who::User => Role::User,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct CommonQuery {
+    #[serde(default)]
+    who: Who,
+}
+
 #[derive(Deserialize)]
 struct PhrasesQuery {
+    #[serde(default)]
+    who: Who,
     #[serde(default)]
     tz: i32,
     /// 换行分隔的说法
@@ -256,17 +283,20 @@ async fn phrases(State(app): State<App>, Query(q): Query<PhrasesQuery>) -> Resul
     let (cache, repos) = (app.sessions.clone(), app.repos.clone());
     let found = with_store(&app, move |store| {
         let (rows, _) = session_list(store, &cache, &repos)?;
-        Ok(api::phrases(store, &rows, list, q.tz)?)
+        Ok(api::phrases(store, &rows, q.who.into(), list, q.tz)?)
     })
     .await?;
     Ok(Json(found))
 }
 
-async fn common_phrases(State(app): State<App>) -> Result<Json<Vec<search::prose::Common>>, ApiError> {
+async fn common_phrases(
+    State(app): State<App>,
+    Query(q): Query<CommonQuery>,
+) -> Result<Json<Vec<search::prose::Common>>, ApiError> {
     let (cache, repos) = (app.sessions.clone(), app.repos.clone());
     let found = with_store(&app, move |store| {
         let (rows, _) = session_list(store, &cache, &repos)?;
-        Ok(api::common_phrases(store, &rows)?)
+        Ok(api::common_phrases(store, &rows, q.who.into())?)
     })
     .await?;
     Ok(Json(found))

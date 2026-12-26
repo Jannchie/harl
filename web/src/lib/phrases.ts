@@ -1,4 +1,4 @@
-// AI 用词的计数：后端给的是「天 × 模型」的格子，这里折成曲线要的时段和各模型的频率
+// 用词的计数：后端给的是「天 × 模型」的格子，这里折成曲线要的时段和各模型的频率
 import type { Phrases } from '../api'
 import { bucketOf, dateRange } from './summaryModel'
 

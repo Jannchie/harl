@@ -13,6 +13,8 @@ const props = defineProps<{ data: Phrases }>()
 const { t } = useI18n()
 
 const rows = computed(() => modelsOf(props.data))
+/** 几个说法加起来；单个说法的次数在格子的提示里 */
+const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0)
 const { shown, showAll, more } = useTopN(rows, 10)
 </script>
 
@@ -24,6 +26,7 @@ const { shown, showAll, more } = useTopN(rows, 10)
           <tr class="text-xs ink-soft">
             <th class="pb-1.5 text-left font-normal">{{ t('common.metric.model') }}</th>
             <th class="pb-1.5 pl-4 text-right font-normal">{{ t('phrases.messages') }}</th>
+            <th class="pb-1.5 pl-4 text-right font-normal">{{ t('phrases.total') }}</th>
             <th v-for="p in data.phrases" :key="p" class="max-w-40 truncate pb-1.5 pl-4 text-right font-normal">{{ p }}</th>
           </tr>
         </thead>
@@ -31,6 +34,7 @@ const { shown, showAll, more } = useTopN(rows, 10)
           <tr v-for="r in shown" :key="r.model" class="surface-hover">
             <td class="rounded-l-lg py-1.5 pl-1 pr-4">{{ modelLabel(r.model) }}</td>
             <td class="py-1.5 pl-4 text-right ink-soft num">{{ fmtInt(r.messages) }}</td>
+            <td class="py-1.5 pl-4 text-right num" :class="sum(r.counts) === 0 && 'ink-soft'">{{ fmtInt(sum(r.counts)) }}</td>
             <td
               v-for="(n, i) in r.counts"
               :key="i"

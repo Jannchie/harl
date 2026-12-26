@@ -295,6 +295,40 @@ fn strip_block(t: &str) -> Option<&str> {
     Some(&t[end..])
 }
 
+/// 以 user 角色出现、开头是这些的，是各家 harness 自己写的，不是人打的。归一化时照旧当用户消息，数用词时不要
+const AUTOMATIC: &[&str] = &[
+    "[Request interrupted",
+    "This session is being continued from a previous",
+    "The coordinator sent a message while",
+    "Background task notifications follow.",
+    "The user changed the enabled tool mods",
+    "The user switched this session to",
+    "The workspace moved to",
+    "Suggest 2 to 3 short follow-up messages",
+    "[Workflow harness",
+    // Codex 同意计划的按钮
+    "Implement the plan.",
+];
+
+/// user 文字里人自己打的部分：去掉 IDE 插件带的上下文，去掉行首整块的 `<tag>…</tag>`（harness 塞的提醒、粘贴块）
+pub fn typed(text: &str) -> String {
+    let (mut out, mut rest) = (String::new(), codex::request(text.trim_start()));
+    while !rest.is_empty() {
+        let t = rest.trim_start();
+        if let Some(after) = strip_block(t) {
+            rest = after;
+            continue;
+        }
+        let end = rest.find('\n').map_or(rest.len(), |i| i + 1);
+        out.push_str(&rest[..end]);
+        rest = &rest[end..];
+    }
+    if AUTOMATIC.iter().any(|p| out.trim_start().starts_with(p)) {
+        out.clear();
+    }
+    out
+}
+
 /// 第一行有字的（图片占位 `[Image …]` 不算），去掉首尾空白
 fn first_line(s: &str) -> Option<String> {
     s.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("[Image")).map(str::to_string)
@@ -530,6 +564,17 @@ mod tests {
             mtime: t,
             captured_at: t,
         }
+    }
+
+    #[test]
+    fn typed_keeps_only_what_the_person_wrote() {
+        assert_eq!(typed("<system-reminder>\nx\n</system-reminder>\n改一下").trim(), "改一下");
+        assert_eq!(typed("看 a < b\n<pasted_content id=\"1\">\n日志\n</pasted_content>\n报错了"), "看 a < b\n\n报错了");
+        assert_eq!(
+            typed("# Context from my IDE setup:\n\n## Open tabs:\n- a\n\n## My request for Codex:\n改一下").trim(),
+            "改一下"
+        );
+        assert_eq!(typed("[Request interrupted by user]"), "");
     }
 
     #[test]

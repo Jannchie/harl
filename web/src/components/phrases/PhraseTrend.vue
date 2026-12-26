@@ -94,7 +94,7 @@ const option = computed<EChartsOption>(() => {
       <li v-for="(p, i) in data.phrases" :key="p" class="flex items-center gap-1.5">
         <span class="h-2 w-2 shrink-0 rounded-full" :style="{ background: color(i) }" aria-hidden="true" />
         <span>{{ p }}</span>
-        <span class="shrink-0 ink-soft num">{{ tn('phrases.times', total.counts[i] ?? 0) }}</span>
+        <span class="shrink-0 ink-soft num">{{ fmtInt(total.counts[i] ?? 0) }}</span>
       </li>
     </ul>
     <EChart :option="option" :height="260" :label="label" />

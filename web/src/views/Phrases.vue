@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { RTagField } from '@roku-ui/vue'
+import { RSegmented, RTagField } from '@roku-ui/vue'
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { api, type CommonPhrase, type Phrases } from '../api'
+import { api, type CommonPhrase, type Phrases, type Speaker } from '../api'
 import AtomSpinner from '../components/AtomSpinner.vue'
 import DashCard from '../components/dash/DashCard.vue'
 import PhraseModels from '../components/phrases/PhraseModels.vue'
@@ -19,6 +19,12 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
+/** 数谁说的：AI，?who=user 是用户自己 */
+const who = computed<Speaker>({
+  get: () => (route.query.who === 'user' ? 'user' : 'ai'),
+  set: (v) => go(v, phrases.value),
+})
+const WHO = computed(() => (['ai', 'user'] as const).map((v) => ({ value: v, label: t(`phrases.${v}`) })))
 /** 要统计的词在 URL 里（?q=甲&q=乙），能收藏、能后退 */
 const phrases = computed<string[]>({
   get: () => {
@@ -26,8 +32,11 @@ const phrases = computed<string[]>({
     const list = (Array.isArray(q) ? q : [q]).flatMap((v) => (v?.trim() ? [v.trim()] : []))
     return [...new Set(list)].slice(0, MAX_PHRASES)
   },
-  set: (v) => void router.push({ name: 'phrases', query: v.length ? { q: v } : {} }),
+  set: (v) => go(who.value, v),
 })
+function go(w: Speaker, q: string[]) {
+  void router.push({ name: 'phrases', query: { ...(w === 'user' && { who: w }), ...(q.length && { q }) } })
+}
 
 const data = shallowRef<Phrases | null>(null)
 const error = ref<string | null>(null)
@@ -48,7 +57,7 @@ async function load() {
   const signal = ac.signal
   loading.value = true
   try {
-    const r = await api.phrases(phrases.value, -new Date().getTimezoneOffset(), signal)
+    const r = await api.phrases(who.value, phrases.value, -new Date().getTimezoneOffset(), signal)
     if (!signal.aborted) data.value = r
   } catch (e) {
     if (!signal.aborted) error.value = describe(e)
@@ -56,22 +65,28 @@ async function load() {
     if (!signal.aborted) loading.value = false
   }
 }
-async function loadCommon() {
+async function loadCommon(w: Speaker) {
+  common.value = null
   commonError.value = null
   try {
-    common.value = await api.commonPhrases()
+    const list = await api.commonPhrases(w)
+    if (w === who.value) common.value = list
   } catch (e) {
-    commonError.value = describe(e)
+    if (w === who.value) commonError.value = describe(e)
   }
 }
 
 // 离开这一页时路由先变，别拿别的页面的参数去查
 watch(
-  () => (route.name === 'phrases' ? phrases.value.join('\n') : null),
+  () => (route.name === 'phrases' ? [who.value, ...phrases.value].join('\n') : null),
   (q) => q != null && void load(),
   { immediate: true },
 )
-void loadCommon()
+watch(
+  () => (route.name === 'phrases' ? who.value : null),
+  (w) => w && void loadCommon(w),
+  { immediate: true },
+)
 // 会话标题和模型的正式名字；拉不到只是少显示一点
 void loadSessions()
 void ensurePricing()
@@ -88,6 +103,7 @@ function toggle(p: string) {
     <header class="min-h-16 flex items-center gap-3 py-4">
       <h1 class="m-0 flex-1 text-base font-medium max-md:pl-8">{{ t('common.nav.phrases') }}</h1>
       <AtomSpinner v-if="loading && data" class="h-4 w-4" />
+      <RSegmented v-model="who" size="sm" :label="t('phrases.who')" :options="WHO" />
     </header>
 
     <RTagField v-model="phrases" size="lg" :label="t('phrases.field')" :remove-label="t('phrases.remove')" :placeholder="t('phrases.ph')" :max="MAX_PHRASES" />

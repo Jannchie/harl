@@ -561,7 +561,10 @@ export interface PhrasePlace {
   snippet: [string, string, string]
 }
 
-/** AI 用词的计数：只算主会话里发给人看的正文（见后端 search/prose.rs） */
+/** 数谁说的话 */
+export type Speaker = 'ai' | 'user'
+
+/** 用词的计数：只算主会话里人和 AI 互相说的话（见后端 search/prose.rs） */
 export interface Phrases {
   phrases: string[]
   /** 按日期排；没说话的日子不出现 */
@@ -585,9 +588,9 @@ export const api = {
     if (idsOnly) p.set('snippets', '0')
     return getJson<SearchResult>(`/api/search?${p}`, signal)
   },
-  phrases: (phrases: string[], tz: number, signal?: AbortSignal) =>
-    getJson<Phrases>(`/api/phrases?${new URLSearchParams({ tz: String(tz), q: phrases.join('\n') })}`, signal),
-  commonPhrases: (signal?: AbortSignal) => getJson<CommonPhrase[]>('/api/phrases/common', signal),
+  phrases: (who: Speaker, phrases: string[], tz: number, signal?: AbortSignal) =>
+    getJson<Phrases>(`/api/phrases?${new URLSearchParams({ who, tz: String(tz), q: phrases.join('\n') })}`, signal),
+  commonPhrases: (who: Speaker, signal?: AbortSignal) => getJson<CommonPhrase[]>(`/api/phrases/common?who=${who}`, signal),
   status: (signal?: AbortSignal) => getJson<Status>('/api/status', signal),
   sessions: (signal?: AbortSignal) => getJson<SessionInfo[]>('/api/sessions', signal),
   /**

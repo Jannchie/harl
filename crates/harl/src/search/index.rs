@@ -4,7 +4,7 @@
 //! 表 `docs` 是不存原文的 FTS5（`content=''`），也不存词的位置（`detail=none`），只回答"哪些事件里有这个词"，
 //! 打分在 `super`，片段从快照现读。rowid 编码了位置，见 `DocId`。
 //!
-//! 表 `prose` 存 AI 说的话的原文（压缩），数用词要逐字数，见 `super::prose`。
+//! 表 `prose` 存人和 AI 说的话的原文（压缩），数用词要逐字数，见 `super::prose`。
 //!
 //! 按源文件记索引到了哪个 tree。新快照是追加时只加新行（活跃会话每次 capture 都会来一遍），否则整个会话重来。
 
@@ -203,7 +203,7 @@ impl Index {
         Ok(())
     }
 
-    /// AI 说的话，一次写入的一批是一行：(会话, 压缩的一批)，按会话、先后排
+    /// 人和 AI 说的话，一次写入的一批是一行：(会话, 压缩的一批)，按会话、先后排
     pub fn prose(&self, mut f: impl FnMut(Sid, Vec<u8>) -> Result<()>) -> Result<()> {
         let mut q = self.db.prepare("SELECT id, body FROM prose ORDER BY id")?;
         let mut rows = q.query([])?;

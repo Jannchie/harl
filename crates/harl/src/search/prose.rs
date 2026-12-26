@@ -1,10 +1,11 @@
-//! AI 的用词：某个说法在哪天、被哪个模型说了几次（`count`），以及最常挂在嘴边的短句（`common`）。
+//! 用词：某个说法在哪天、和哪个模型的对话里出现几次（`count`），以及最常用的短句（`common`）。
 //!
-//! 数的是 AI 发给人看的正文：推理、工具的输入输出、压缩摘要不算，子 agent 的会话由调用方排除。
+//! AI 和用户分开数（`who`）。AI 的是发给人看的正文：推理、工具的输入输出、压缩摘要不算；用户的是自己打的字，
+//! harness 塞的提醒、粘贴块（`normalize::typed`）和超过 `TYPED` 个字符的不算。子 agent 的会话由调用方排除。
 //! 全文索引不存原文也不存次数，数不了短语，所以正文另存一份在 search.db 的 `prose` 表，查询时整个扫一遍。
 //!
 //! 同一条消息只算一次：Claude Code 恢复会话时把旧消息原样抄进新文件，时间戳不变。
-//! 不知道模型的不算：Codex 导入的别家会话没有模型，时间也是导入的时刻，不是说话的时刻。
+//! 用户的话算在接着回复的那个模型上。不知道模型的不算：Codex 导入的别家会话没有模型，时间也是导入的时刻，不是说话的时刻。
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -12,7 +13,8 @@ use anyhow::{Context, Result};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::Serialize;
 
-use harl_core::event::{Event, Role};
+use harl_core::event::{Event, Kind, Role};
+use harl_core::normalize;
 use harl_core::store::Store;
 
 use super::index::Index;
@@ -26,39 +28,52 @@ const RECENT: usize = 20;
 const AROUND: usize = 40;
 /// 常用短句给这么多个
 const COMMON: usize = 60;
+/// 用户的消息超过这么多字符就不算：几乎都是粘贴的日志、代码或整篇提示词
+const TYPED: usize = 1000;
+/// 用户整条就是一句短话时，至多这么多字符
+const WHOLE: usize = 24;
 /// 至少在这么多条消息里出现过才算常用
 const COMMON_MIN: usize = 3;
 
-/// AI 说的一条
+/// 说的一条
 #[derive(Debug, Clone, PartialEq)]
 pub struct Said {
     pub seq: u32,
     /// 毫秒
     at: i64,
-    /// 从会话中间开始读时，前几条可能还不知道，读的时候沿用同一会话前一条的
+    user: bool,
+    /// 用户的话不带。从会话中间开始读时，前几条可能还不知道，读的时候沿用同一会话前一条的
     model: Option<String>,
     text: String,
 }
 
-/// 这个事件里 AI 对人说的话。`model` 是会话到这里为止用的模型
+/// 这个事件里人和 AI 互相说的话。`model` 是会话到这里为止用的模型
 pub fn said(ev: &Event, model: Option<&str>) -> Option<Said> {
-    let spoken = ev.role == Some(Role::Assistant)
-        && !ev.backfilled
-        && !ev.compact_summary()
-        && !ev.links.iter().any(|l| l.rel == "replay_of")
-        // Claude Code 自己补的（`<synthetic>`）
-        && !model.is_some_and(|m| m.starts_with('<'));
-    let text = ev.text.as_deref().filter(|t| spoken && !t.trim().is_empty())?;
-    let model = model.map(str::to_string);
-    Some(Said { seq: ev.seq, at: ev.ts?.timestamp_millis(), model, text: text.to_string() })
+    if ev.backfilled || ev.compact_summary() || ev.links.iter().any(|l| l.rel == "replay_of") {
+        return None;
+    }
+    let text = ev.text.as_deref()?;
+    let (user, text, model) = match ev.role? {
+        // Claude Code 自己补的（`<synthetic>`）不是模型说的
+        Role::Assistant if !model.is_some_and(|m| m.starts_with('<')) => (false, text.to_string(), model),
+        // Claude Code 的提问就是开轮的那一行。带 link 的是别的会话、后台任务送来的
+        Role::User if matches!(ev.kind, Kind::TurnStarted | Kind::Message) && ev.links.is_empty() => {
+            (true, normalize::typed(text), None)
+        }
+        _ => return None,
+    };
+    if text.trim().is_empty() || (user && text.chars().count() > TYPED) {
+        return None;
+    }
+    Some(Said { seq: ev.seq, at: ev.ts?.timestamp_millis(), user, model: model.map(str::to_string), text })
 }
 
-/// 一批压成一块：每条先一行 `seq 时刻 字节数 模型`，再接原文
+/// 一批压成一块：每条先一行 `seq 时刻 字节数 u|a 模型`，再接原文
 pub fn pack(batch: &[Said]) -> Result<Vec<u8>> {
     let mut out = String::new();
     for s in batch {
-        let model = s.model.as_deref().unwrap_or_default();
-        out.push_str(&format!("{} {} {} {model}\n{}", s.seq, s.at, s.text.len(), s.text));
+        let (who, model) = (if s.user { 'u' } else { 'a' }, s.model.as_deref().unwrap_or_default());
+        out.push_str(&format!("{} {} {} {who} {model}\n{}", s.seq, s.at, s.text.len(), s.text));
     }
     Ok(zstd::encode_all(out.as_bytes(), 3)?)
 }
@@ -67,6 +82,7 @@ pub fn pack(batch: &[Said]) -> Result<Vec<u8>> {
 struct Line<'a> {
     seq: u32,
     at: i64,
+    user: bool,
     model: &'a str,
     text: &'a str,
 }
@@ -75,39 +91,62 @@ fn unpack(body: &str, mut f: impl FnMut(Line)) -> Result<()> {
     let mut rest = body;
     while !rest.is_empty() {
         let (head, tail) = rest.split_once('\n').context("prose: no header")?;
-        let mut h = head.splitn(4, ' ');
+        let mut h = head.splitn(5, ' ');
         let mut next = || h.next().context("prose: short header");
         let (seq, at, len) = (next()?.parse()?, next()?.parse()?, next()?.parse()?);
-        let model = next()?;
+        let (user, model) = (next()? == "u", next()?);
         let text = tail.get(..len).context("prose: short text")?;
-        f(Line { seq, at, model, text });
+        f(Line { seq, at, user, model, text });
         rest = &tail[len..];
     }
     Ok(())
 }
 
-/// 过一遍这些会话里 AI 说的每一条，重复的、不知道模型的跳过。`f` 收到的是 (会话下标, 模型, 那一条)
-fn scan(store: &Store, ids: &[&str], mut f: impl FnMut(usize, &str, &Line)) -> Result<usize> {
+/// 过一遍这些会话里 `who` 说的每一条，重复的、不知道模型的跳过。`f` 收到的是 (会话下标, 模型, 那一条)
+fn scan(store: &Store, ids: &[&str], who: Role, mut f: impl FnMut(usize, &str, &Line)) -> Result<usize> {
     let index = Index::open(store.root())?;
     let (by_sid, pending) = resolve(store, &index, ids)?;
     let mut seen: HashSet<(i64, usize)> = HashSet::new();
+    let mut emit = |i: usize, model: &str, line: &Line| {
+        if !model.is_empty() && seen.insert((line.at, line.text.len())) {
+            f(i, model, line);
+        }
+    };
     let (mut current, mut model) = (None, String::new());
+    // 用户说了、AI 还没回的：等到回复才知道是对哪个模型说的
+    let mut waiting: Vec<(usize, u32, i64, String)> = Vec::new();
+    let flush =
+        |waiting: &mut Vec<(usize, u32, i64, String)>, model: &str, emit: &mut dyn FnMut(usize, &str, &Line)| {
+            for (i, seq, at, text) in waiting.drain(..) {
+                emit(i, model, &Line { seq, at, user: true, model, text: &text });
+            }
+        };
     index.prose(|sid, body| {
         let Some(&i) = by_sid.get(&sid) else { return Ok(()) };
         if current != Some(sid) {
+            flush(&mut waiting, &model, &mut emit);
             current = Some(sid);
             model.clear();
         }
         let body = String::from_utf8(zstd::decode_all(body.as_slice())?)?;
         unpack(&body, |line| {
+            if line.user {
+                if who == Role::User {
+                    waiting.push((i, line.seq, line.at, line.text.to_string()));
+                }
+                return;
+            }
             if !line.model.is_empty() && line.model != model {
                 line.model.clone_into(&mut model);
             }
-            if !model.is_empty() && seen.insert((line.at, line.text.len())) {
-                f(i, &model, &line);
+            if who == Role::User {
+                flush(&mut waiting, &model, &mut emit);
+            } else {
+                emit(i, &model, &line);
             }
         })
     })?;
+    flush(&mut waiting, &model, &mut emit);
     Ok(pending)
 }
 
@@ -189,11 +228,11 @@ fn snippet(text: &str, (from, to): (usize, usize)) -> [String; 3] {
 }
 
 /// 这些会话里每个说法按天、按模型的次数。`tz` 是本地时区偏移（分钟）
-pub fn count(store: &Store, ids: &[&str], phrases: &[String], tz: i32) -> Result<Counted> {
+pub fn count(store: &Store, ids: &[&str], who: Role, phrases: &[String], tz: i32) -> Result<Counted> {
     let needles: Vec<Needle> = phrases.iter().take(MAX_PHRASES).map(|p| Needle::new(p)).collect();
     let mut cells: BTreeMap<NaiveDate, HashMap<String, (usize, Vec<usize>)>> = BTreeMap::new();
     let mut recent: Vec<Vec<Place>> = needles.iter().map(|_| Vec::new()).collect();
-    let pending = scan(store, ids, |i, model, line| {
+    let pending = scan(store, ids, who, |i, model, line| {
         let by_model = cells.entry(day(line.at, tz)).or_default();
         if !by_model.contains_key(model) {
             by_model.insert(model.to_string(), (0, vec![0; needles.len()]));
@@ -246,8 +285,16 @@ fn pause(c: char, next: Option<char>) -> bool {
         || (matches!(c, ',' | '.' | '!' | '?' | ';') && next.is_none_or(char::is_whitespace))
 }
 
-/// 一句里前后都有停顿的短句：中日文 2–8 个字，英文 2–4 个词。代码块、行内代码、标题、表格里的不要
-fn clauses(text: &str, mut f: impl FnMut(&str)) {
+/// 用户常常整条就是一句短话（「继续」「合并 PR」），中英混排、单个词也算
+fn whole(text: &str) -> Option<&str> {
+    let t = text.trim().trim_end_matches(|c| pause(c, None)).trim_end();
+    let plain = |c: char| c.is_alphanumeric() || matches!(c, ' ' | '-' | '\'' | '\u{2019}');
+    (t.chars().count() <= WHOLE && t.chars().all(plain) && t.chars().any(char::is_alphabetic)).then_some(t)
+}
+
+/// 一句里前后都有停顿的短句：中日文 2–8 个字，英文 2–4 个词。代码块、行内代码、标题、表格里的不要。
+/// `line_end` 是行尾也算停顿：用户打字多半不写句号
+fn clauses(text: &str, line_end: bool, mut f: impl FnMut(&str)) {
     let mut fenced = false;
     for line in text.lines() {
         let line = line.trim_start();
@@ -269,6 +316,9 @@ fn clauses(text: &str, mut f: impl FnMut(&str)) {
                 start = i + c.len_utf8();
             }
         }
+        if line_end && is_phrase(line[start..].trim()) {
+            f(line[start..].trim());
+        }
     }
 }
 
@@ -284,20 +334,24 @@ fn is_phrase(s: &str) -> bool {
         && (2..=4).contains(&s.split(' ').count())
 }
 
-/// AI 最常说的短句，按说过它的消息数排
-pub fn common(store: &Store, ids: &[&str]) -> Result<Vec<Common>> {
+/// 最常说的短句，按说过它的消息数排
+pub fn common(store: &Store, ids: &[&str], who: Role) -> Result<Vec<Common>> {
     // 值是（消息数, 上次数到它的是第几条）：一条里说几遍只算一次
     let mut found: HashMap<String, (usize, usize)> = HashMap::new();
     let mut at = 0;
-    scan(store, ids, |_, _, line| {
+    scan(store, ids, who, |_, _, line| {
         at += 1;
-        clauses(line.text, |c| {
+        let mut add = |c: &str| {
             let key = c.to_ascii_lowercase().replace('\u{2019}', "'");
             let slot = found.entry(key).or_default();
             if slot.1 != at {
                 *slot = (slot.0 + 1, at);
             }
-        });
+        };
+        if line.user {
+            whole(line.text).into_iter().for_each(&mut add);
+        }
+        clauses(line.text, line.user, add);
     })?;
     let mut out: Vec<Common> = found
         .into_iter()
@@ -334,7 +388,7 @@ mod tests {
         Indexer::default().round(store, true).unwrap();
         let recs: Vec<_> = store.latest().unwrap().into_values().collect();
         let ids: Vec<&str> = recs.iter().map(|r| r.tree.as_str()).collect();
-        count(store, &ids, &phrases.iter().map(|p| p.to_string()).collect::<Vec<_>>(), 0).unwrap()
+        count(store, &ids, Role::Assistant, &phrases.iter().map(|p| p.to_string()).collect::<Vec<_>>(), 0).unwrap()
     }
 
     #[test]
@@ -369,6 +423,41 @@ mod tests {
     }
 
     #[test]
+    fn user_words_go_to_the_model_that_answers() {
+        let asks = |ts: &str, text: &str| {
+            json!({ "type": "user", "timestamp": ts, "message": { "role": "user", "content": text } }).to_string()
+                + "\n"
+        };
+        let (_dir, mut store) = testkit::two_sessions();
+        let long = "继续".repeat(TYPED);
+        let body = asks("2026-01-01T10:00:00Z", "继续")
+            + &says("2026-01-01T10:01:00Z", "m-a", "继续")
+            + &asks("2026-01-01T10:02:00Z", "继续\n<pasted_content id=\"1\">\n继续\n</pasted_content>")
+            + &asks("2026-01-01T10:03:00Z", &long)
+            + &asks("2026-01-01T10:03:30Z", "[Request interrupted by user]")
+            + &says("2026-01-01T10:04:00Z", "m-b", "好");
+        put(&mut store, "a", &body);
+        Indexer::default().round(&store, true).unwrap();
+        let recs: Vec<_> = store.latest().unwrap().into_values().collect();
+        let ids: Vec<&str> = recs.iter().map(|r| r.tree.as_str()).collect();
+        let c = count(&store, &ids, Role::User, &["继续".to_string()], 0).unwrap();
+        let got: Vec<_> =
+            c.cells.iter().filter(|c| c.counts[0] > 0).map(|c| (c.model.as_str(), c.messages, c.counts[0])).collect();
+        assert_eq!(got, [("m-a", 1, 1), ("m-b", 1, 1)]);
+    }
+
+    #[test]
+    fn a_short_message_is_a_phrase() {
+        assert_eq!(whole(" 合并 PR。\n"), Some("合并 PR"));
+        assert_eq!(whole("ok"), Some("ok"));
+        assert_eq!(whole("1"), None);
+        assert_eq!(whole("先合并，再发版"), None);
+        let mut got = Vec::new();
+        clauses("不对，还是不行", true, |c| got.push(c.to_string()));
+        assert_eq!(got, ["不对", "还是不行"]);
+    }
+
+    #[test]
     fn unknown_model_is_left_out() {
         let (_dir, mut store) = testkit::two_sessions();
         let line = |ty: &str, payload: serde_json::Value| {
@@ -392,7 +481,7 @@ mod tests {
     fn clauses_are_short_and_spoken() {
         let mut got = Vec::new();
         let text = "你说得对，这里有 v1.2 的问题。\n验证：通过\n# 标题，很好，\n```\n代码，注释，\n```\n- As you noted, it works.";
-        clauses(text, |c| got.push(c.to_string()));
+        clauses(text, false, |c| got.push(c.to_string()));
         assert_eq!(got, ["你说得对", "As you noted", "it works"]);
     }
 }
