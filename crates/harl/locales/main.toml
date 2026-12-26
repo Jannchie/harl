@@ -25,6 +25,11 @@ en = "No record with tree %{tree} in the manifest; use the source file path inst
 zh-CN = "manifest 里没有 tree 为 %{tree} 的记录，请改用源文件路径"
 ja = "manifest に tree が %{tree} のレコードはありません。ソースファイルのパスを使ってください"
 
+["main.imported"]
+en = "%{total} sessions in the file, %{wrote} new or changed; %{counted} imported sessions counted in total (sessions with logs use the logs)"
+zh-CN = "文件里 %{total} 个会话，新增或更新 %{wrote} 个；现在共有 %{counted} 个导入的会话计入统计（有日志的以日志为准）"
+ja = "ファイル内 %{total} 件、新規または更新 %{wrote} 件。集計に入る取り込みセッションは計 %{counted} 件（ログがあるものはログを優先）"
+
 ["main.no_normalizer"]
 en = "No normalizer for %{provider}"
 zh-CN = "没有 %{provider} 的 normalizer"

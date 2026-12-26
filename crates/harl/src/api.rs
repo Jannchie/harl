@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 
 use harl_core::event::Role;
-use harl_core::normalize::{self, AgentKind, Run};
+use harl_core::normalize::{self, AgentKind, Run, import::is_imported};
 use harl_core::store::{self, Record, Store};
 
 use crate::head;
@@ -196,13 +196,15 @@ pub fn search(
 /// 每个源文件的最新快照，最近 capture 的在前
 pub fn session_list(store: &Store, latest: &store::Latest, repos: &Repos) -> Vec<Session> {
     let mut reader = store.reader();
-    let live = normalize::live(latest.values().cloned());
+    let mut live = normalize::live(latest.values().cloned());
+    // 只有统计的没有内容可看
+    live.retain(|r| !is_imported(&r.source));
     head::retain(&live.iter().map(|r| r.tree.as_str()).collect::<HashSet<_>>());
     let (recs, mut rows): (Vec<Record>, Vec<head::ListRow>) = live
         .into_iter()
         .map(|r| {
             // 标题拿不到（chunk 缺失等）不影响列表
-            let row = match normalize::by_name(&r.provider) {
+            let row = match normalize::of(&r) {
                 Some(p) => head::row_for(store, &mut reader, p, &r),
                 None => head::ListRow {
                     session: normalize::file_stem(&r.source).to_string(),

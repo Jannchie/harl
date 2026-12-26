@@ -20,7 +20,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use harl_core::event::{Event, Kind, Role};
-use harl_core::normalize;
+use harl_core::normalize::{self, import::is_imported};
 use harl_core::store::{Reader, Record, Store};
 
 use super::prose::{self, Said};
@@ -278,7 +278,7 @@ impl Index {
 
 /// 算一个快照要写的词。`old` 是索引到的那个快照，新的只是追加时只算多出来的行
 fn fresh<'r>(reader: &mut Reader<'_>, old: Option<&Record>, rec: &'r Record) -> Result<Fresh<'r>> {
-    let provider = normalize::by_name(&rec.provider).expect("没有 normalizer 的调用方已经跳过");
+    let provider = normalize::of(rec).expect("没有 normalizer 的调用方已经跳过");
     let more = match old.filter(|_| provider.by_line()) {
         Some(o) => reader.appended(o, rec)?.map(|l| (o.lines, l)),
         None => None,
@@ -358,7 +358,7 @@ fn update(store: &Store, recs: &[Record], wait: bool) -> Result<Option<Built>> {
     let have = index.sources()?;
     let mut todo: Vec<(&Record, Option<&str>)> = recs
         .iter()
-        .filter(|r| normalize::by_name(&r.provider).is_some())
+        .filter(|r| normalize::of(r).is_some() && !is_imported(&r.source))
         .map(|r| (r, have.get(&(r.machine.clone(), r.source.clone())).map(|(_, tree)| tree.as_str())))
         .filter(|(r, tree)| *tree != Some(r.tree.as_str()))
         .collect();

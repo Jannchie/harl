@@ -25,7 +25,9 @@ const RUST = [
       churn: ['event', 'normalize'],
       places: ['event', 'normalize'],
       stats: ['event', 'churn', 'composition', 'places', 'programs'],
-      resume: ['hash', 'normalize', 'stats', 'store'],
+      // 导入的统计：没有事件，直接算出 stats
+      import: ['churn', 'normalize', 'stats'],
+      resume: ['hash', 'import', 'normalize', 'stats', 'store'],
       // 整个模块都是测试
       golden: ['hash', 'normalize', 'stats'],
     },

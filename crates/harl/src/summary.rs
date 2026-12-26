@@ -17,7 +17,7 @@ use serde::Serialize;
 use harl_core::churn::{self, ByLanguage, Churn};
 use harl_core::composition::Mix;
 use harl_core::event::ToolCategory;
-use harl_core::normalize;
+use harl_core::normalize::{self, import::is_imported};
 use harl_core::stats::{self, ByTag, ModelAgg, ReviewAgg, Signals, Tokens, ToolAgg, TurnStat, UseTable, slot};
 
 use crate::derived::Snapshot;
@@ -92,6 +92,9 @@ pub struct SessionRow {
     /// 工作目录所在的 git 仓库（`crate::repo` 的统一写法）；有它时项目按仓库归，没有就按目录
     pub repo: Option<String>,
     pub parent_session: Option<String>,
+    /// 导入的统计，没有原文：没有会话页可看，不知道时长
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub imported: bool,
     pub turns: u32,
     pub steps: u32,
     pub tool_calls: u32,
@@ -320,6 +323,7 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
             cwd: head.cwd.clone(),
             repo,
             parent_session: head.parent.clone(),
+            imported: is_imported(&rec.source),
             last_user: s.last_user.clone(),
             ctx: s.ctx.tokens,
             ctx_parts: s.ctx.parts,
@@ -335,8 +339,12 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
             let Some(t) = filter.pick(t) else { continue };
             let t = &*t;
             let ts = t.ts.unwrap();
-            turn_ms.push(t.wall_ms);
-            if slowest.len() < SLOWEST || slowest.last().is_some_and(|s| t.wall_ms > s.wall_ms) {
+            // 导入的不知道用了多久，不进时长分布
+            if !row.imported {
+                turn_ms.push(t.wall_ms);
+            }
+            let slow = slowest.len() < SLOWEST || slowest.last().is_some_and(|s| t.wall_ms > s.wall_ms);
+            if slow && !row.imported {
                 let at = slowest.partition_point(|s| s.wall_ms >= t.wall_ms);
                 slowest.insert(
                     at,
@@ -748,5 +756,41 @@ mod tests {
         assert_eq!((d.p50_ms, d.p90_ms, d.max_ms), (45_000, 7_200_000, 7_200_000));
         let empty = TurnDurations::build(Vec::new(), Vec::new());
         assert_eq!((empty.p50_ms, empty.max_ms), (0, 0));
+    }
+
+    // 导入的统计：计入汇总、不进时长分布、不进会话列表、不上传；再导一次不累加；有日志的会话只算日志
+    #[test]
+    fn imported_sessions_count_once_and_yield_to_logs() {
+        let (dir, mut store) = two_sessions();
+        let line = |session: &str, input: u64| {
+            format!(
+                r#"{{"provider":"claude-code","session":"{session}","cwd":"/srv/b","turns":[{{"ts":"2026-09-21T00:00:00Z","models":{{"m":{{"steps":2,"input":{input},"output":1,"cache_read":0,"cache_write":0}}}}}}]}}"#
+            )
+        };
+        let file = dir.join("stats.jsonl");
+        let mut import = |text: String| {
+            std::fs::write(&file, text).unwrap();
+            crate::capture::import(&mut store, &file).unwrap()
+        };
+        // s1 有日志
+        let text = [line("s1", 1_000_000), line("gone", 5000)].join("\n");
+        assert_eq!(import(text.clone()), (2, 2));
+        assert_eq!(import(text), (2, 0));
+        assert_eq!(import(line("gone", 7000)), (1, 1));
+
+        let snapshots = derived::snapshots(&store).unwrap();
+        let s = build(&snapshots, 0, Range::default(), Filter::default(), &|_| None);
+        assert_eq!((s.totals.sessions, s.totals.tokens.input), (3, 7000 + 100 + 200 + 100));
+        assert_eq!(s.turn_durations.counts.iter().sum::<u32>(), 2);
+        let row = &s.sessions[0];
+        assert!(row.imported && row.cwd.as_deref() == Some("/srv/b"));
+        assert_eq!(row.by_model["m"].untimed, 2);
+
+        let listed = crate::api::session_list(&store, &store.latest().unwrap(), &crate::repo::Repos::open(&dir));
+        assert_eq!(listed.len(), 2);
+        let up = crate::cloud::rollup(&snapshots, &Default::default());
+        let sent: u64 = up.usage.iter().map(|u| u.agg.tokens.input).sum();
+        assert_eq!(sent, 400);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

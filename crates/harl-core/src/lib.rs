@@ -6,6 +6,7 @@ pub mod event;
 #[cfg(test)]
 mod golden;
 pub mod hash;
+pub mod import;
 pub mod normalize;
 mod pack;
 pub mod places;

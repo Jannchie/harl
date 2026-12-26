@@ -102,7 +102,7 @@ fn parse(store: &Store, reader: &mut Reader<'_>, rec: &Record) -> Result<Parsed>
 }
 
 fn provider_of(rec: &Record) -> Result<&'static Provider> {
-    normalize::by_name(&rec.provider).with_context(|| t!("main.no_normalizer", provider = rec.provider))
+    normalize::of(rec).with_context(|| t!("main.no_normalizer", provider = rec.provider))
 }
 
 /// 全部最新快照（`normalize::live`）连同派生数据，顺序同 manifest。进程内有的直接用，没有的并行取或算，第一个出错就整体失败。
@@ -111,7 +111,7 @@ fn provider_of(rec: &Record) -> Result<&'static Provider> {
 pub fn snapshots(store: &Store) -> Result<Vec<Snapshot>> {
     let mut memo = parsed_memo();
     let mut recs = normalize::live(store.latest()?.into_values());
-    recs.retain(|r| normalize::by_name(&r.provider).is_some());
+    recs.retain(|r| normalize::of(r).is_some());
     let have = memo.get_or_insert_default();
     // 只留还活着的快照。先淘汰再算：哪怕下面有快照一直算不出来，被取代的旧条目也不会越攒越多
     let live: HashSet<Key> = recs.iter().map(key_of).collect();
@@ -142,7 +142,7 @@ pub fn prime(store: &Store, recs: &[Record]) -> Result<Vec<(String, anyhow::Erro
         let memo = parsed_memo();
         let mut seen = HashSet::new();
         recs.iter()
-            .filter(|r| normalize::by_name(&r.provider).is_some())
+            .filter(|r| normalize::of(r).is_some())
             .filter(|r| memo.as_ref().is_none_or(|m| !m.contains_key(&key_of(r))))
             .filter(|r| seen.insert((r.tree.as_str(), r.source.as_str())))
             .collect()
@@ -233,7 +233,7 @@ pub fn gc_if_due(store: &Store, recs: &[Record]) -> Result<Option<DerivedGc>> {
             let memo = parsed_memo();
             let warmed: HashSet<(&str, &str)> = recs.iter().map(|r| (r.tree.as_str(), r.source.as_str())).collect();
             let done = live.iter().all(|r| {
-                normalize::by_name(&r.provider).is_none()
+                normalize::of(r).is_none()
                     || warmed.contains(&(r.tree.as_str(), r.source.as_str()))
                     || memo.as_ref().is_some_and(|m| m.contains_key(&key_of(r)))
             });

@@ -11,6 +11,7 @@ pub mod codex;
 pub mod copilot;
 pub mod dsh;
 pub mod homes;
+pub mod import;
 pub mod pfh;
 pub mod pi;
 pub mod tools;
@@ -79,6 +80,11 @@ pub fn by_name(name: &str) -> Option<&'static Provider> {
     PROVIDERS.iter().find(|pr| pr.name == name)
 }
 
+/// 一条记录用哪个 provider 读：导入的统计不管来源是谁都用 `import`
+pub fn of(rec: &Record) -> Option<&'static Provider> {
+    if import::is_imported(&rec.source) { Some(&import::PROVIDER) } else { by_name(&rec.provider) }
+}
+
 /// 各 provider 在本机 home 和跨 WSL / Windows 能看到的其他 home（见 `homes`）下的默认根，只留存在的
 pub fn default_roots(home: &Path) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
@@ -89,23 +95,51 @@ pub fn default_roots(home: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// 去掉同一会话的新格式已取代的记录和同机镜像。raw 层照旧全存。
+/// 去掉同一会话的新格式已取代的记录、同机镜像，和有日志的导入统计。raw 层照旧全存。
 pub fn live(records: impl IntoIterator<Item = Record>) -> Vec<Record> {
     let records: Vec<Record> = records.into_iter().collect();
     let have: HashSet<(String, String)> = records.iter().map(|r| (r.machine.clone(), r.source.clone())).collect();
+    let logged = logged_ids(&records);
+    let mut imports = HashSet::new();
     let mut seen = HashSet::new();
     records
         .into_iter()
+        // 导入的：哪台机器上有这个会话的日志都以日志为准；几台机器导入了同一份只算一份
         .filter(|r| {
-            let newer = by_name(&r.provider).map(|p| (p.superseded_by)(&r.source)).unwrap_or_default();
+            !import::is_imported(&r.source)
+                || (!logged.contains(&(r.provider.clone(), import::ids(&r.source).0.to_string()))
+                    && imports.insert(r.source.clone()))
+        })
+        .filter(|r| {
+            let newer = of(r).map(|p| (p.superseded_by)(&r.source)).unwrap_or_default();
             !newer.into_iter().any(|n| have.contains(&(r.machine.clone(), n)))
         })
         // 只合并同机、同会话 id、同内容的，不猜内容不同的分支
         .filter(|r| {
-            let id = by_name(&r.provider).and_then(|p| (p.mirror_id)(&r.source));
+            let id = of(r).and_then(|p| (p.mirror_id)(&r.source));
             id.is_none_or(|id| seen.insert((r.provider.clone(), r.machine.clone(), id, r.tree.clone())))
         })
         .collect()
+}
+
+/// 有日志的会话：(provider, 会话 id)。只看路径，认 id 单独成一段（目录、文件名）或在文件名末尾的（`rollout-<时间>-<uuid>`、`<时间>_<uuid>`）。
+/// 没有导入的记录时用不上，不算
+fn logged_ids(records: &[Record]) -> HashSet<(String, String)> {
+    const UUID_LEN: usize = 36;
+    let mut out = HashSet::new();
+    if !records.iter().any(|r| import::is_imported(&r.source)) {
+        return out;
+    }
+    for r in records.iter().filter(|r| !import::is_imported(&r.source)) {
+        for seg in r.source.split('/') {
+            let stem = seg.split_once('.').map_or(seg, |(s, _)| s);
+            let tail = stem.len().checked_sub(UUID_LEN).and_then(|at| stem.get(at..)).unwrap_or(stem);
+            for id in [stem, tail] {
+                out.insert((r.provider.clone(), id.to_string()));
+            }
+        }
+    }
+    out
 }
 
 /// 逐行、带状态（Claude Code 要记住当前 turn/step）
@@ -639,6 +673,31 @@ mod tests {
             [mirror, original.clone()].into_iter().map(|r| (r.source.clone(), r)).collect();
         let kept: Vec<String> = live(latest.into_values()).into_iter().map(|r| r.source).collect();
         assert_eq!(kept, [original.source]);
+    }
+
+    // 有日志的会话（哪台机器上的都算）不再用导入的统计，没有的留着；别家同 id 的不相干
+    #[test]
+    fn logs_win_over_imported_stats() {
+        const A: &str = "11111111-2222-3333-4444-555555555555";
+        const B: &str = "aaaaaaaa-2222-3333-4444-555555555555";
+        let log = rec("claude-code", "n", &format!("/h/.claude/projects/p/{A}/subagents/agent-1.jsonl"));
+        let rollout =
+            rec("codex", "m", &format!("/h/.codex/sessions/2026/01/01/rollout-2026-01-01T00-00-00-{B}.jsonl"));
+        let import = |p: &str, id: &str| rec(p, "m", &format!("import:/{p}/{id}"));
+        let again = Record { machine: "n".into(), ..import("claude-code", B) };
+        let kept = live([
+            import("claude-code", A),
+            import("claude-code", &format!("{A}/x")),
+            import("codex", B),
+            import("claude-code", B),
+            again,
+            import("codex", A),
+            log.clone(),
+            rollout.clone(),
+        ]);
+        let kept: Vec<&str> = kept.iter().map(|r| r.source.as_str()).collect();
+        let (b, a) = (format!("import:/claude-code/{B}"), format!("import:/codex/{A}"));
+        assert_eq!(kept, [b.as_str(), a.as_str(), &log.source, &rollout.source]);
     }
 
     fn dsh(machine: &str, file: &str) -> Record {

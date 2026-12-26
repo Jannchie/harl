@@ -56,7 +56,7 @@ pub fn fill(store: &Store, candidates: &[Candidate], needles: &[String], hits: &
 fn content(store: &Store, reader: &mut Reader<'_>, id: &str, seq: u32, part: Part) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if let Some(rec) = store.record_by_tree(id)?
-        && let Some(provider) = normalize::by_name(&rec.provider)
+        && let Some(provider) = normalize::of(&rec)
         && let Some(line) = line(reader, provider, &rec, seq)?
     {
         normalize::normalize_from(provider, &rec.source, seq, &[line], |ev| {

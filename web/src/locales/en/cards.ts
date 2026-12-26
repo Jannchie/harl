@@ -17,6 +17,7 @@ export default {
     times: '{n} time | {n} times',
     unpriced: 'Unpriced',
     untitled: '(untitled)',
+    imported: '(stats only)',
     weekOf: 'Week of {key}',
     gran: {
       day: 'daily',
