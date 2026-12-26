@@ -105,7 +105,7 @@ fn initialize(params: &Value) -> Value {
 }
 
 /// 给模型看的说明，所以是英文
-const INSTRUCTIONS: &str = "harl archives coding-agent sessions (Claude Code, Codex, pfh, dsh, Copilot Chat) on this machine. \
+const INSTRUCTIONS: &str = "harl archives coding-agent sessions (Claude Code, Codex, pfh, dsh, Copilot Chat, Pi) on this machine. \
 Use list_projects / list_sessions / search_sessions to find sessions, read_session to read one (ids are the \
 `id` fields those tools return), usage_summary for tokens, cost and time, storage_status for the archive itself. \
 Dates are local calendar dates (YYYY-MM-DD) in the machine's time zone unless tz_offset_min is given. \
@@ -135,7 +135,7 @@ fn filter_props() -> Value {
         "days": { "type": "integer", "minimum": 1, "description": "Only the last N days (rolling window ending now)" },
         "tz_offset_min": { "type": "integer", "description": "Time zone offset in minutes east of UTC for local dates; defaults to the machine's" },
         "provider": {
-            "description": "Harness filter: claude-code, codex, pfh, dsh, copilot-chat (one, an array, or comma separated)",
+            "description": "Harness filter: claude-code, codex, pfh, dsh, copilot-chat, pi (one, an array, or comma separated)",
             "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }],
         },
         "model": {

@@ -17,6 +17,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 
 use harl_core::churn::{self, Churn};
+use harl_core::normalize::import::is_imported;
 use harl_core::stats::{ModelAgg, STATS_VERSION, TurnStat};
 
 use super::attribution::attribute;
@@ -130,6 +131,10 @@ pub fn rollup(snapshots: &[Snapshot], projects: &Projects) -> Upload {
     let mut project_usage: BTreeMap<(&str, DateTime<Utc>, &str, &str, &str), ModelAgg> = BTreeMap::new();
     let mut project_activity: BTreeMap<(&str, DateTime<Utc>, &str, &str), Activity> = BTreeMap::new();
     for (Snapshot { rec, stats, .. }, owners) in snapshots.iter().zip(attribute(snapshots, projects)) {
+        // 导入的统计只在本机看：来历不是日志，不上传
+        if is_imported(&rec.source) {
+            continue;
+        }
         let (machine, provider) = (rec.machine.as_str(), rec.provider.as_str());
         // 第一个 turn 的时间和项目
         let mut started: Option<(DateTime<Utc>, Option<&str>)> = None;

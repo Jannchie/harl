@@ -1,7 +1,7 @@
 // 与 `harl serve` 的 JSON API 契约。类型对应 crates/harl-core/src/event.rs 里 Event 的 serde 形状：
 // snake_case；Option 为 None 的字段不出现；inferred / links 为空不出现；ext 总是存在。
 
-export type Provider = 'claude-code' | 'pfh' | 'dsh' | 'codex' | 'copilot-chat' | (string & {})
+export type Provider = 'claude-code' | 'pfh' | 'dsh' | 'codex' | 'copilot-chat' | 'pi' | (string & {})
 
 export interface Status {
   data_dir: string
@@ -352,6 +352,8 @@ export interface SessionRow {
   first_ts: string | null
   last_ts: string | null
   by_model: Record<string, ModelAgg>
+  /** 导入的统计：没有会话页，不知道时长 */
+  imported?: boolean
   /** 单步最大的 prompt（新输入 + 缓存读写），即上下文最满的时候 */
   peak_ctx: number
   /** 干活最久的一轮：模型时间 + 工具时间，以墙钟为上限 */

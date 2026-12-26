@@ -22,6 +22,16 @@ en = "Root directory to scan, repeatable; defaults to each provider's standard l
 zh-CN = "扫描根目录，可重复；默认是各 provider 的标准位置"
 ja = "スキャンするルートディレクトリ（複数指定可）。既定は各 provider の標準の場所"
 
+["cli.import.about"]
+en = "Import sessions that only have statistics left, one JSON object per line (format: docs/import.md)"
+zh-CN = "导入只剩统计的会话，一行 JSON 一个（格式见 docs/import.md）"
+ja = "統計だけが残っているセッションを取り込む。1 行に JSON 1 件（形式は docs/import.md）"
+
+["cli.import.file"]
+en = "JSONL file"
+zh-CN = "JSONL 文件"
+ja = "JSONL ファイル"
+
 ["cli.ls.about"]
 en = "List the latest snapshot of each source file"
 zh-CN = "列出每个源文件的最新快照"

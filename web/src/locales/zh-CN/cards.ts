@@ -15,6 +15,7 @@ export default {
     times: '{n} 次',
     unpriced: '未定价',
     untitled: '（无标题）',
+    imported: '（仅统计）',
     weekOf: '{key} 那周',
     gran: {
       day: '按日',

@@ -28,7 +28,7 @@
   /*
    * provider 的标识色（lib/providers.ts 一处映射）：claude-code = --tool 琥珀、pfh = --info 蓝、
    * dsh = --user 紫（全站只用一种紫：--chart-7）、codex = --success 绿、
-   * copilot-chat = --chart-5 粉。
+   * copilot-chat = --chart-5 粉、pi = --chart-2 铁锈。
    */
   --tool: #e0a93b;
   --user: var(--chart-7);

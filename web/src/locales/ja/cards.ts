@@ -17,6 +17,7 @@ export default {
     times: '{n} 回',
     unpriced: '価格未登録',
     untitled: '（無題）',
+    imported: '（統計のみ）',
     weekOf: '{key} の週',
     gran: {
       day: '日別',

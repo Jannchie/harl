@@ -11,7 +11,9 @@ pub mod codex;
 pub mod copilot;
 pub mod dsh;
 pub mod homes;
+pub mod import;
 pub mod pfh;
+pub mod pi;
 pub mod tools;
 
 use std::collections::HashSet;
@@ -67,7 +69,7 @@ impl Provider {
 }
 
 pub static PROVIDERS: &[Provider] =
-    &[pfh::PROVIDER, dsh::PROVIDER, codex::PROVIDER, claude::PROVIDER, copilot::PROVIDER];
+    &[pfh::PROVIDER, dsh::PROVIDER, codex::PROVIDER, claude::PROVIDER, copilot::PROVIDER, pi::PROVIDER];
 
 /// `source` 已是 `/` 分隔的绝对路径（见 store::source_key）
 pub fn provider_of(source: &str) -> Option<&'static Provider> {
@@ -76,6 +78,11 @@ pub fn provider_of(source: &str) -> Option<&'static Provider> {
 
 pub fn by_name(name: &str) -> Option<&'static Provider> {
     PROVIDERS.iter().find(|pr| pr.name == name)
+}
+
+/// 一条记录用哪个 provider 读：导入的统计不管来源是谁都用 `import`
+pub fn of(rec: &Record) -> Option<&'static Provider> {
+    if import::is_imported(&rec.source) { Some(&import::PROVIDER) } else { by_name(&rec.provider) }
 }
 
 /// 各 provider 在本机 home 和跨 WSL / Windows 能看到的其他 home（见 `homes`）下的默认根，只留存在的
@@ -88,22 +95,46 @@ pub fn default_roots(home: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// 去掉同一会话的新格式已取代的记录和同机镜像。raw 层照旧全存。
+/// 去掉同一会话的新格式已取代的记录、同机镜像，和有日志的导入统计。raw 层照旧全存。
 pub fn live(records: impl IntoIterator<Item = Record>) -> Vec<Record> {
     let records: Vec<Record> = records.into_iter().collect();
     let have: HashSet<(String, String)> = records.iter().map(|r| (r.machine.clone(), r.source.clone())).collect();
+    let logged = logged_imports(&records);
+    let mut imports = HashSet::new();
     let mut seen = HashSet::new();
     records
         .into_iter()
+        // 导入的：哪台机器上有这个会话的日志都以日志为准；几台机器导入了同一份只算一份
         .filter(|r| {
-            let newer = by_name(&r.provider).map(|p| (p.superseded_by)(&r.source)).unwrap_or_default();
+            !import::is_imported(&r.source)
+                || (!logged.contains(&(r.provider.clone(), import::ids(&r.source).0.to_string()))
+                    && imports.insert(r.source.clone()))
+        })
+        .filter(|r| {
+            let newer = of(r).map(|p| (p.superseded_by)(&r.source)).unwrap_or_default();
             !newer.into_iter().any(|n| have.contains(&(r.machine.clone(), n)))
         })
         // 只合并同机、同会话 id、同内容的，不猜内容不同的分支
         .filter(|r| {
-            let id = by_name(&r.provider).and_then(|p| (p.mirror_id)(&r.source));
+            let id = of(r).and_then(|p| (p.mirror_id)(&r.source));
             id.is_none_or(|id| seen.insert((r.provider.clone(), r.machine.clone(), id, r.tree.clone())))
         })
+        .collect()
+}
+
+/// 导入了、同时又有日志的会话：(provider, 会话 id)。日志是哪个会话的由各家自己从路径认；只剩子 agent 的日志也算父会话有
+fn logged_imports(records: &[Record]) -> HashSet<(String, String)> {
+    let (imports, logs): (Vec<&Record>, Vec<&Record>) = records.iter().partition(|r| import::is_imported(&r.source));
+    let imports: HashSet<(&str, &str)> =
+        imports.iter().map(|r| (r.provider.as_str(), import::ids(&r.source).0)).collect();
+    if imports.is_empty() {
+        return HashSet::new();
+    }
+    logs.iter()
+        .filter_map(|r| Some((r, by_name(&r.provider)?.normalizer(&r.source).identity())))
+        .flat_map(|(r, (session, parent))| [Some(session), parent].into_iter().flatten().map(move |id| (r, id)))
+        .filter(|(r, id)| imports.contains(&(r.provider.as_str(), id.as_str())))
+        .map(|(r, id)| (r.provider.clone(), id))
         .collect()
 }
 
@@ -518,6 +549,7 @@ fn split_parts(parts: Vec<Value>) -> (Option<String>, Option<String>, Vec<Value>
         match p.get("type").and_then(Value::as_str) {
             Some("text") => take_text_part(p, "text", &mut text, &mut rest),
             Some("reasoning") => take_text_part(p, "text", &mut reasoning, &mut rest),
+            Some("thinking") => take_text_part(p, "thinking", &mut reasoning, &mut rest),
             _ => rest.push(p),
         }
     }
@@ -638,6 +670,31 @@ mod tests {
             [mirror, original.clone()].into_iter().map(|r| (r.source.clone(), r)).collect();
         let kept: Vec<String> = live(latest.into_values()).into_iter().map(|r| r.source).collect();
         assert_eq!(kept, [original.source]);
+    }
+
+    // 有日志的会话（哪台机器上的都算）不再用导入的统计，没有的留着；别家同 id 的不相干
+    #[test]
+    fn logs_win_over_imported_stats() {
+        const A: &str = "11111111-2222-3333-4444-555555555555";
+        const B: &str = "aaaaaaaa-2222-3333-4444-555555555555";
+        let log = rec("claude-code", "n", &format!("/h/.claude/projects/p/{A}/subagents/agent-1.jsonl"));
+        let rollout =
+            rec("codex", "m", &format!("/h/.codex/sessions/2026/01/01/rollout-2026-01-01T00-00-00-{B}.jsonl"));
+        let import = |p: &str, id: &str| rec(p, "m", &format!("import:/{p}/{id}"));
+        let again = Record { machine: "n".into(), ..import("claude-code", B) };
+        let kept = live([
+            import("claude-code", A),
+            import("claude-code", &format!("{A}/x")),
+            import("codex", B),
+            import("claude-code", B),
+            again,
+            import("codex", A),
+            log.clone(),
+            rollout.clone(),
+        ]);
+        let kept: Vec<&str> = kept.iter().map(|r| r.source.as_str()).collect();
+        let (b, a) = (format!("import:/claude-code/{B}"), format!("import:/codex/{A}"));
+        assert_eq!(kept, [b.as_str(), a.as_str(), &log.source, &rollout.source]);
     }
 
     fn dsh(machine: &str, file: &str) -> Record {

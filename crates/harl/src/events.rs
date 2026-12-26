@@ -14,8 +14,7 @@ use harl_core::store::{Record, Store};
 
 /// 把一个快照归一化成 canonical 事件，按顺序逐个交给 f。normalizer 有状态，总是从第 0 行跑起
 pub fn each(store: &Store, rec: &Record, f: impl FnMut(Event) -> Result<()>) -> Result<()> {
-    let provider =
-        normalize::by_name(&rec.provider).with_context(|| t!("main.no_normalizer", provider = rec.provider))?;
+    let provider = normalize::of(rec).with_context(|| t!("main.no_normalizer", provider = rec.provider))?;
     let lines = provider.unfold(store.reader().lines(rec)?);
     normalize::normalize(provider, &rec.source, &lines, f)
 }

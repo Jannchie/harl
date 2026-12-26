@@ -28,7 +28,7 @@ pub fn attribute<'a>(snapshots: &[Snapshot], projects: &'a Projects) -> Vec<Vec<
     }
     let mut sessions = HashMap::new();
     for (i, s) in snapshots.iter().enumerate() {
-        if let Some(p) = normalize::by_name(&s.rec.provider) {
+        if let Some(p) = normalize::of(&s.rec) {
             let id = p.normalizer(&s.rec.source).identity().0;
             sessions.entry((s.rec.machine.as_str(), id)).or_insert(i);
         }

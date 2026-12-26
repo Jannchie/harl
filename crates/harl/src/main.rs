@@ -31,7 +31,7 @@ use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use rust_i18n::t;
 
-use harl_core::normalize;
+use harl_core::normalize::{self, import::is_imported};
 use harl_core::stats::ModelAgg;
 use harl_core::store::{Record, Store, Verified};
 
@@ -57,6 +57,10 @@ enum Cmd {
         // 扫描根目录，可重复；默认是各 provider 的标准位置
         #[arg(long = "root")]
         roots: Vec<PathBuf>,
+    },
+    // 导入只有统计的会话（一行 JSON 一个，格式见 docs/import.md）
+    Import {
+        file: PathBuf,
     },
     // 列出每个源文件的最新快照
     Ls,
@@ -651,6 +655,14 @@ fn main() -> Result<()> {
                 warn(t!("main.root_missing", path = r.display()));
             }
             println!("{}", capture::capture(&mut store, &capture::discover(&roots))?);
+            Ok(())
+        }
+        Cmd::Import { file } => {
+            let (total, wrote) = capture::import(&mut store, file)?;
+            // 有日志的会话以日志为准，导入的那份不算（见 normalize::live）
+            let live = normalize::live(store.latest()?.into_values());
+            let counted = live.iter().filter(|r| is_imported(&r.source)).count();
+            println!("{}", t!("main.imported", total = total, wrote = wrote, counted = counted));
             Ok(())
         }
         Cmd::Ls => ls(&store),

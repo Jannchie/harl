@@ -21,6 +21,7 @@ export interface ChartTheme {
   tool: string
   user: string
   pink: string
+  rust: string
   /** 8 槽分类色，固定顺序，永不循环；超出折到 other */
   cat: string[]
   /** 第 6 槽（绿）同色相浅一档：思考，和回答（第 6 槽本身）只差明度 */
@@ -55,6 +56,7 @@ function readTheme(): ChartTheme {
     tool: v('--tool'),
     user: v('--user'),
     pink: v('--chart-5'),
+    rust: v('--chart-2'),
     cat: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => v(`--chart-${i}`)),
     cat6Soft: v('--chart-6-soft'),
     other: v('--chart-other'),

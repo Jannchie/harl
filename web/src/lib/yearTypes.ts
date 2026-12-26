@@ -51,6 +51,8 @@ export interface SessionRecord {
   /** 本地日期 YYYY-MM-DD */
   date: string
   value: number
+  /** 只有导入的统计，没有会话页 */
+  imported?: boolean
 }
 
 /** 趣味换算。值是换算后的数，怎么说由文案定；数据不够（会得出 0.0x 这种没意思的数）就不放进来 */

@@ -33,7 +33,7 @@ export const CARD_COLORS: Record<CardOptions['scheme'], CardColors> = {
     fg2: '#a1a1aa',
     line: '#38383f',
     idle: '#5a5a63',
-    tone: { tool: '#e0a93b', accent: '#6aa6f8', user: '#9288d0', ok: '#4cc38a', pink: '#cf6f96', other: '#6b6b70' },
+    tone: { tool: '#e0a93b', accent: '#6aa6f8', user: '#9288d0', ok: '#4cc38a', pink: '#cf6f96', rust: '#ae4e22', other: '#6b6b70' },
   },
   light: {
     bg: '#ffffff',
@@ -41,7 +41,7 @@ export const CARD_COLORS: Record<CardOptions['scheme'], CardColors> = {
     fg2: '#4b4b54',
     line: '#d0d0d6',
     idle: '#a9a9b2',
-    tone: { tool: '#b06a08', accent: '#1d4ed8', user: '#6f63b8', ok: '#15803d', pink: '#d9709a', other: '#8f8f94' },
+    tone: { tool: '#b06a08', accent: '#1d4ed8', user: '#6f63b8', ok: '#15803d', pink: '#d9709a', rust: '#c45920', other: '#8f8f94' },
   },
 }
 

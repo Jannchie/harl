@@ -43,9 +43,12 @@ function ctxTip(r: ListRow): string {
 <template>
   <ul class="m-0 grid list-none grid-cols-1 gap-2 p-0 @md:grid-cols-2 @xl:grid-cols-3">
     <li v-for="c in cards" :key="c.r.s.id" class="min-w-0">
-      <RouterLink
-        :to="sessionLink(c.r.s.id)"
-        class="h-full flex flex-col gap-2 rounded-xl p-3 text-inherit no-underline surface-strong kbd-ring transition-colors duration-150 hover:bg-black/8 dark:hover:bg-white/9"
+      <!-- 导入的统计没有会话页 -->
+      <component
+        :is="c.r.s.imported ? 'div' : RouterLink"
+        v-bind="c.r.s.imported ? {} : { to: sessionLink(c.r.s.id) }"
+        class="h-full flex flex-col gap-2 rounded-xl p-3 text-inherit no-underline surface-strong"
+        :class="{ 'kbd-ring transition-colors duration-150 hover:bg-black/8 dark:hover:bg-white/9': !c.r.s.imported }"
       >
         <!-- 标题行：provider、子 agent、标题、进行中 -->
         <div class="min-w-0 flex items-center gap-2">
@@ -59,7 +62,7 @@ function ctxTip(r: ListRow): string {
             :aria-label="t('dash.category.agent')"
           />
           <span class="min-w-0 flex-1 truncate text-sm font-medium" :class="c.r.title ? 'ink-strong' : 'ink-soft'" v-tooltip="c.r.s.title ?? c.r.title ?? undefined">
-            {{ c.r.title ?? t('cards.common.untitled') }}
+            {{ c.r.title ?? t(c.r.s.imported ? 'cards.common.imported' : 'cards.common.untitled') }}
           </span>
           <span
             v-if="c.r.running"
@@ -94,7 +97,7 @@ function ctxTip(r: ListRow): string {
           </div>
           <div class="min-w-0 flex items-baseline justify-between gap-2" v-tooltip="c.ctxTip">
             <dt class="ink-soft">{{ t('dashMore.card.ctx') }}</dt>
-            <dd class="m-0 num">{{ c.r.s.ctx_estimated ? '≈' : '' }}{{ fmtBig(c.r.s.ctx) }}</dd>
+            <dd class="m-0 num">{{ c.r.s.ctx_estimated ? '≈' : '' }}{{ fmtBig(c.r.s.imported ? null : c.r.s.ctx) }}</dd>
           </div>
         </dl>
 
@@ -111,7 +114,7 @@ function ctxTip(r: ListRow): string {
           <i class="i-jannchie-network h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span class="num">{{ t('dashMore.card.family', { cost: fmtMoneyExact(c.r.family.cost), n: fmtInt(c.r.family.n) }) }}</span>
         </div>
-      </RouterLink>
+      </component>
     </li>
   </ul>
 </template>

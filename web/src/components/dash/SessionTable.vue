@@ -66,14 +66,16 @@ const td = 'py-1.5 pl-4 text-right num'
           </tr>
         </thead>
         <tbody>
-          <tr v-for="r in shown" :key="r.s.id" class="cursor-pointer surface-hover" @click="open(r.s.id)">
+          <tr v-for="r in shown" :key="r.s.id" :class="{ 'cursor-pointer surface-hover': !r.s.imported }" @click="r.s.imported || open(r.s.id)">
             <td class="rounded-l-lg py-1.5 pl-1 pr-2">
               <div class="min-w-0 flex items-center gap-2">
                 <span class="h-2 w-2 shrink-0 rounded-full" :class="providerDot(r.s.provider)" v-tooltip="providerName(r.s.provider)"></span>
                 <span class="sr-only">{{ providerName(r.s.provider) }}</span>
                 <i v-if="r.s.parent_session" class="i-jannchie-tree-view h-3.5 w-3.5 shrink-0 ink-soft" v-tooltip="t('dash.category.agent')" role="img" :aria-label="t('dash.category.agent')" />
+                <span v-if="r.s.imported" class="min-w-0 truncate ink-soft">{{ t('cards.common.imported') }}</span>
                 <!-- 整行可点是给鼠标的；键盘和读屏走这个链接（也能中键 / 新标签打开） -->
                 <a
+                  v-else
                   :href="router.resolve(sessionLink(r.s.id)).href"
                   class="min-w-0 truncate rounded kbd-ring"
                   :class="r.title ? 'ink-strong' : 'ink-soft'"
@@ -89,13 +91,13 @@ const td = 'py-1.5 pl-4 text-right num'
             <td :class="td">{{ fmtInt(r.s.turns) }}</td>
             <td :class="[td, '@max-md:hidden']" v-tooltip="fmtInt(r.tokens)">{{ fmtBig(r.tokens) }}</td>
             <td :class="[td, '@max-lg:hidden']">{{ fmtInt(r.s.tool_calls) }}</td>
-            <td :class="td">{{ fmtMs(r.s.wall_ms) }}</td>
+            <td :class="td">{{ fmtMs(r.s.imported ? null : r.s.wall_ms) }}</td>
             <td
               :class="[td, '@max-xl:hidden']"
               v-tooltip="`${fmtInt(r.s.peak_ctx)} tokens${r.s.compactions ? `
 ${tn('cards.sessionTable.compactions', r.s.compactions)}` : ''}`"
             >
-              {{ fmtBig(r.s.peak_ctx) }}<span v-if="r.s.compactions" class="ml-1 ink-soft" :aria-label="t('cards.sessionTable.compacted')">↻{{ r.s.compactions }}</span>
+              {{ fmtBig(r.s.imported ? null : r.s.peak_ctx) }}<span v-if="r.s.compactions" class="ml-1 ink-soft" :aria-label="t('cards.sessionTable.compacted')">↻{{ r.s.compactions }}</span>
             </td>
             <td :class="[td, 'rounded-r-lg pr-1 ink-soft @max-sm:hidden']">{{ fmtAgo(r.s.last_ts) }}</td>
           </tr>

@@ -12,6 +12,7 @@ use notify::{EventKind, RecursiveMode, Watcher};
 use rust_i18n::t;
 use walkdir::{DirEntry, WalkDir};
 
+use harl_core::import::Session;
 use harl_core::normalize::{self, copilot, homes};
 use harl_core::store::{self, Outcome, Store};
 
@@ -191,6 +192,31 @@ pub fn capture(store: &mut Store, files: &[Found]) -> Result<Captured> {
 
     let done = batch.commit()?;
     Ok(Captured { discovered: files.len(), new, changed, unchanged, unknown, failed, done })
+}
+
+/// 导入只有统计的会话（见 `harl_core::import`）：一行一个。有一行不对就整份不导。
+/// 同一个会话再导一次是换成新的那行。返回 (文件里几个, 其中新存了几个)
+pub fn import(store: &mut Store, file: &Path) -> Result<(usize, usize)> {
+    let text = std::fs::read_to_string(file).with_context(|| file.display().to_string())?;
+    let mut sessions = Vec::new();
+    let mut sources = HashSet::new();
+    for (i, line) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+        let at = || format!("{}:{}", file.display(), i + 1);
+        let s = Session::parse(line.as_bytes()).with_context(at)?;
+        anyhow::ensure!(sources.insert(s.source()), "{}: {} appears twice", at(), s.source());
+        sessions.push((s, line));
+    }
+    let mut batch = store.batch()?;
+    let mut wrote = 0;
+    for (s, line) in &sessions {
+        let bytes = format!("{line}\n").into_bytes();
+        let size = bytes.len() as u64;
+        if !matches!(batch.put_snapshot(s.provider(), &s.source(), s.last_ts(), size, &bytes)?, Outcome::Unchanged) {
+            wrote += 1;
+        }
+    }
+    batch.commit()?;
+    Ok((sessions.len(), wrote))
 }
 
 /// 变化后安静这么久才算一轮：会话文件是一行行追加的，一轮对话会连续写很多次

@@ -217,7 +217,7 @@ function buildRhythm(s: PricedSummary): YearReport['rhythm'] {
 
 // ---- 会话纪录 ----
 
-const record = (r: PricedSessionRow, value: number): SessionRecord => ({ id: r.id, date: localDate(new Date(r.first_ts ?? r.last_ts!)), value })
+const record = (r: PricedSessionRow, value: number): SessionRecord => ({ id: r.id, date: localDate(new Date(r.first_ts ?? r.last_ts!)), value, imported: r.imported })
 
 function buildRecords(rows: PricedSessionRow[], bySession: Map<string, SessionInfo>): YearReport['records'] {
   const rowById = new Map(rows.map((r) => [r.id, r]))

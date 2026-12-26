@@ -10,9 +10,11 @@
 //! 这样只读新 tree 的顶层、变了的那一块和新行，前面的块（以及它们所在的 pack frame）不碰。
 //! 末尾没换行的半行写完后 hash 会变，前缀对不上，自然退回从头算。
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 
 use crate::hash::Hash;
+use crate::import;
+use crate::normalize::import::is_imported;
 use crate::normalize::{self, LineNormalizer, Provider};
 use crate::stats::{Folder, SessionStats};
 use crate::store::{Line, Reader, Record};
@@ -40,6 +42,10 @@ impl Checkpoint {
 
 /// 从头算：`lines` 是整个快照改写好（`Provider::unfold`）的行
 pub fn stats_of(provider: &Provider, source: &str, lines: &[Line]) -> Result<SessionStats> {
+    if is_imported(source) {
+        let line = lines.first().context("empty import")?;
+        return Ok(import::Session::parse(&line.1)?.stats());
+    }
     let mut folder = Folder::default();
     normalize::normalize(provider, source, lines, |ev| {
         folder.push(&ev);

@@ -10,7 +10,7 @@
   <a href="https://harl.jannchie.com/u/jannchie?project=harl"><img src="https://harl.jannchie.com/badge/jannchie/hours.svg?project=harl&amp;range=all&amp;lang=zh-CN" alt="Harness 时长"></a>
 </p>
 
-harl 把 AI 编程 agent（Claude Code、Codex、VS Code 的 GitHub Copilot Chat、preferred-harness（pfh）、dsh）的会话日志归档到本地只追加、按内容寻址的存储中，并提供 Web 仪表盘，用于浏览对话、分析 token 用量、费用与耗时。
+harl 把 AI 编程 agent（Claude Code、Codex、VS Code 的 GitHub Copilot Chat、preferred-harness（pfh）、dsh、Pi）的会话日志归档到本地只追加、按内容寻址的存储中，并提供 Web 仪表盘，用于浏览对话、分析 token 用量、费用与耗时。
 
 各 harness 会轮转、压缩或删除自己的日志；harl 保留每个版本的逐字节副本。每次 capture 只存储未见过的行：520 MiB 的日志目录归档后约 150 MiB，之后每次增量通常只有几 KiB。所有 harness 被归一化为同一种事件流，仪表盘因此可以按相同口径比较。另外可选用 [harl cloud](https://harl.jannchie.com)，把按小时的合计画成徽章和卡片，例如本页中的这些。
 

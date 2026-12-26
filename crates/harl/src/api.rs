@@ -202,7 +202,7 @@ pub fn session_list(store: &Store, latest: &store::Latest, repos: &Repos) -> Vec
         .into_iter()
         .map(|r| {
             // 标题拿不到（chunk 缺失等）不影响列表
-            let row = match normalize::by_name(&r.provider) {
+            let row = match normalize::of(&r) {
                 Some(p) => head::row_for(store, &mut reader, p, &r),
                 None => head::ListRow {
                     session: normalize::file_stem(&r.source).to_string(),
@@ -214,7 +214,7 @@ pub fn session_list(store: &Store, latest: &store::Latest, repos: &Repos) -> Vec
         })
         .unzip();
     head::fill_agents(&mut rows);
-    // 不是对话的不进列表：workflow 的运行日志（journal）只用来给同一 run 目录的 agent 补 label，空会话没有内容
+    // 不是对话的不进列表：workflow 的运行日志（journal）只用来给同一 run 目录的 agent 补 label，空会话、导入的统计没有内容
     let mut out: Vec<Session> = recs
         .into_iter()
         .zip(rows)
