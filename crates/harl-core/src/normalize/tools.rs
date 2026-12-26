@@ -43,6 +43,7 @@ const TABLE: &[(&str, ToolCategory)] = &[
     ("read_image", Read),
     ("view", Read),
     ("get_errors", Read),
+    ("get_search_content", Read),
     ("get_changed_files", Read),
     // 改文件
     ("edit", Edit),
@@ -79,12 +80,15 @@ const TABLE: &[(&str, ToolCategory)] = &[
     ("web_fetch", Web),
     ("web_search", Web),
     ("fetch_webpage", Web),
+    ("fetch_content", Web),
+    ("code_search", Web),
     ("vscode_fetchwebpage_internal", Web),
     ("open_simple_browser", Web),
     ("image_generation", Web),
     // 子 agent 与后台任务
     ("agent", Agent),
     ("run_subagent", Agent),
+    ("subagent", Agent),
     ("runsubagent", Agent),
     ("subagenthandback", Agent),
     ("sendmessage", Agent),

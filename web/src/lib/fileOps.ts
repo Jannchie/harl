@@ -95,17 +95,18 @@ function pathOf(name: string, a: Record<string, unknown>): { path: string; patte
 
 function deltaOf(name: string, a: Record<string, unknown>): { added: number; removed: number } {
   const n = name.toLowerCase()
-  if (n === 'edit' || n === 'edit_file') return { added: linesOf(a.new_string), removed: linesOf(a.old_string) }
-  if (n === 'replace_string_in_file') return { added: linesOf(a.newString), removed: linesOf(a.oldString) }
-  if (n === 'multiedit' && Array.isArray(a.edits)) {
+  // Claude Code 的 MultiEdit，pi 的 edit
+  if (Array.isArray(a.edits)) {
     let added = 0
     let removed = 0
     for (const e of a.edits as Record<string, unknown>[]) {
-      added += linesOf(e?.new_string)
-      removed += linesOf(e?.old_string)
+      added += linesOf(e?.new_string ?? e?.newText)
+      removed += linesOf(e?.old_string ?? e?.oldText)
     }
     return { added, removed }
   }
+  if (n === 'edit' || n === 'edit_file') return { added: linesOf(a.new_string), removed: linesOf(a.old_string) }
+  if (n === 'replace_string_in_file') return { added: linesOf(a.newString), removed: linesOf(a.oldString) }
   if (n === 'write' || n === 'write_file' || n === 'create_file') return { added: linesOf(a.content), removed: 0 }
   if (n === 'notebookedit') return { added: linesOf(a.new_source), removed: 0 }
   if (n === 'str_replace_editor' || n === 'str_replace_based_edit_tool') {

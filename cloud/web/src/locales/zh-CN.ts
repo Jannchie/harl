@@ -237,7 +237,7 @@ export default {
   },
   landing: {
     title: '编程 agent 的日志归档\n与用量统计',
-    lead: '支持 Claude Code、Codex、pfh、dsh 和 VS Code 的 Copilot Chat，统计 tokens、费用和时长。日志和面板都在本机。',
+    lead: '支持 Claude Code、Codex、pfh、dsh、Pi 和 VS Code 的 Copilot Chat，统计 tokens、费用和时长。日志和面板都在本机。',
     platform: '平台',
     makeCards: '制作徽章和卡片',
     archiveTitle: '留下 agent 会删掉的日志',

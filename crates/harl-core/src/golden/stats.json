@@ -935,7 +935,7 @@
     "turns": 1,
     "wall_ms": 2100
   },
-  "fixtures": "50b1ba8bc95c55d8946801425e64019341312ce4bf5c6c1b49668e3297216234",
+  "fixtures": "88fd3ee009bc5d4076ca6293999dea0f372cb48b71514b98a7880a2a46a92fe7",
   "pfh": {
     "by_category": {
       "read": {
@@ -1111,5 +1111,285 @@
     "turns": 1,
     "wall_ms": 6000
   },
-  "stats_version": 24
+  "pi": {
+    "by_category": {
+      "edit": {
+        "calls": 1,
+        "category": "edit",
+        "failures": 0,
+        "last_ts": "2026-05-10T04:00:19Z",
+        "ms": 1000
+      },
+      "read": {
+        "calls": 2,
+        "category": "read",
+        "failures": 1,
+        "last_ts": "2026-05-10T04:00:12Z",
+        "ms": 2000
+      },
+      "shell": {
+        "calls": 1,
+        "category": "shell",
+        "failures": 0,
+        "last_ts": "2026-05-10T04:00:24Z",
+        "ms": 6000
+      }
+    },
+    "by_model": {
+      "deepseek-v4-pro": {
+        "model_ms": 19000,
+        "steps": 4,
+        "tokens": {
+          "cache_read": 15460,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 1270,
+          "output": 164,
+          "reasoning": 53
+        }
+      }
+    },
+    "by_tool": {
+      "bash": {
+        "calls": 1,
+        "category": "shell",
+        "failures": 0,
+        "last_ts": "2026-05-10T04:00:24Z",
+        "ms": 6000
+      },
+      "edit": {
+        "calls": 1,
+        "category": "edit",
+        "failures": 0,
+        "last_ts": "2026-05-10T04:00:19Z",
+        "ms": 1000
+      },
+      "read": {
+        "calls": 2,
+        "category": "read",
+        "failures": 1,
+        "last_ts": "2026-05-10T04:00:12Z",
+        "ms": 2000
+      }
+    },
+    "composition": {
+      "assistant": 234,
+      "inject": 0,
+      "other": 16287,
+      "skill": 0,
+      "system": 0,
+      "tool": 130,
+      "tools": 0,
+      "user": 79
+    },
+    "ctx": {
+      "parts": {
+        "assistant": 103,
+        "inject": 0,
+        "other": 4167,
+        "skill": 0,
+        "system": 0,
+        "tool": 52,
+        "tools": 0,
+        "user": 28
+      },
+      "tokens": 4350
+    },
+    "first_ts": "2026-05-10T04:00:00Z",
+    "last_ts": "2026-05-10T04:01:03Z",
+    "last_user": "now the docs",
+    "model_ms": 19000,
+    "programs": {
+      "pnpm": {
+        "last_ts": "2026-05-10T04:00:18Z",
+        "n": 1
+      }
+    },
+    "steps": 4,
+    "tokens": {
+      "cache_read": 15460,
+      "cache_write": 0,
+      "cache_write_1h": 0,
+      "input": 1270,
+      "output": 164,
+      "reasoning": 53
+    },
+    "tool_calls": 4,
+    "tool_failures": 1,
+    "tool_ms": 9000,
+    "turn_stats": [
+      {
+        "by_effort": {
+          "high": {
+            "deepseek-v4-pro": {
+              "model_ms": 16000,
+              "steps": 3,
+              "tokens": {
+                "cache_read": 11160,
+                "cache_write": 0,
+                "cache_write_1h": 0,
+                "input": 1220,
+                "output": 160,
+                "reasoning": 52
+              }
+            }
+          }
+        },
+        "by_model": {
+          "deepseek-v4-pro": {
+            "model_ms": 16000,
+            "steps": 3,
+            "tokens": {
+              "cache_read": 11160,
+              "cache_write": 0,
+              "cache_write_1h": 0,
+              "input": 1220,
+              "output": 160,
+              "reasoning": 52
+            }
+          }
+        },
+        "by_tool": {
+          "bash": {
+            "calls": 1,
+            "category": "shell",
+            "failures": 0,
+            "last_ts": "2026-05-10T04:00:24Z",
+            "ms": 6000
+          },
+          "edit": {
+            "calls": 1,
+            "category": "edit",
+            "failures": 0,
+            "last_ts": "2026-05-10T04:00:19Z",
+            "ms": 1000
+          },
+          "read": {
+            "calls": 2,
+            "category": "read",
+            "failures": 1,
+            "last_ts": "2026-05-10T04:00:12Z",
+            "ms": 2000
+          }
+        },
+        "composition": {
+          "assistant": 131,
+          "inject": 0,
+          "other": 12120,
+          "skill": 0,
+          "system": 0,
+          "tool": 78,
+          "tools": 0,
+          "user": 51
+        },
+        "hook_ms": 0,
+        "id": "u1",
+        "languages": {
+          "TypeScript": {
+            "chars_added": 33,
+            "chars_removed": 20,
+            "lines_added": 2,
+            "lines_removed": 1
+          }
+        },
+        "model_ms": 16000,
+        "peak_ctx": 4320,
+        "places": {
+          "/p/app": {
+            "edits": 1,
+            "touches": 3
+          }
+        },
+        "programs": {
+          "pnpm": {
+            "last_ts": "2026-05-10T04:00:18Z",
+            "n": 1
+          }
+        },
+        "steps": 3,
+        "tokens": {
+          "cache_read": 11160,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 1220,
+          "output": 160,
+          "reasoning": 52
+        },
+        "tool_calls": 4,
+        "tool_failures": 1,
+        "tool_ms": 9000,
+        "ts": "2026-05-10T04:00:05Z",
+        "wall_ms": 23000
+      },
+      {
+        "by_effort": {
+          "high": {
+            "deepseek-v4-pro": {
+              "model_ms": 3000,
+              "steps": 1,
+              "tokens": {
+                "cache_read": 4300,
+                "cache_write": 0,
+                "cache_write_1h": 0,
+                "input": 50,
+                "output": 4,
+                "reasoning": 1
+              }
+            }
+          }
+        },
+        "by_model": {
+          "deepseek-v4-pro": {
+            "model_ms": 3000,
+            "steps": 1,
+            "tokens": {
+              "cache_read": 4300,
+              "cache_write": 0,
+              "cache_write_1h": 0,
+              "input": 50,
+              "output": 4,
+              "reasoning": 1
+            }
+          }
+        },
+        "by_tool": {},
+        "composition": {
+          "assistant": 103,
+          "inject": 0,
+          "other": 4167,
+          "skill": 0,
+          "system": 0,
+          "tool": 52,
+          "tools": 0,
+          "user": 28
+        },
+        "hook_ms": 0,
+        "id": "u2",
+        "model_ms": 3000,
+        "peak_ctx": 4350,
+        "signals": {
+          "compactions": 0,
+          "interrupts": 1,
+          "steers": 0
+        },
+        "steps": 1,
+        "tokens": {
+          "cache_read": 4300,
+          "cache_write": 0,
+          "cache_write_1h": 0,
+          "input": 50,
+          "output": 4,
+          "reasoning": 1
+        },
+        "tool_calls": 0,
+        "tool_failures": 0,
+        "tool_ms": 0,
+        "ts": "2026-05-10T04:01:00Z",
+        "wall_ms": 3000
+      }
+    ],
+    "turns": 2,
+    "wall_ms": 26000
+  },
+  "stats_version": 25
 }

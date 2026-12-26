@@ -1,8 +1,8 @@
-// 样例数据：造一个假的 home，里面是五家 provider 的会话文件，时间从"刚刚"铺到一个多月前。
+// 样例数据：造一个假的 home，里面是六家 provider 的会话文件，时间从"刚刚"铺到一个多月前。
 // `pnpm dev:sample` 用它起一份和真实数据隔开的 harl serve——页面看到的每个字节都出自真正的后端，
 // 所以不存在"样例后端和契约对不上"这回事（以前的 web/mock/server.mjs 就是那样漂移的）。
 //
-// 会话内容取自口径守护的样例（crates/harl-core/src/golden/*.jsonl，五家各一段），这里只挪时间、换标题和目录。
+// 会话内容取自口径守护的样例（crates/harl-core/src/golden/*.jsonl，六家各一段），这里只挪时间、换标题和目录。
 // 直接跑：node scripts/sample.mjs [输出目录]，默认 target/sample；每次重新生成（只清输出目录下自己的 home/ 和 data/）。
 import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -58,6 +58,7 @@ const PROVIDERS = {
   dsh: { prompt: 'hello there, please review', file: (s) => `.dsh/sessions/--${s.slug}--/${s.id}/session.v3.jsonl.zstd`, zstd: true },
   pfh: { prompt: 'read the config and summarise it', file: (s) => `work/${s.project}/.pfh/agent/protocol-events/${s.id}.jsonl` },
   copilot: { prompt: 'fix the failing parser test', cwd: '/p/src', file: (s) => `.config/Code/User/workspaceStorage/${s.slug}/chatSessions/${s.id}.jsonl` },
+  pi: { prompt: 'rename the helper and run the tests', cwd: '/p/app', file: (s) => `.pi/agent/sessions/--${s.slug}--/${new Date(s.end).toISOString().replace(/[:.]/g, '-')}_${s.id}.jsonl` },
 }
 
 const PROJECTS = ['harl', 'blog', 'tools']
@@ -86,7 +87,7 @@ export function generate(out = path.join(root, 'target/sample')) {
     utimesSync(file, s.end / 1000, s.end / 1000)
   }
   AGO.forEach((ago, i) => {
-    // Claude Code 占一半，其余四家轮流
+    // Claude Code 占一半，其余五家轮流
     const name = i % 2 === 0 ? 'claude' : names[1 + ((i >> 1) % (names.length - 1))]
     const project = PROJECTS[i % PROJECTS.length]
     const s = { id: uuid(i + 1), project, slug: `E--code-${project}`, end: now - ago }

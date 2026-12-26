@@ -230,17 +230,19 @@ fn of_edit(name: &str, input: &Value) -> ByLanguage {
     if let Some(Value::Array(edits)) = a.get("edits") {
         for e in edits.iter().filter_map(Value::as_object) {
             c.replaced(
-                s(e, &["old_string", "oldString"]).unwrap_or(""),
-                s(e, &["new_string", "newString"]).unwrap_or(""),
+                s(e, &["old_string", "oldString", "oldText"]).unwrap_or(""),
+                s(e, &["new_string", "newString", "newText"]).unwrap_or(""),
             );
         }
         return in_file(path, c);
     }
     let command = s(&a, &["command"]);
-    if let Some(new) = s(&a, &["new_string", "newString", "new_str"]) {
+    if let Some(new) = s(&a, &["new_string", "newString", "new_str", "newText"]) {
         // str_replace_editor 的 insert 只有 new_str
         c.replaced(
-            s(&a, &["old_string", "oldString", "old_str"]).filter(|_| command != Some("insert")).unwrap_or(""),
+            s(&a, &["old_string", "oldString", "old_str", "oldText"])
+                .filter(|_| command != Some("insert"))
+                .unwrap_or(""),
             new,
         );
     } else if let Some(text) = s(&a, &["content", "file_text", "new_source", "contents"]) {

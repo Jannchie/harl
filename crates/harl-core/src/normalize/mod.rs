@@ -12,6 +12,7 @@ pub mod copilot;
 pub mod dsh;
 pub mod homes;
 pub mod pfh;
+pub mod pi;
 pub mod tools;
 
 use std::collections::HashSet;
@@ -67,7 +68,7 @@ impl Provider {
 }
 
 pub static PROVIDERS: &[Provider] =
-    &[pfh::PROVIDER, dsh::PROVIDER, codex::PROVIDER, claude::PROVIDER, copilot::PROVIDER];
+    &[pfh::PROVIDER, dsh::PROVIDER, codex::PROVIDER, claude::PROVIDER, copilot::PROVIDER, pi::PROVIDER];
 
 /// `source` 已是 `/` 分隔的绝对路径（见 store::source_key）
 pub fn provider_of(source: &str) -> Option<&'static Provider> {

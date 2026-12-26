@@ -206,7 +206,7 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 
 ## 上下文视图
 
-会话页的「上下文」视图（`web/src/lib/context.ts`、`components/ctx/`）移植自 dsh-context，但不依赖任何 harness 的运行时，只重放归档的 canonical 事件，五家 provider 通用（Copilot Chat 不记 system、工具 schema 和每次请求的 prompt，所以只有消息面，数字全是估算）：
+会话页的「上下文」视图（`web/src/lib/context.ts`、`components/ctx/`）移植自 dsh-context，但不依赖任何 harness 的运行时，只重放归档的 canonical 事件，六家 provider 通用（Copilot Chat 不记 system、工具 schema 和每次请求的 prompt，所以只有消息面，数字全是估算）：
 
 - 上下文 = system prompt + 工具 schema + 消息面。消息面按事件顺序追加，压缩时移走（dsh 按 `shadowedSeqs` 逐条，其他整面换掉）；某次请求的快照拍在它第一条回复之前。
 - 七类组成：system、工具 schema、用户消息、注入的上下文、skill、助手回复、工具结果。各家的来源：dsh 的 `request/header`、`system/message`、注入的 `user/message`；Claude Code 的 `prompt_snapshot` 与各种 attachment；Codex 的 developer 消息；pfh 的 `systemSections`。
@@ -217,11 +217,17 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 ## canonical 事件
 
 形状取自 preferred-harness 的协议日志：session → turn → step → message / tool_call / tool_result，
-外加 request_header（模型这一步实际收到的上下文）和 meta。一行 raw 对一个事件，`prov.chunk` 指回那一行；Copilot Chat 例外，见下面。
+外加 request_header（模型这一步实际收到的上下文）和 meta。一行 raw 对一个事件，`prov.chunk` 指回那一行；Copilot Chat 和 pi 例外，见下面。
 
 - 显式给的边界直接用（pfh、dsh 全部；Claude Code 的 `promptId`、`turn_duration`、`requestId`；Codex 的 turn），推断的在 `inferred` 里声明。
 - 跨事件关系用 `links` 连边，normalizer 不合并不丢弃：`spawned`（Agent → 子会话）、`notifies`（后台任务通知 → 原调用）、`delivered_from`（SendMessage → 子会话收到的消息）、`replay_of`（Codex fork 重放的历史 → 父会话）。
 - 没映射的字段原样留在 `ext`。
+
+### Pi
+
+provider id `pi`，`normalize/pi.rs`，文件在 `~/.pi/agent/sessions/`。一条 assistant 消息可以带好几个工具调用，读出来后先由 `Provider::unfold` 拆成消息一行、每个调用一行，
+所以事件的 `seq` 是拆开后的行号，`prov.chunk` 仍是原来那一行。turn 从 user 消息推断。`/fork` 抄来的父会话历史（比会话头还早的行）记为 `request_header`、`links: replay_of`，不计用量。
+费用不用 pi 自己记的 `usage.cost`，和别家一样按价目表折算。
 
 ### Copilot Chat
 
