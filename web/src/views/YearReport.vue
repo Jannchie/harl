@@ -104,7 +104,7 @@ const through = computed(() =>
 const empty = computed(() => years.value?.length === 0)
 const yearEmpty = computed(() => report.value != null && report.value.totals.turns === 0 && report.value.totals.tokens === 0)
 
-/** 年轮上点一天：到概览里只看那天 */
+/** 星图上点一天：到概览里只看那天 */
 const openDay = (date: string) => void router.push({ name: 'dashboard', query: { from: date, to: date } })
 </script>
 

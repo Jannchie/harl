@@ -15,6 +15,19 @@ export interface YearDay {
   provider: Provider | null
 }
 
+/** 一个会话，星图上的一颗星 */
+export interface YearStar {
+  /** 哪天开始的，本地日期 YYYY-MM-DD */
+  date: string
+  /** 开始的时刻在一年里的位置：从 12 点方向顺时针的弧度 */
+  angle: number
+  /** 几点开始的，0–24，带小数 */
+  hour: number
+  /** tokens 的平方根，最大的会话是 1 */
+  size: number
+  provider: Provider
+}
+
 export interface YearMonth {
   /** 1–12 */
   month: number
@@ -44,8 +57,6 @@ export interface SessionRecord {
 export interface FunFact {
   id: FunFactId
   value: number
-  /** 文案里要用的第二个数，含义见各 id 的说明 */
-  extra?: number
 }
 export type FunFactId =
   | 'novels' // 输出 tokens 折成几部《战争与和平》
@@ -53,10 +64,9 @@ export type FunFactId =
   | 'workdays' // agent 干活时间折成几个 8 小时工作日
   | 'parallel' // agent 干活时间 ÷ 有活动的日子的 24 小时：平均同时有几个 agent 在跑（≥1 才有意思）
   | 'gitRuns' // 跑了几次 git
-  | 'failures' // 工具失败次数；extra 是失败率 0–1
   | 'compactions' // 上下文塞满压缩了几次
   | 'interrupts' // 按了几次停
-  | 'reviewsBlocked' // auto 模式拦下几次；extra 是一共审查几次
+  | 'reviewsBlocked' // auto 模式拦下几次
   | 'searches' // 搜索类工具调用次数
   | 'edits' // 编辑类工具调用次数
 
@@ -89,6 +99,8 @@ export interface YearReport {
   }
   /** 1 月 1 日到 12 月 31 日，每天一项；没到的日子也在（全 0） */
   days: YearDay[]
+  /** 这一年里开始的每个会话，含子 agent */
+  stars: YearStar[]
   /** 恰好 12 项 */
   months: YearMonth[]
   streak: {
@@ -100,14 +112,14 @@ export interface YearReport {
   busiestDay: YearDay | null
   /** 最忙那天的 tokens 比年初这一段加起来还多：从第一个活跃日起能抵到哪天。抵不了几天就是 null */
   busiestOutweighs: { from: string; to: string } | null
-  /** 用得最多的若干天，加起来刚够全年 tokens 的一半，按日期排。用量分散、说不上集中时是空的 */
-  heavyDays: string[]
   rhythm: {
     /** 24 项，各小时开始的 turn 数 */
     hours: number[]
     /** 7 项，0 = 周一 */
     weekdays: number[]
     peakHour: number
+    /** 最闲的那几个小时从几点结束 */
+    quietUntil: number
     peakWeekday: number
   }
   /** 各榜按 value 从大到小，最多 5 项 */
@@ -133,18 +145,6 @@ export interface YearReport {
   }
   /** 从有意思到没意思排，最多 6 条 */
   facts: FunFact[]
-}
-
-/** 年轮：一年的每天是一圈上的一根线，长度是当天 tokens，颜色是当天主要的 provider。页面和分享图画的是同一个 */
-export interface RingBar {
-  date: string
-  /** 从 12 点方向顺时针的弧度 */
-  angle: number
-  /** 0–1，0 是没有活动 */
-  length: number
-  provider: Provider | null
-  /** 不在 heavyDays 里，画淡一点；没有 heavyDays 时都是 false */
-  faint: boolean
 }
 
 /** 分享图的选项 */

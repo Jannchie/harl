@@ -1,16 +1,15 @@
 <script setup lang="ts">
-// 页面上的年轮：和分享图是同一个画法（lib/yearCard.ts 的 paintYearRing），圆心里的字用 DOM。
+// 页面上的星图：和分享图是同一个画法（lib/yearGalaxy.ts），圆心里的字用 DOM。
 // 指着或用方向键走到某一天，圆心换成那天的数；点一下或按 Enter 发出 select。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { locale } from '../../i18n'
-import { useChartTheme } from '../../lib/chartTheme'
 import { fmtBig, fmtInt, fmtMonthDay, monthNames, tn } from '../../lib/format'
 import { useElementWidth } from '../../lib/media'
 import { providerName } from '../../lib/providers'
 import { scheme } from '../../lib/scheme'
-import { CARD_COLORS, paintYearRing, ringRadii } from '../../lib/yearCard'
-import { yearRing } from '../../lib/yearReport'
+import { CARD_COLORS } from '../../lib/yearCard'
+import { clipGalaxy, galaxyAngle, galaxyRadii, paintGalaxy, paintGalaxyDay, type GalaxyPaint } from '../../lib/yearGalaxy'
 import type { YearDay, YearReport } from '../../lib/yearTypes'
 
 const props = defineProps<{ report: YearReport }>()
@@ -21,17 +20,18 @@ const box = ref<HTMLElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 /** 容器的边长，CSS 像素 */
 const size = useElementWidth(box)
-/** 线的颜色和页面上别处的 harness 同源；底色、灰阶用分享图那一套 */
-const theme = useChartTheme()
+/** 圆盘在浅色页面上也是深色的，圆心里的字跟着它 */
+const colors = CARD_COLORS.dark
 /** 正在看第几天；没在看是 null */
 const at = ref<number | null>(null)
 /** 画完之后的半径，给命中判断和圆心的字用 */
 const radius = ref({ outer: 0, inner: 0, core: 0 })
 
-const bars = computed(() => yearRing(props.report))
 /** 能走到的最后一天：还没到的日子没有东西可看 */
 const last = computed(() => props.report.days.filter((d) => d.date <= props.report.through).length - 1)
 const current = computed<YearDay | null>(() => (at.value === null ? null : (props.report.days[at.value] ?? null)))
+/** 一天占一小格，取格子中间 */
+const angleOf = (i: number) => ((i + 0.5) / props.report.days.length) * Math.PI * 2
 const hasData = (d: YearDay) => d.tokens > 0 || d.turns > 0
 
 const fmtDay = (date: string, month: 'short' | 'long' = 'short') => fmtMonthDay(date, { month, weekday: 'short' })
@@ -58,32 +58,80 @@ const valueText = computed(() => {
 
 // ---- 画 ----
 
+/** 几千颗星画一次要几十毫秒：先画在另一块画布上，指着不同的日子时只贴图 */
+interface Sky {
+  canvas: HTMLCanvasElement
+  /** 没有星的空盘，开场时垫在下面 */
+  empty: HTMLCanvasElement
+  paint: GalaxyPaint
+}
+let sky: Sky | null = null
+
+function layer(px: number): [HTMLCanvasElement, CanvasRenderingContext2D | null] {
+  const el = document.createElement('canvas')
+  el.width = el.height = px
+  const g = el.getContext('2d')
+  g?.scale(px / size.value, px / size.value)
+  return [el, g]
+}
+
+function paintSky(px: number): Sky | null {
+  const [full, g] = layer(px)
+  const [empty, eg] = layer(px)
+  if (!g || !eg || !canvas.value) return null
+  // 太小时月份会挤在一起，只留星
+  const labels =
+    size.value >= 300
+      ? {
+          months: monthNames('short'),
+          color: CARD_COLORS[scheme.value].fg2,
+          family: getComputedStyle(canvas.value).fontFamily,
+          size: size.value < 420 ? 11 : 13,
+        }
+      : undefined
+  const r = galaxyRadii(g, size.value, labels)
+  if (radius.value.outer !== r.outer || radius.value.core !== r.core) radius.value = r
+  const paint: GalaxyPaint = {
+    cx: size.value / 2,
+    cy: size.value / 2,
+    outer: r.outer,
+    inner: r.inner,
+    colors,
+    startHour: props.report.rhythm.quietUntil,
+    labels,
+  }
+  paintGalaxy(g, props.report.stars, paint)
+  paintGalaxy(eg, [], paint)
+  return { canvas: full, empty, paint }
+}
+
 function paint() {
   const el = canvas.value
   const g = el?.getContext('2d')
   if (!el || !g || size.value <= 0) return
-  const dpr = window.devicePixelRatio || 1
-  const px = Math.round(size.value * dpr)
-  if (el.width !== px) el.width = el.height = px
+  const px = Math.round(size.value * (window.devicePixelRatio || 1))
+  if (el.width !== px) {
+    el.width = el.height = px
+    sky = null
+  }
+  sky ??= paintSky(px)
+  if (!sky) return
+  g.setTransform(1, 0, 0, 1, 0, 0)
+  g.clearRect(0, 0, px, px)
+  if (opened.value < 1) {
+    g.drawImage(sky.empty, 0, 0)
+    g.setTransform(px / size.value, 0, 0, px / size.value, 0, 0)
+    g.save()
+    clipGalaxy(g, sky.paint, opened.value * Math.PI * 2)
+    g.drawImage(sky.canvas, 0, 0, size.value, size.value)
+    g.restore()
+    return
+  }
+  g.drawImage(sky.canvas, 0, 0)
+  const day = current.value
+  if (!day || at.value === null) return
   g.setTransform(px / size.value, 0, 0, px / size.value, 0, 0)
-  g.clearRect(0, 0, size.value, size.value)
-  // 太小时月份会挤在一起，只留一圈线
-  const fontSize = size.value < 420 ? 11 : 13
-  const months =
-    size.value >= 300 ? { names: monthNames('short'), font: `400 ${fontSize}px ${getComputedStyle(el).fontFamily}`, size: fontSize } : undefined
-  const next = ringRadii(g, size.value, months)
-  const { outer, inner } = next
-  if (radius.value.outer !== outer || radius.value.core !== next.core) radius.value = next
-  paintYearRing(g, bars.value, {
-    cx: size.value / 2,
-    cy: size.value / 2,
-    outer,
-    inner,
-    colors: { ...CARD_COLORS[scheme.value], tone: theme.value },
-    through: props.report.through,
-    months,
-    active: current.value?.date ?? null,
-  })
+  paintGalaxyDay(g, props.report.stars, sky.paint, angleOf(at.value), day.date)
 }
 
 let frame = 0
@@ -91,11 +139,39 @@ function repaint() {
   cancelAnimationFrame(frame)
   frame = requestAnimationFrame(paint)
 }
-watch([bars, size, at, scheme, theme, locale, () => props.report.through], repaint)
+function redraw() {
+  sky = null
+  repaint()
+}
+watch([size, scheme, locale, () => props.report], redraw)
+watch(at, repaint)
+
+/** 开场：星从 1 月铺到 12 月，0–1 */
+const OPENING_MS = 2200
+const opened = ref(1)
+let opening = 0
+function open() {
+  cancelAnimationFrame(opening)
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  opened.value = 0
+  let start = 0
+  const step = (now: number) => {
+    // 第一帧要画整张星图，从画完之后起算
+    start ||= now
+    const p = Math.min(1, (now - start) / OPENING_MS)
+    opened.value = p * p * (3 - 2 * p)
+    paint()
+    if (p < 1) opening = requestAnimationFrame(step)
+  }
+  opening = requestAnimationFrame(step)
+}
 // 换了一年，原来看着的那天不再有意义
 watch(
   () => props.report.year,
-  () => (at.value = null),
+  () => {
+    at.value = null
+    open()
+  },
 )
 
 let density: MediaQueryList | null = null
@@ -104,16 +180,18 @@ function watchDensity() {
   density?.removeEventListener('change', watchDensity)
   density = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
   density.addEventListener('change', watchDensity)
-  repaint()
+  redraw()
 }
 
 onMounted(() => {
   watchDensity()
-  void document.fonts?.ready.then(repaint)
+  open()
+  void document.fonts?.ready.then(redraw)
 })
 onBeforeUnmount(() => {
   density?.removeEventListener('change', watchDensity)
   cancelAnimationFrame(frame)
+  cancelAnimationFrame(opening)
 })
 
 // ---- 指针和键盘 ----
@@ -121,16 +199,14 @@ onBeforeUnmount(() => {
 /** 指针落在哪一天；圆心、圈外和还没到的日子是 null */
 function hit(e: MouseEvent): number | null {
   const r = box.value?.getBoundingClientRect()
-  const n = bars.value.length
+  const n = props.report.days.length
   if (!r || !n) return null
   const x = e.clientX - r.left - r.width / 2
   const y = e.clientY - r.top - r.height / 2
   const d = Math.hypot(x, y)
   if (d < radius.value.inner * 0.85 || d > r.width / 2) return null
-  const turn = Math.PI * 2
-  const a = (Math.atan2(x, -y) + turn) % turn
-  // 线的角度是数据给的，这里只按均匀分布取整再对齐到第一根
-  const i = Math.round(((a - bars.value[0]!.angle) / turn) * n + n) % n
+  const a = galaxyAngle({ cx: 0, cy: 0, ...radius.value }, x, y)
+  const i = Math.min(n - 1, Math.floor((a / (Math.PI * 2)) * n))
   return i <= last.value ? i : null
 }
 
@@ -231,19 +307,19 @@ function onKey(e: KeyboardEvent) {
     <div
       v-if="radius.core > 0"
       class="pointer-events-none absolute inset-0 m-auto flex flex-col items-center justify-center text-center"
-      :style="{ width: `${radius.core * 1.8}px`, height: `${radius.core * 1.8}px`, '--n': `${Math.max(20, radius.core * 0.52)}px` }"
+      :style="{ width: `${radius.core * 1.8}px`, height: `${radius.core * 1.8}px`, '--n': `${Math.max(20, radius.core * 0.52)}px`, color: colors.fg }"
       aria-hidden="true"
     >
       <template v-if="current">
-        <span class="text-sm ink-muted">{{ fmtDay(current.date) }}</span>
+        <span class="text-sm" :style="{ color: colors.fg2 }">{{ fmtDay(current.date) }}</span>
         <template v-if="hasData(current)">
           <span class="num text-[length:var(--n)] font-medium leading-tight">{{ fmtBig(current.tokens) }}</span>
           <span class="text-sm">{{ t('yearCard.tokens') }}</span>
-          <span class="num text-sm ink-muted">{{ tn('yearCard.ring.turns', current.turns) }}</span>
+          <span class="num text-sm" :style="{ color: colors.fg2 }">{{ tn('yearCard.ring.turns', current.turns) }}</span>
         </template>
-        <span v-else class="mt-1 text-sm ink-soft">{{ t('yearCard.ring.none') }}</span>
+        <span v-else class="mt-1 text-sm" :style="{ color: colors.fg2 }">{{ t('yearCard.ring.none') }}</span>
       </template>
-      <!-- 一根线是一天，圆心就数天；tokens 总数是下一节的事 -->
+      <!-- 转一圈是一年，圆心就数天；tokens 总数是下一节的事 -->
       <template v-else>
         <span class="num text-[length:var(--n)] font-medium leading-tight">{{ fmtInt(report.totals.activeDays) }}</span>
         <span class="text-sm">{{ t('yearCard.stat.activeDays') }}</span>

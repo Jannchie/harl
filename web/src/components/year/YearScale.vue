@@ -35,7 +35,7 @@ const rows = computed(() => {
   return out
 })
 
-/** 不值得单独占一行的几个数；活跃天数在年轮圆心里 */
+/** 不值得单独占一行的几个数；活跃天数在星图圆心里 */
 const rest = computed(() => {
   const x = props.report.totals
   return fmtList(

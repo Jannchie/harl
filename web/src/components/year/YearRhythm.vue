@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { fmtInt, pad, tn, weekdayNames } from '../../lib/format'
 import type { YearReport } from '../../lib/yearTypes'
 
-// 作息：一条 24 小时的横带。年轮已经是个圆了，这里不再画钟面
+// 作息：一条 24 小时的横带。星图已经是个圆了，这里不再画钟面
 const props = defineProps<{ report: YearReport }>()
 const { t } = useI18n()
 

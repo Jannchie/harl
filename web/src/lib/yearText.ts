@@ -1,7 +1,7 @@
 // 年度报告里趣味换算的说法。页面和分享图共用；数字按大小选单位，文案在 locales/*/yearText.ts。
 // 读 locale，要在 computed / 模板里调用，切换语言才会跟着变
 import { locale, t } from '../i18n'
-import { fmtInt, fmtPct } from './format'
+import { fmtInt } from './format'
 import type { FunFact, FunFactId } from './yearTypes'
 
 /** 换算出来的数：小的留一位小数，大的取整。不用 fmtBig：「414 本」比「0.4k」好懂 */
@@ -19,12 +19,11 @@ function unit(key: string, n: number): string {
 const FACT_UNIT: Partial<Record<FunFactId, 'copies' | 'days' | 'agents'>> = { novels: 'copies', typing: 'days', workdays: 'days', parallel: 'agents' }
 
 /** value 是要放大的数（带单位），label 是接在它后面的说明 */
-export function factText({ id, value, extra = 0 }: FunFact): { value: string; label: string } {
+export function factText({ id, value }: FunFact): { value: string; label: string } {
   // 打字超过两年还说几千天就没概念了
   const years = id === 'typing' && value >= 730
   return {
     value: years ? unit('yearText.unit.years', value / 365.25) : unit(`yearText.unit.${FACT_UNIT[id] ?? 'times'}`, value),
-    // extra 的含义看 id，文案各取所需：失败率用 rate，审查总数用 total
-    label: t(`yearText.fact.${id}`, { rate: fmtPct(extra), total: fmtInt(extra) }),
+    label: t(`yearText.fact.${id}`),
   }
 }
