@@ -48,6 +48,9 @@ export default {
     skills: '常用的 skill',
   },
   facts: '更多数据',
+  phrases: {
+    messages: '{n} 条消息',
+  },
   records: {
     title: '单个会话的最高纪录',
     longest: '工作时间最长',

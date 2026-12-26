@@ -263,6 +263,10 @@ impl From<Who> for Role {
 struct CommonQuery {
     #[serde(default)]
     who: Who,
+    #[serde(default)]
+    tz: i32,
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
 }
 
 #[derive(Deserialize)]
@@ -292,11 +296,12 @@ async fn phrases(State(app): State<App>, Query(q): Query<PhrasesQuery>) -> Resul
 async fn common_phrases(
     State(app): State<App>,
     Query(q): Query<CommonQuery>,
-) -> Result<Json<Vec<search::prose::Common>>, ApiError> {
+) -> Result<Json<search::prose::CommonList>, ApiError> {
     let (cache, repos) = (app.sessions.clone(), app.repos.clone());
     let found = with_store(&app, move |store| {
         let (rows, _) = session_list(store, &cache, &repos)?;
-        Ok(api::common_phrases(store, &rows, q.who.into())?)
+        let days = search::prose::Days { from: q.from, to: q.to, tz: q.tz };
+        Ok(api::common_phrases(store, &rows, q.who.into(), days)?)
     })
     .await?;
     Ok(Json(found))

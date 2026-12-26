@@ -145,8 +145,8 @@ pub fn phrases(store: &Store, sessions: &[Session], who: Role, phrases: Vec<Stri
     Ok(Phrases { phrases, cells: found.cells, recent, pending: found.pending })
 }
 
-pub fn common_phrases(store: &Store, sessions: &[Session], who: Role) -> Result<Vec<prose::Common>> {
-    prose::common(store, &spoken(sessions), who)
+pub fn common_phrases(store: &Store, sessions: &[Session], who: Role, days: prose::Days) -> Result<prose::CommonList> {
+    prose::common(store, &spoken(sessions), who, days)
 }
 
 /// 在会话列表里搜（`crate::search`）。`providers` 空就是不限

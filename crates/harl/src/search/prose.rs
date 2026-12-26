@@ -334,12 +334,38 @@ fn is_phrase(s: &str) -> bool {
         && (2..=4).contains(&s.split(' ').count())
 }
 
-/// 最常说的短句，按说过它的消息数排
-pub fn common(store: &Store, ids: &[&str], who: Role) -> Result<Vec<Common>> {
+#[derive(Debug, Serialize)]
+pub struct CommonList {
+    /// 按说过它的消息数排
+    pub phrases: Vec<Common>,
+    /// 内容还没进索引的会话数
+    pub pending: usize,
+}
+
+/// 哪几天，含头尾；没写就是不限。`tz` 是本地时区偏移（分钟）
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Days {
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
+    pub tz: i32,
+}
+
+impl Days {
+    fn has(&self, at: i64) -> bool {
+        let d = day(at, self.tz);
+        self.from.is_none_or(|f| d >= f) && self.to.is_none_or(|t| d <= t)
+    }
+}
+
+/// 这些天里最常说的短句
+pub fn common(store: &Store, ids: &[&str], who: Role, days: Days) -> Result<CommonList> {
     // 值是（消息数, 上次数到它的是第几条）：一条里说几遍只算一次
     let mut found: HashMap<String, (usize, usize)> = HashMap::new();
     let mut at = 0;
-    scan(store, ids, who, |_, _, line| {
+    let pending = scan(store, ids, who, |_, _, line| {
+        if !days.has(line.at) {
+            return;
+        }
         at += 1;
         let mut add = |c: &str| {
             let key = c.to_ascii_lowercase().replace('\u{2019}', "'");
@@ -360,7 +386,7 @@ pub fn common(store: &Store, ids: &[&str], who: Role) -> Result<Vec<Common>> {
         .collect();
     out.sort_by(|a, b| b.messages.cmp(&a.messages).then_with(|| a.text.cmp(&b.text)));
     out.truncate(COMMON);
-    Ok(out)
+    Ok(CommonList { phrases: out, pending })
 }
 
 #[cfg(test)]
@@ -444,6 +470,25 @@ mod tests {
         let got: Vec<_> =
             c.cells.iter().filter(|c| c.counts[0] > 0).map(|c| (c.model.as_str(), c.messages, c.counts[0])).collect();
         assert_eq!(got, [("m-a", 1, 1), ("m-b", 1, 1)]);
+    }
+
+    #[test]
+    fn common_counts_messages_in_the_given_days() {
+        let (_dir, mut store) = testkit::two_sessions();
+        let body: String =
+            (1..=5).map(|d| says(&format!("2026-01-0{d}T20:00:00Z"), "m-a", "好的，我来改。好的，继续。")).collect();
+        put(&mut store, "a", &body);
+        Indexer::default().round(&store, true).unwrap();
+        let recs: Vec<_> = store.latest().unwrap().into_values().collect();
+        let ids: Vec<&str> = recs.iter().map(|r| r.tree.as_str()).collect();
+        let of = |days| {
+            let c = common(&store, &ids, Role::Assistant, days).unwrap();
+            c.phrases.into_iter().find(|p| p.text == "好的").map(|p| p.messages)
+        };
+        assert_eq!(of(Days::default()), Some(5));
+        // 东九区里 20 点已经是第二天
+        let to = NaiveDate::from_ymd_opt(2026, 1, 4);
+        assert_eq!(of(Days { from: None, to, tz: 540 }), Some(3));
     }
 
     #[test]

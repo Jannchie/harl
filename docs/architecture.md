@@ -161,7 +161,8 @@ web 侧栏和归档页只列根会话（父链拉平，子 agent 不论几层都
 
 ### 用词
 
-`search/prose.rs`，页面 `/phrases`。`/api/phrases?who=ai|user&q=`（换行分隔，至多 8 个）按 天 × 模型 给出消息数和每个说法的次数，外加最近几处；`/api/phrases/common?who=` 是最常用的短句。
+`search/prose.rs`，页面 `/phrases`。`/api/phrases?who=ai|user&q=`（换行分隔，至多 8 个）按 天 × 模型 给出消息数和每个说法的次数，外加最近几处；`/api/phrases/common?who=&from=&to=` 是最常用的短句，
+年度报告也用它；短句是对话原文，不画进分享图。
 
 - FTS 不存原文和次数，数不了短语，所以人和 AI 说的话另存一份压缩的在 `search.db` 的 `prose` 表，查询时整个扫一遍（10 万条约 0.6 秒）。
 - AI 只算主会话里发给人看的正文：推理、工具、压缩摘要、子 agent 不算。
