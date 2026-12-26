@@ -880,7 +880,7 @@ dependencies = [
 
 [[package]]
 name = "harl"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -915,7 +915,7 @@ dependencies = [
 
 [[package]]
 name = "harl-core"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "anyhow",
  "blake3",
