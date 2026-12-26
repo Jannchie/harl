@@ -13,6 +13,7 @@ export default {
     dashboard: 'Overview',
     archive: 'Archive',
     year: 'Year in review',
+    phrases: 'Phrases',
   },
   sidebar: {
     searchPlaceholder: 'Search messages, titles…',

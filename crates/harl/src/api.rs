@@ -12,7 +12,7 @@ use harl_core::store::{self, Record, Store};
 
 use crate::head;
 use crate::repo::Repos;
-use crate::search;
+use crate::search::{self, prose};
 
 #[derive(Serialize)]
 pub struct Status {
@@ -101,8 +101,54 @@ pub struct SearchResult {
     pub pending: usize,
 }
 
-/// 在会话列表里搜（`crate::search`）。`providers` 空就是不限；同一个会话的几份副本（多机器、ssh 镜像）
-/// 只搜写得最新的那份，和 web 列表显示的是同一份（`lib/sessions.ts` 的 bySession）
+/// 同一个会话的几份副本（多机器、ssh 镜像）只留写得最新的那份，和 web 列表显示的是同一份（`lib/sessions.ts` 的 bySession）
+fn newest<'a>(sessions: impl Iterator<Item = &'a Session>) -> Vec<&'a Session> {
+    let mut newest: HashMap<&str, &Session> = HashMap::new();
+    for s in sessions {
+        let had = newest.entry(&s.session).or_insert(s);
+        if (s.mtime, s.size, s.captured_at) > (had.mtime, had.size, had.captured_at) {
+            *had = s;
+        }
+    }
+    newest.into_values().collect()
+}
+
+/// AI 用词的计数（`crate::search::prose`）
+#[derive(Serialize)]
+pub struct Phrases {
+    /// 查的说法，和 `counts`、`recent` 一一对应
+    pub phrases: Vec<String>,
+    pub cells: Vec<prose::Cell>,
+    pub recent: Vec<Vec<PhrasePlace>>,
+    /// 内容还没进索引的会话数，大于 0 时数字偏小
+    pub pending: usize,
+}
+
+#[derive(Serialize)]
+pub struct PhrasePlace {
+    pub id: String,
+    #[serde(flatten)]
+    pub place: prose::Place,
+}
+
+/// 人能看到 AI 说话的会话：子 agent 说给另一个 agent 听的不算
+fn spoken(sessions: &[Session]) -> Vec<&str> {
+    newest(sessions.iter().filter(|s| s.parent_session.is_none())).into_iter().map(|s| s.id.as_str()).collect()
+}
+
+pub fn phrases(store: &Store, sessions: &[Session], phrases: Vec<String>, tz: i32) -> Result<Phrases> {
+    let ids = spoken(sessions);
+    let found = prose::count(store, &ids, &phrases, tz)?;
+    let place = |p: prose::Place| PhrasePlace { id: ids[p.i].to_string(), place: p };
+    let recent = found.recent.into_iter().map(|ps| ps.into_iter().map(place).collect()).collect();
+    Ok(Phrases { phrases, cells: found.cells, recent, pending: found.pending })
+}
+
+pub fn common_phrases(store: &Store, sessions: &[Session]) -> Result<Vec<prose::Common>> {
+    prose::common(store, &spoken(sessions))
+}
+
+/// 在会话列表里搜（`crate::search`）。`providers` 空就是不限
 pub fn search(
     store: &Store,
     sessions: &[Session],
@@ -110,14 +156,7 @@ pub fn search(
     query: &str,
     page: &search::Page,
 ) -> Result<SearchResult> {
-    let mut newest: HashMap<&str, &Session> = HashMap::new();
-    for s in sessions.iter().filter(|s| providers.is_empty() || providers.contains(&s.provider)) {
-        let had = newest.entry(&s.session).or_insert(s);
-        if (s.mtime, s.size, s.captured_at) > (had.mtime, had.size, had.captured_at) {
-            *had = s;
-        }
-    }
-    let sessions: Vec<&Session> = newest.into_values().collect();
+    let sessions = newest(sessions.iter().filter(|s| providers.is_empty() || providers.contains(&s.provider)));
     let candidates: Vec<search::Candidate> = sessions
         .iter()
         .map(|s| search::Candidate {

@@ -541,6 +541,43 @@ export interface SearchParams {
   idsOnly?: boolean
 }
 
+/** 某天某个模型说了多少条、每个说法出现几次 */
+export interface PhraseCell {
+  /** 本地日期 YYYY-MM-DD */
+  date: string
+  model: string
+  messages: number
+  /** 和 {@link Phrases.phrases} 一一对应 */
+  counts: number[]
+}
+
+export interface PhrasePlace {
+  /** 快照 tree hash */
+  id: string
+  seq: number
+  ts: string
+  model: string
+  /** 前文、命中、后文 */
+  snippet: [string, string, string]
+}
+
+/** AI 用词的计数：只算主会话里发给人看的正文（见后端 search/prose.rs） */
+export interface Phrases {
+  phrases: string[]
+  /** 按日期排；没说话的日子不出现 */
+  cells: PhraseCell[]
+  /** 每个说法最近的几处，新的在前 */
+  recent: PhrasePlace[][]
+  /** 内容还没进索引的会话数，大于 0 时数字偏小 */
+  pending: number
+}
+
+export interface CommonPhrase {
+  text: string
+  /** 在几条消息里说过 */
+  messages: number
+}
+
 export const api = {
   search: ({ q, providers, limit, idsOnly }: SearchParams, signal?: AbortSignal) => {
     const p = new URLSearchParams({ q, limit: String(limit) })
@@ -548,6 +585,9 @@ export const api = {
     if (idsOnly) p.set('snippets', '0')
     return getJson<SearchResult>(`/api/search?${p}`, signal)
   },
+  phrases: (phrases: string[], tz: number, signal?: AbortSignal) =>
+    getJson<Phrases>(`/api/phrases?${new URLSearchParams({ tz: String(tz), q: phrases.join('\n') })}`, signal),
+  commonPhrases: (signal?: AbortSignal) => getJson<CommonPhrase[]>('/api/phrases/common', signal),
   status: (signal?: AbortSignal) => getJson<Status>('/api/status', signal),
   sessions: (signal?: AbortSignal) => getJson<SessionInfo[]>('/api/sessions', signal),
   /**

@@ -33,7 +33,7 @@ harl service install    # run harl serve at login and restart it if it exits
 
 Open http://127.0.0.1:7461. The server captures existing sessions on startup, then watches the session folders and captures changes incrementally. To run it in the foreground instead, use `harl serve --open`.
 
-The dashboard groups sessions by git repository (all clones and worktrees of a repository count as one project) and shows tokens, cost, time, context usage and the full conversation of each session. A yearly report (`/year`) sums up the year and exports it as an image to share; neither shows project names or session titles.
+The dashboard groups sessions by git repository (all clones and worktrees of a repository count as one project) and shows tokens, cost, time, context usage and the full conversation of each session. A yearly report (`/year`) sums up the year and exports it as an image to share; neither shows project names or session titles. The Phrases page (`/phrases`) counts how often the AI says a word or phrase over time and per model.
 
 New releases are installed automatically by the running server. Set `[update] auto = false` in `~/.harl/config.toml` to only show a notification, or run `harl update` manually.
 

@@ -9,8 +9,9 @@ import ctxBrowser from './ctxBrowser'
 import ctxCurrent from './ctxCurrent'
 import ctxFleet from './ctxFleet'
 import dashMore from './dashMore'
+import phrases from './phrases'
 import year from './year'
 import yearCard from './yearCard'
 import yearText from './yearText'
 
-export default { common, dash, cards, session, ctx, ctxCmds, ctxTrend, ctxBrowser, ctxCurrent, ctxFleet, dashMore, year, yearCard, yearText }
+export default { common, dash, cards, session, ctx, ctxCmds, ctxTrend, ctxBrowser, ctxCurrent, ctxFleet, dashMore, phrases, year, yearCard, yearText }

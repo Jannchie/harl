@@ -4,9 +4,10 @@
 //! 模糊是指：不分大小写和全半角；按前缀找（`norm` 找得到 normalizer）；拼错一两个字母也行（只在这个词本身几乎没有命中时）；
 //! 中文按相邻两字部分命中；词多时允许少命中几个。各词可以散在一个会话的不同消息里，落在同一条里的排前面。
 //!
-//! 索引在 `index`，分词在 `tokens`，片段在 `snippet`。
+//! 索引在 `index`，分词在 `tokens`，片段在 `snippet`。AI 用词的计数在 `prose`。
 
 mod index;
+pub mod prose;
 mod snippet;
 mod tokens;
 
@@ -170,16 +171,13 @@ struct Tally {
     doc: Option<(f32, u32, Part)>,
 }
 
-/// 在这些候选会话里找。索引只读；打不开、还没建时只剩元数据能搜
-pub fn search(store: &Store, candidates: &[Candidate], query: &str, page: &Page) -> Result<Found> {
-    let words = tokens::query(query);
-    let index = Index::open(store.root())?;
-    // sid → 候选。同样内容的几个副本 tree 相同，命中都算到同一个候选上
-    let by_tree: HashMap<&str, usize> = candidates.iter().enumerate().map(|(i, c)| (c.id, i)).collect();
-    let manifest = store.manifest()?;
-    let have = index.sources()?;
-    let mut by_sid: HashMap<Sid, usize> = HashMap::new();
-    let mut indexed = vec![false; candidates.len()];
+/// 索引里的会话对上调用方给的会话（按 tree）：(sid → 下标, 还没进索引的个数)
+fn resolve(store: &Store, index: &Index, ids: &[&str]) -> Result<(HashMap<Sid, usize>, usize)> {
+    // 同样内容的几个副本 tree 相同，都算到同一个上
+    let by_tree: HashMap<&str, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
+    let (manifest, have) = (store.manifest()?, index.sources()?);
+    let mut by_sid = HashMap::new();
+    let mut indexed = vec![false; ids.len()];
     for (key, rec) in manifest.latest.iter() {
         if let Some(&i) = by_tree.get(rec.tree.as_str())
             && let Some((sid, _)) = have.get(key)
@@ -188,7 +186,16 @@ pub fn search(store: &Store, candidates: &[Candidate], query: &str, page: &Page)
             indexed[i] = true;
         }
     }
-    let pending = candidates.iter().filter(|c| !indexed[by_tree[c.id]]).count();
+    let pending = ids.iter().filter(|id| !indexed[by_tree[*id]]).count();
+    Ok((by_sid, pending))
+}
+
+/// 在这些候选会话里找。索引只读；打不开、还没建时只剩元数据能搜
+pub fn search(store: &Store, candidates: &[Candidate], query: &str, page: &Page) -> Result<Found> {
+    let words = tokens::query(query);
+    let index = Index::open(store.root())?;
+    let ids: Vec<&str> = candidates.iter().map(|c| c.id).collect();
+    let (by_sid, pending) = resolve(store, &index, &ids)?;
     if words.is_empty() {
         return Ok(Found { hits: Vec::new(), total: 0, pending });
     }

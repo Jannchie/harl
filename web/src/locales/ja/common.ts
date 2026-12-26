@@ -13,6 +13,7 @@ export default {
     dashboard: '概要',
     archive: 'アーカイブ',
     year: '年間レポート',
+    phrases: '言い回し',
   },
   sidebar: {
     searchPlaceholder: '会話・タイトルを検索…',
