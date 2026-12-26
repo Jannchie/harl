@@ -70,7 +70,7 @@ async function loadCommon(w: Speaker) {
   commonError.value = null
   try {
     const list = await api.commonPhrases(w)
-    if (w === who.value) common.value = list
+    if (w === who.value) common.value = list.phrases
   } catch (e) {
     if (w === who.value) commonError.value = describe(e)
   }

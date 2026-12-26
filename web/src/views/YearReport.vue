@@ -10,6 +10,7 @@ import YearHands from '../components/year/YearHands.vue'
 import YearLanguages from '../components/year/YearLanguages.vue'
 import YearModels from '../components/year/YearModels.vue'
 import YearOpening from '../components/year/YearOpening.vue'
+import YearPhrases from '../components/year/YearPhrases.vue'
 import YearRecords from '../components/year/YearRecords.vue'
 import YearRhythm from '../components/year/YearRhythm.vue'
 import YearScale from '../components/year/YearScale.vue'
@@ -158,6 +159,7 @@ const openDay = (date: string) => void router.push({ name: 'dashboard', query: {
         <YearModels :report="report" />
         <YearLanguages :report="report" />
         <YearHands :report="report" />
+        <YearPhrases :year="report.year" />
         <YearFacts :report="report" />
         <YearRecords :report="report" />
       </div>

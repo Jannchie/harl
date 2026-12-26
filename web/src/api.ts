@@ -575,6 +575,13 @@ export interface Phrases {
   pending: number
 }
 
+export interface CommonPhrases {
+  /** 常用的在前 */
+  phrases: CommonPhrase[]
+  /** 内容还没进索引的会话数 */
+  pending: number
+}
+
 export interface CommonPhrase {
   text: string
   /** 在几条消息里说过 */
@@ -590,7 +597,12 @@ export const api = {
   },
   phrases: (who: Speaker, phrases: string[], tz: number, signal?: AbortSignal) =>
     getJson<Phrases>(`/api/phrases?${new URLSearchParams({ who, tz: String(tz), q: phrases.join('\n') })}`, signal),
-  commonPhrases: (who: Speaker, signal?: AbortSignal) => getJson<CommonPhrase[]>(`/api/phrases/common?who=${who}`, signal),
+  /** 不写日期就是全部；日期是本地的，含头尾 */
+  commonPhrases: (who: Speaker, days?: { tz: number; from: string; to: string }, signal?: AbortSignal) => {
+    const p = new URLSearchParams({ who })
+    for (const [k, v] of Object.entries(days ?? {})) p.set(k, String(v))
+    return getJson<CommonPhrases>(`/api/phrases/common?${p}`, signal)
+  },
   status: (signal?: AbortSignal) => getJson<Status>('/api/status', signal),
   sessions: (signal?: AbortSignal) => getJson<SessionInfo[]>('/api/sessions', signal),
   /**

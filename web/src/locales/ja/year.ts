@@ -50,6 +50,9 @@ export default {
     skills: 'よく使った skill',
   },
   facts: 'その他の数値',
+  phrases: {
+    messages: '{n} 件のメッセージ',
+  },
   records: {
     title: 'セッション単位の最高記録',
     longest: '最長の作業時間',

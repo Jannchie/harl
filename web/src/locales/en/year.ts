@@ -50,6 +50,9 @@ export default {
     skills: 'Most used skills',
   },
   facts: 'More numbers',
+  phrases: {
+    messages: '{n} message | {n} messages',
+  },
   records: {
     title: 'Single-session records',
     longest: 'Longest working time',
