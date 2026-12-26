@@ -342,26 +342,25 @@ pub fn build(snapshots: &[Snapshot], tz_offset_min: i32, range: Range, filter: F
             // 导入的不知道用了多久，不进时长分布
             if !row.imported {
                 turn_ms.push(t.wall_ms);
-            }
-            let slow = slowest.len() < SLOWEST || slowest.last().is_some_and(|s| t.wall_ms > s.wall_ms);
-            if slow && !row.imported {
-                let at = slowest.partition_point(|s| s.wall_ms >= t.wall_ms);
-                slowest.insert(
-                    at,
-                    SlowTurn {
-                        session_id: rec.tree.clone(),
-                        provider: provider.clone(),
-                        title: row.title.clone(),
-                        turn: t.id.clone(),
-                        ts,
-                        wall_ms: t.wall_ms,
-                        active_ms: t.model_ms + t.tool_ms,
-                        steps: t.steps,
-                        tool_calls: t.tool_calls,
-                        by_model: t.by_model.clone(),
-                    },
-                );
-                slowest.truncate(SLOWEST);
+                if slowest.len() < SLOWEST || slowest.last().is_some_and(|s| t.wall_ms > s.wall_ms) {
+                    let at = slowest.partition_point(|s| s.wall_ms >= t.wall_ms);
+                    slowest.insert(
+                        at,
+                        SlowTurn {
+                            session_id: rec.tree.clone(),
+                            provider: provider.clone(),
+                            title: row.title.clone(),
+                            turn: t.id.clone(),
+                            ts,
+                            wall_ms: t.wall_ms,
+                            active_ms: t.model_ms + t.tool_ms,
+                            steps: t.steps,
+                            tool_calls: t.tool_calls,
+                            by_model: t.by_model.clone(),
+                        },
+                    );
+                    slowest.truncate(SLOWEST);
+                }
             }
             row.turns += 1;
             row.steps += t.steps;

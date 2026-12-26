@@ -99,7 +99,7 @@ pub fn default_roots(home: &Path) -> Vec<PathBuf> {
 pub fn live(records: impl IntoIterator<Item = Record>) -> Vec<Record> {
     let records: Vec<Record> = records.into_iter().collect();
     let have: HashSet<(String, String)> = records.iter().map(|r| (r.machine.clone(), r.source.clone())).collect();
-    let logged = logged_ids(&records);
+    let logged = logged_imports(&records);
     let mut imports = HashSet::new();
     let mut seen = HashSet::new();
     records
@@ -122,24 +122,20 @@ pub fn live(records: impl IntoIterator<Item = Record>) -> Vec<Record> {
         .collect()
 }
 
-/// 有日志的会话：(provider, 会话 id)。只看路径，认 id 单独成一段（目录、文件名）或在文件名末尾的（`rollout-<时间>-<uuid>`、`<时间>_<uuid>`）。
-/// 没有导入的记录时用不上，不算
-fn logged_ids(records: &[Record]) -> HashSet<(String, String)> {
-    const UUID_LEN: usize = 36;
-    let mut out = HashSet::new();
-    if !records.iter().any(|r| import::is_imported(&r.source)) {
-        return out;
+/// 导入了、同时又有日志的会话：(provider, 会话 id)。日志是哪个会话的由各家自己从路径认；只剩子 agent 的日志也算父会话有
+fn logged_imports(records: &[Record]) -> HashSet<(String, String)> {
+    let (imports, logs): (Vec<&Record>, Vec<&Record>) = records.iter().partition(|r| import::is_imported(&r.source));
+    let imports: HashSet<(&str, &str)> =
+        imports.iter().map(|r| (r.provider.as_str(), import::ids(&r.source).0)).collect();
+    if imports.is_empty() {
+        return HashSet::new();
     }
-    for r in records.iter().filter(|r| !import::is_imported(&r.source)) {
-        for seg in r.source.split('/') {
-            let stem = seg.split_once('.').map_or(seg, |(s, _)| s);
-            let tail = stem.len().checked_sub(UUID_LEN).and_then(|at| stem.get(at..)).unwrap_or(stem);
-            for id in [stem, tail] {
-                out.insert((r.provider.clone(), id.to_string()));
-            }
-        }
-    }
-    out
+    logs.iter()
+        .filter_map(|r| Some((r, by_name(&r.provider)?.normalizer(&r.source).identity())))
+        .flat_map(|(r, (session, parent))| [Some(session), parent].into_iter().flatten().map(move |id| (r, id)))
+        .filter(|(r, id)| imports.contains(&(r.provider.as_str(), id.as_str())))
+        .map(|(r, id)| (r.provider.clone(), id))
+        .collect()
 }
 
 /// 逐行、带状态（Claude Code 要记住当前 turn/step）
@@ -553,6 +549,7 @@ fn split_parts(parts: Vec<Value>) -> (Option<String>, Option<String>, Vec<Value>
         match p.get("type").and_then(Value::as_str) {
             Some("text") => take_text_part(p, "text", &mut text, &mut rest),
             Some("reasoning") => take_text_part(p, "text", &mut reasoning, &mut rest),
+            Some("thinking") => take_text_part(p, "thinking", &mut reasoning, &mut rest),
             _ => rest.push(p),
         }
     }

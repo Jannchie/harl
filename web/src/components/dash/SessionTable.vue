@@ -91,13 +91,13 @@ const td = 'py-1.5 pl-4 text-right num'
             <td :class="td">{{ fmtInt(r.s.turns) }}</td>
             <td :class="[td, '@max-md:hidden']" v-tooltip="fmtInt(r.tokens)">{{ fmtBig(r.tokens) }}</td>
             <td :class="[td, '@max-lg:hidden']">{{ fmtInt(r.s.tool_calls) }}</td>
-            <td :class="td">{{ r.s.imported ? '–' : fmtMs(r.s.wall_ms) }}</td>
+            <td :class="td">{{ fmtMs(r.s.imported ? null : r.s.wall_ms) }}</td>
             <td
               :class="[td, '@max-xl:hidden']"
               v-tooltip="`${fmtInt(r.s.peak_ctx)} tokens${r.s.compactions ? `
 ${tn('cards.sessionTable.compactions', r.s.compactions)}` : ''}`"
             >
-              {{ r.s.imported ? '–' : fmtBig(r.s.peak_ctx) }}<span v-if="r.s.compactions" class="ml-1 ink-soft" :aria-label="t('cards.sessionTable.compacted')">↻{{ r.s.compactions }}</span>
+              {{ fmtBig(r.s.imported ? null : r.s.peak_ctx) }}<span v-if="r.s.compactions" class="ml-1 ink-soft" :aria-label="t('cards.sessionTable.compacted')">↻{{ r.s.compactions }}</span>
             </td>
             <td :class="[td, 'rounded-r-lg pr-1 ink-soft @max-sm:hidden']">{{ fmtAgo(r.s.last_ts) }}</td>
           </tr>

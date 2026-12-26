@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 
 use harl_core::event::Role;
-use harl_core::normalize::{self, AgentKind, Run, import::is_imported};
+use harl_core::normalize::{self, AgentKind, Run};
 use harl_core::store::{self, Record, Store};
 
 use crate::head;
@@ -196,9 +196,7 @@ pub fn search(
 /// 每个源文件的最新快照，最近 capture 的在前
 pub fn session_list(store: &Store, latest: &store::Latest, repos: &Repos) -> Vec<Session> {
     let mut reader = store.reader();
-    let mut live = normalize::live(latest.values().cloned());
-    // 只有统计的没有内容可看
-    live.retain(|r| !is_imported(&r.source));
+    let live = normalize::live(latest.values().cloned());
     head::retain(&live.iter().map(|r| r.tree.as_str()).collect::<HashSet<_>>());
     let (recs, mut rows): (Vec<Record>, Vec<head::ListRow>) = live
         .into_iter()
@@ -216,7 +214,7 @@ pub fn session_list(store: &Store, latest: &store::Latest, repos: &Repos) -> Vec
         })
         .unzip();
     head::fill_agents(&mut rows);
-    // 不是对话的不进列表：workflow 的运行日志（journal）只用来给同一 run 目录的 agent 补 label，空会话没有内容
+    // 不是对话的不进列表：workflow 的运行日志（journal）只用来给同一 run 目录的 agent 补 label，空会话、导入的统计没有内容
     let mut out: Vec<Session> = recs
         .into_iter()
         .zip(rows)

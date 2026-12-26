@@ -115,17 +115,23 @@ pub struct Usage {
     pub input: Option<u64>,
     #[serde(alias = "outputTokens", alias = "output_tokens", skip_serializing_if = "Option::is_none")]
     pub output: Option<u64>,
-    #[serde(alias = "cacheReadTokens", alias = "cache_read_input_tokens", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        alias = "cacheReadTokens",
+        alias = "cacheRead",
+        alias = "cache_read_input_tokens",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub cache_read: Option<u64>,
     #[serde(
         alias = "cacheWriteTokens",
+        alias = "cacheWrite",
         alias = "cache_creation_input_tokens",
         skip_serializing_if = "Option::is_none"
     )]
     pub cache_write: Option<u64>,
     /// cache_write 里按 1 小时 TTL 写的部分（Anthropic 按 2× 输入价计，5 分钟的是 1.25×）；
     /// Claude Code 由 normalizer 从 cache_creation 拆出，DSH 的 adapter 直接报 cacheWrite1hTokens
-    #[serde(default, alias = "cacheWrite1hTokens", skip_serializing_if = "Option::is_none")]
+    #[serde(default, alias = "cacheWrite1hTokens", alias = "cacheWrite1h", skip_serializing_if = "Option::is_none")]
     pub cache_write_1h: Option<u64>,
     /// output 里的推理 token，是 output 的子集。Codex 的 `reasoning_output_tokens` 由 normalizer 填；
     /// dsh / pfh 报的是 AI SDK 的 `reasoningTokens`（pfh 有时是估的，会略大于 output，取的时候截到 output）

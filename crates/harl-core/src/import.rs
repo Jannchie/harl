@@ -71,7 +71,10 @@ impl Session {
 
     pub fn source(&self) -> String {
         let id = format!("{SCHEME}{}/{}", self.provider, self.session);
-        self.agent.as_ref().map_or(id.clone(), |a| format!("{id}/{a}"))
+        match &self.agent {
+            Some(a) => format!("{id}/{a}"),
+            None => id,
+        }
     }
 
     pub fn last_ts(&self) -> DateTime<Utc> {
@@ -102,7 +105,7 @@ impl Session {
             out.turn_stats.push(stat);
         }
         out.first_ts = self.turns.first().map(|t| t.ts);
-        out.last_ts = self.turns.last().map(|t| t.ts);
+        out.last_ts = Some(self.last_ts());
         out
     }
 }

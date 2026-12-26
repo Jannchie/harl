@@ -16,10 +16,10 @@ use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
 
 use super::{
-    LineNormalizer, Provider, dir_name, file_stem, join_texts, split_parts, take, take_content_texts, take_str,
-    take_ts, take_usage, tools,
+    LineNormalizer, Provider, dir_name, file_stem, split_parts, take, take_content_texts, take_str, take_ts,
+    take_usage, tools,
 };
-use crate::event::{Event, Kind, Link, Prov, Role, Scope, Signal, Tool};
+use crate::event::{Event, Kind, Link, Prov, Role, Scope, Signal, Tool, Usage};
 use crate::store::Line;
 
 const SESSIONS: &str = "/.pi/agent/sessions/";
@@ -38,27 +38,21 @@ fn unfold(raw: Vec<Line>) -> Vec<Line> {
     let mut out = Vec::with_capacity(raw.len());
     for (h, line) in raw {
         // 只有 assistant 消息要拆，别的行不解析
-        if !line.windows(12).any(|w| w == b"\"stopReason\"") {
-            out.push((h, line));
-            continue;
-        }
-        let Ok(Value::Object(mut row)) = serde_json::from_slice::<Value>(&line) else {
+        let reply = line.windows(12).any(|w| w == b"\"stopReason\"");
+        let row = reply.then(|| serde_json::from_slice::<Value>(&line).ok()).flatten();
+        let Some(mut row) = row.filter(Value::is_object) else {
             out.push((h, line));
             continue;
         };
-        let is_call = |p: &Value| p.get("type").and_then(Value::as_str) == Some("toolCall");
         let mut calls = Vec::new();
-        if let Some(Value::Array(parts)) = row.get_mut("message").and_then(|m| m.get_mut("content")) {
-            (calls, *parts) = std::mem::take(parts).into_iter().partition(is_call);
+        if let Some(Value::Array(parts)) = row.pointer_mut("/message/content") {
+            (calls, *parts) = std::mem::take(parts).into_iter().partition(|p| p["type"] == "toolCall");
         }
-        let of = |k: &str| row.get(k).cloned().unwrap_or_default();
-        let (id, ts) = (of("id"), of("timestamp"));
-        let model = row.get("message").and_then(|m| m.get("model")).cloned().unwrap_or_default();
+        let (id, ts, model) = (row["id"].clone(), row["timestamp"].clone(), row["message"]["model"].clone());
         // 出错的不算结束：pi 会自己重试
-        let stop = row.get("message").and_then(|m| m.get("stopReason")).and_then(Value::as_str);
-        let end = matches!(stop, Some("stop" | "length" | "aborted"))
+        let end = matches!(row["message"]["stopReason"].as_str(), Some("stop" | "length" | "aborted"))
             .then(|| json!({ "type": "turn_end", "id": id, "timestamp": ts }));
-        out.push((h, Value::Object(row).to_string().into_bytes()));
+        out.push((h, row.to_string().into_bytes()));
         for c in calls {
             let v = json!({ "type": "tool_call", "id": id, "timestamp": ts, "model": model, "call": c });
             out.push((h, v.to_string().into_bytes()));
@@ -72,7 +66,7 @@ struct Normalizer {
     session: String,
     parent: Option<String>,
     /// fork 出来的会话：父会话 id 和会话头的时刻
-    fork: Option<(Option<String>, DateTime<Utc>)>,
+    fork: Option<(String, DateTime<Utc>)>,
     turn: Option<Scope>,
     /// 这一轮里第几次模型调用
     step: Option<Scope>,
@@ -117,17 +111,7 @@ impl Normalizer {
                 ev.effort = take_str(&mut m, "thinkingLevel").or_else(|| self.effort.clone());
                 ev.usage = usage(&mut m);
                 if let Some(Value::Array(parts)) = m.remove("content") {
-                    // 推理的正文在 `thinking` 里，换成各家通用的写法再拆
-                    let parts = parts.into_iter().map(|mut p| {
-                        if let Some(o) = p.as_object_mut()
-                            && let Some(t) = o.remove("thinking")
-                        {
-                            o.insert("type".into(), "reasoning".into());
-                            o.insert("text".into(), t);
-                        }
-                        p
-                    });
-                    let (text, reasoning, rest) = split_parts(parts.collect());
+                    let (text, reasoning, rest) = split_parts(parts);
                     (ev.text, ev.reasoning) = (text.filter(|t| !t.is_empty()), reasoning.filter(|t| !t.is_empty()));
                     if !rest.is_empty() {
                         m.insert("content".into(), rest.into());
@@ -165,17 +149,8 @@ fn text_of(m: &mut Map<String, Value>) -> Option<String> {
     }
 }
 
-/// `cacheRead` / `cacheWrite` 换成通用的键名；费用是 pi 自己算的，留在 ext
-fn usage(m: &mut Map<String, Value>) -> Option<crate::event::Usage> {
-    if let Some(Value::Object(u)) = m.get_mut("usage") {
-        for (from, to) in
-            [("cacheRead", "cache_read"), ("cacheWrite", "cache_write"), ("cacheWrite1h", "cache_write_1h")]
-        {
-            if let Some(v) = u.remove(from) {
-                u.insert(to.into(), v);
-            }
-        }
-    }
+/// 费用是 pi 自己算的，留在 ext
+fn usage(m: &mut Map<String, Value>) -> Option<Usage> {
     let u = take_usage(m, "usage")?;
     // 出错、一开始就被打断的消息全是 0，没有发生过调用
     let spent = [u.input, u.output, u.cache_read, u.cache_write].into_iter().flatten().any(|n| n > 0);
@@ -201,7 +176,7 @@ impl LineNormalizer for Normalizer {
         // 会话头的 cwd 留在 ext，会话头从那里取
         if ty == "session" {
             if let Some(Value::String(from)) = obj.get("parentSession") {
-                let from = Some(id_of(file_stem(from)).to_string());
+                let from = id_of(file_stem(from)).to_string();
                 self.fork = ev.ts.map(|t| (from, t));
             }
             return Event { ext: obj, ..ev };
@@ -231,14 +206,14 @@ impl LineNormalizer for Normalizer {
             // 扩展塞给模型的上下文
             "custom_message" => {
                 ev.kind = Kind::RequestHeader;
-                ev.text = join_texts(text_of(&mut obj).into_iter().collect());
+                ev.text = text_of(&mut obj);
             }
             _ => {}
         }
         if let Some((from, at)) = &self.fork
             && ev.ts.is_some_and(|t| t < *at)
         {
-            ev.links.push(Link { rel: "replay_of", session: from.clone(), inferred: true, ..Default::default() });
+            ev.links.push(Link { rel: "replay_of", session: Some(from.clone()), inferred: true, ..Default::default() });
             (ev.kind, ev.usage, ev.signal) = (Kind::RequestHeader, None, None);
             (self.turn, self.step) = (None, None);
         } else if !matches!(ev.kind, Kind::Meta | Kind::RequestHeader) || ev.signal.is_some() {

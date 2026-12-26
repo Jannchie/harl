@@ -97,7 +97,7 @@ function ctxTip(r: ListRow): string {
           </div>
           <div class="min-w-0 flex items-baseline justify-between gap-2" v-tooltip="c.ctxTip">
             <dt class="ink-soft">{{ t('dashMore.card.ctx') }}</dt>
-            <dd class="m-0 num">{{ c.r.s.imported ? '–' : `${c.r.s.ctx_estimated ? '≈' : ''}${fmtBig(c.r.s.ctx)}` }}</dd>
+            <dd class="m-0 num">{{ c.r.s.ctx_estimated ? '≈' : '' }}{{ fmtBig(c.r.s.imported ? null : c.r.s.ctx) }}</dd>
           </div>
         </dl>
 

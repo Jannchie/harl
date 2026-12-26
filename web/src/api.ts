@@ -352,9 +352,9 @@ export interface SessionRow {
   first_ts: string | null
   last_ts: string | null
   by_model: Record<string, ModelAgg>
-  /** 单步最大的 prompt（新输入 + 缓存读写），即上下文最满的时候 */
   /** 导入的统计：没有会话页，不知道时长 */
   imported?: boolean
+  /** 单步最大的 prompt（新输入 + 缓存读写），即上下文最满的时候 */
   peak_ctx: number
   /** 干活最久的一轮：模型时间 + 工具时间，以墙钟为上限 */
   longest_turn_ms: number

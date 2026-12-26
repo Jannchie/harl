@@ -14,6 +14,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::hash::Hash;
 use crate::import;
+use crate::normalize::import::is_imported;
 use crate::normalize::{self, LineNormalizer, Provider};
 use crate::stats::{Folder, SessionStats};
 use crate::store::{Line, Reader, Record};
@@ -41,7 +42,7 @@ impl Checkpoint {
 
 /// 从头算：`lines` 是整个快照改写好（`Provider::unfold`）的行
 pub fn stats_of(provider: &Provider, source: &str, lines: &[Line]) -> Result<SessionStats> {
-    if provider.name == normalize::import::PROVIDER.name {
+    if is_imported(source) {
         let line = lines.first().context("empty import")?;
         return Ok(import::Session::parse(&line.1)?.stats());
     }
@@ -61,7 +62,7 @@ pub fn stats(
     rec: &Record,
     prev: Option<Checkpoint>,
 ) -> Result<(SessionStats, Option<Checkpoint>)> {
-    if rec.flat_tree() || !provider.by_line() || provider.name == normalize::import::PROVIDER.name {
+    if rec.flat_tree() || !provider.by_line() {
         return Ok((stats_of(provider, &rec.source, &provider.unfold(reader.lines(rec)?))?, None));
     }
     let blocks = reader.blocks(rec)?;

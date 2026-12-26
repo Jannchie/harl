@@ -20,7 +20,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use harl_core::event::{Event, Kind, Role};
-use harl_core::normalize::{self, import::is_imported};
+use harl_core::normalize;
 use harl_core::store::{Reader, Record, Store};
 
 use super::prose::{self, Said};
@@ -358,7 +358,7 @@ fn update(store: &Store, recs: &[Record], wait: bool) -> Result<Option<Built>> {
     let have = index.sources()?;
     let mut todo: Vec<(&Record, Option<&str>)> = recs
         .iter()
-        .filter(|r| normalize::of(r).is_some() && !is_imported(&r.source))
+        .filter(|r| normalize::of(r).is_some())
         .map(|r| (r, have.get(&(r.machine.clone(), r.source.clone())).map(|(_, tree)| tree.as_str())))
         .filter(|(r, tree)| *tree != Some(r.tree.as_str()))
         .collect();

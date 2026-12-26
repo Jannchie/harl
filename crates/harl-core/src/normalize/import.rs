@@ -4,7 +4,7 @@
 
 use serde_json::{Map, Value};
 
-use super::{LineNormalizer, Provider};
+use super::{Agent, AgentKind, LineNormalizer, Provider};
 use crate::event::{Event, Prov};
 
 /// 导入的会话 source 的开头。真的文件路径不会长这样
@@ -17,7 +17,8 @@ pub static PROVIDER: Provider = Provider {
     new: |path| Box::new(Normalizer { path: path.to_string() }),
     superseded_by: |_| Vec::new(),
     mirror_id: |_| None,
-    unfold: None,
+    // 一行是整个会话，不能当一行一事件接着上次算
+    unfold: Some(|raw| raw),
 };
 
 pub fn is_imported(source: &str) -> bool {
@@ -45,5 +46,10 @@ impl LineNormalizer for Normalizer {
     fn line(&mut self, seq: u32, obj: Map<String, Value>, prov: Prov) -> Event {
         let (session, parent_session) = self.identity();
         Event { provider: PROVIDER.name, session, parent_session, seq, prov, ext: obj, ..Default::default() }
+    }
+
+    /// 没有内容可看，不进会话列表
+    fn agent(&self) -> Agent {
+        Agent { kind: AgentKind::Empty, ..Default::default() }
     }
 }
