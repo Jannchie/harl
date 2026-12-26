@@ -44,8 +44,6 @@ export interface SessionRecord {
 export interface FunFact {
   id: FunFactId
   value: number
-  /** 文案里要用的第二个数，含义见各 id 的说明 */
-  extra?: number
 }
 export type FunFactId =
   | 'novels' // 输出 tokens 折成几部《战争与和平》
@@ -53,10 +51,9 @@ export type FunFactId =
   | 'workdays' // agent 干活时间折成几个 8 小时工作日
   | 'parallel' // agent 干活时间 ÷ 有活动的日子的 24 小时：平均同时有几个 agent 在跑（≥1 才有意思）
   | 'gitRuns' // 跑了几次 git
-  | 'failures' // 工具失败次数；extra 是失败率 0–1
   | 'compactions' // 上下文塞满压缩了几次
   | 'interrupts' // 按了几次停
-  | 'reviewsBlocked' // auto 模式拦下几次；extra 是一共审查几次
+  | 'reviewsBlocked' // auto 模式拦下几次
   | 'searches' // 搜索类工具调用次数
   | 'edits' // 编辑类工具调用次数
 
@@ -100,8 +97,6 @@ export interface YearReport {
   busiestDay: YearDay | null
   /** 最忙那天的 tokens 比年初这一段加起来还多：从第一个活跃日起能抵到哪天。抵不了几天就是 null */
   busiestOutweighs: { from: string; to: string } | null
-  /** 用得最多的若干天，加起来刚够全年 tokens 的一半，按日期排。用量分散、说不上集中时是空的 */
-  heavyDays: string[]
   rhythm: {
     /** 24 项，各小时开始的 turn 数 */
     hours: number[]
@@ -135,7 +130,7 @@ export interface YearReport {
   facts: FunFact[]
 }
 
-/** 年轮：一年的每天是一圈上的一根线，长度是当天 tokens，颜色是当天主要的 provider。页面和分享图画的是同一个 */
+/** 年轮：一圈等高线，每天占一个角度，当天的 tokens 把线往外顶，颜色是当天主要的 provider。页面和分享图画的是同一个 */
 export interface RingBar {
   date: string
   /** 从 12 点方向顺时针的弧度 */
@@ -143,8 +138,6 @@ export interface RingBar {
   /** 0–1，0 是没有活动 */
   length: number
   provider: Provider | null
-  /** 不在 heavyDays 里，画淡一点；没有 heavyDays 时都是 false */
-  faint: boolean
 }
 
 /** 分享图的选项 */

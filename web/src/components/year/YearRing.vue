@@ -243,7 +243,7 @@ function onKey(e: KeyboardEvent) {
         </template>
         <span v-else class="mt-1 text-sm ink-soft">{{ t('yearCard.ring.none') }}</span>
       </template>
-      <!-- 一根线是一天，圆心就数天；tokens 总数是下一节的事 -->
+      <!-- 圈上一格是一天，圆心就数天；tokens 总数是下一节的事 -->
       <template v-else>
         <span class="num text-[length:var(--n)] font-medium leading-tight">{{ fmtInt(report.totals.activeDays) }}</span>
         <span class="text-sm">{{ t('yearCard.stat.activeDays') }}</span>

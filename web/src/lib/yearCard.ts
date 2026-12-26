@@ -78,40 +78,82 @@ interface RingPaint {
   active?: string | null
 }
 
-/** 画一圈。只画线和月份，圆心里的字由调用方放（页面上是 DOM，图片上是画出来的） */
+type Point = [number, number]
+
+/** 相邻几天按高斯权重平均：等高线要连成一条起伏，单日的尖刺会把它扯碎。首尾相接 */
+const SPREAD = 2
+function relief(bars: RingBar[]): number[] {
+  const n = bars.length
+  const near = Array.from({ length: SPREAD * 6 + 1 }, (_, i) => i - SPREAD * 3)
+  const weight = near.map((d) => Math.exp(-(d * d) / (2 * SPREAD * SPREAD)))
+  const flat = bars.map((_, i) => near.reduce((a, d, k) => a + weight[k]! * (bars[(i + d + n) % n]?.length ?? 0), 0))
+  const top = Math.max(...flat)
+  return flat.map((v) => (top > 0 ? v / top : 0))
+}
+
+/** 过各点中点的闭合曲线 */
+function closedCurve(g: CanvasRenderingContext2D, pts: Point[]) {
+  const mid = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  g.beginPath()
+  g.moveTo(...mid(pts[pts.length - 1]!, pts[0]!))
+  pts.forEach((p, i) => g.quadraticCurveTo(...p, ...mid(p, pts[(i + 1) % pts.length]!)))
+  g.closePath()
+}
+
+/** 最里一圈到最外一圈，没有活动的地方也留这么宽（占线能长的长度） */
+const RING_REST = 0.08
+
+/**
+ * 画一圈：一层层等高线套着，用量多的日子把它们往外顶开，像树的年轮。颜色是那天用得最多的 harness。
+ * 只画线和月份，圆心里的字由调用方放（页面上是 DOM，图片上是画出来的）
+ */
 export function paintYearRing(g: CanvasRenderingContext2D, bars: RingBar[], o: RingPaint) {
   if (!bars.length) return
-  const pitch = (Math.PI * 2) / bars.length
-  // 线是窄楔形：外圈比内圈宽，长的日子看着更重，缩成手机大小也不会断成虚线
-  const half = (pitch * 0.8) / 2
   const depth = o.outer - o.inner
-  const stub = Math.max(2, depth * 0.028)
-  const at = (r: number, a: number): [number, number] => [o.cx + Math.sin(a) * r, o.cy - Math.cos(a) * r]
+  const at = (r: number, a: number): Point => [o.cx + Math.sin(a) * r, o.cy - Math.cos(a) * r]
+  const tone = (b: RingBar) =>
+    b.length > 0 ? o.colors.tone[providerTone(b.provider ?? '')] : b.date > o.through ? o.colors.ahead : o.colors.idle
+  // 忙日子中间夹着的闲日，等高线是两边撑起来的，颜色也跟最近的那天，不然满是灰色竖纹
+  const near = (i: number) => {
+    for (let d = 0; d <= SPREAD * 3; d++) {
+      const b = [bars[i - d], bars[i + d]].find((x) => x && x.length > 0)
+      if (b) return tone(b)
+    }
+    return tone(bars[i]!)
+  }
+  const height = relief(bars)
+  const color = g.createConicGradient(-Math.PI / 2, o.cx, o.cy)
+  bars.forEach((b, i) => color.addColorStop(b.angle / (Math.PI * 2), near(i)))
+  color.addColorStop(1, near(0))
   g.save()
-  for (const b of bars) {
-    const on = b.length > 0
-    // 有活动的日子再少也要比空日子长出一截，不然看不出来
-    const r1 = o.inner + (on ? stub * 2 + (depth - stub * 2) * Math.min(1, b.length) : stub)
-    g.fillStyle = on ? o.colors.tone[providerTone(b.provider ?? '')] : b.date > o.through ? o.colors.ahead : o.colors.idle
-    g.globalAlpha = o.active ? (o.active === b.date ? 1 : 0.35) : b.faint ? 0.45 : 1
-    g.beginPath()
-    g.moveTo(...at(o.inner, b.angle - half))
-    g.lineTo(...at(r1, b.angle - half))
-    g.lineTo(...at(r1, b.angle + half))
-    g.lineTo(...at(o.inner, b.angle + half))
-    g.closePath()
-    g.fill()
+  g.lineJoin = 'round'
+  g.strokeStyle = color
+  // 圈数跟着大小走，线与线之间始终看得清
+  const rings = Math.min(26, Math.max(10, Math.round(depth / 7)))
+  const thin = Math.max(0.8, depth / 170)
+  for (let k = 0; k <= rings; k++) {
+    const f = k / rings
+    // 越往外越疏：忙的日子像坡，不像一叠等宽的条
+    const r = (h: number) => o.inner + depth * (RING_REST * f + (1 - RING_REST) * h * f ** 1.15)
+    closedCurve(g, bars.map((b, i) => at(r(height[i]!), b.angle)))
+    g.lineWidth = k === rings ? thin * 2 : thin
+    g.globalAlpha = (0.3 + 0.7 * f) * (o.active ? 0.4 : 1)
+    g.stroke()
   }
   g.globalAlpha = 1
   const active = o.active ? bars.find((b) => b.date === o.active) : undefined
   if (active) {
-    // 空日子的线太短，圆心这一侧再加一个刻度才找得到
-    g.strokeStyle = o.colors.fg
+    // 等高线是几天平均的，指着的这天按它自己的数画
+    const tip = at(o.inner + depth * (RING_REST + (1 - RING_REST) * Math.min(1, active.length)), active.angle)
+    g.strokeStyle = g.fillStyle = o.colors.fg
     g.lineWidth = 2
     g.beginPath()
-    g.moveTo(...at(o.inner - 3, active.angle))
-    g.lineTo(...at(o.inner - 11, active.angle))
+    g.moveTo(...at(o.inner - 8, active.angle))
+    g.lineTo(...tip)
     g.stroke()
+    g.beginPath()
+    g.arc(...tip, 4, 0, Math.PI * 2)
+    g.fill()
   }
   if (o.months) {
     const m = o.months
@@ -135,7 +177,7 @@ export function paintYearRing(g: CanvasRenderingContext2D, bars: RingBar[], o: R
 }
 
 /** 线从半径的几成处长出来 */
-const RING_INNER = 0.58
+const RING_INNER = 0.55
 
 /** 边长（或窄的那边）是 side 的框里年轮的几个半径。core 是月份以内、能放字的圆 */
 export function ringRadii(g: CanvasRenderingContext2D, side: number, m?: RingMonths): { outer: number; inner: number; core: number } {
@@ -464,8 +506,8 @@ function drawPortrait(s: Scene) {
   // 榜单和作息：有几块分几栏
   const { models, languages } = r
   const busy = r.rhythm.hours.some((n) => n > 0)
-  // 最多 3 条，横着排
-  const facts = r.facts.slice(0, 3).map(factText)
+  // 最多 3 条，横着排。打字那条要带上折算的前提，说明长，只在页面上放
+  const facts = r.facts.filter((f) => f.id !== 'typing').slice(0, 3).map(factText)
   const rows = Math.min(facts.length ? 3 : 5, Math.max(models.length, languages.length, busy ? 3 : 0))
   const blocks: ((x: number, y: number, bw: number, h: number) => void)[] = []
   if (models.length) blocks.push((x, y, bw) => drawList(p, t('yearCard.topModels'), models.slice(0, rows).map((m) => ({ name: cardModel(m.name), share: m.share })), x, y, bw))
@@ -481,7 +523,7 @@ function drawPortrait(s: Scene) {
 
   if (facts.length) {
     const cols = columns(M, w, facts.length, GAP)
-    const wrapped = facts.map((f, i) => p.wrap(f.label, cols[i]!.w, 3, SMALL))
+    const wrapped = facts.map((f, i) => p.wrap(f.label, cols[i]!.w, 2, SMALL))
     const cap = p.cap(42, 500)
     const h = cap + 8 + 29 * Math.max(...wrapped.map((l) => l.length))
     const y = bottom - PAD - h
