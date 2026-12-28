@@ -94,7 +94,11 @@ fn log_hint(data_dir: &Path) -> String {
 mod imp {
     use rust_i18n::t;
     use std::fs::OpenOptions;
-    use std::os::windows::process::CommandExt;
+
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        CREATE_NEW_PROCESS_GROUP, CreateProcessW, DETACHED_PROCESS, PROCESS_INFORMATION, STARTUPINFOW,
+    };
 
     use super::*;
 
@@ -113,7 +117,7 @@ mod imp {
         run(Command::new("reg").args(["add", RUN_KEY, "/v", VALUE, "/t", "REG_SZ", "/d", &line, "/f"]))?;
         // 换了参数要重启才生效
         stop(&spec.data_dir)?;
-        spawn(&harlw, &spec.args)
+        launch(&line)
     }
 
     pub fn uninstall(data_dir: &Path) -> Result<()> {
@@ -139,7 +143,7 @@ mod imp {
             return Ok(());
         }
         // 直接把注册表里那条命令跑一遍
-        Command::new("cmd").raw_arg(format!("/c start \"\" {line}")).creation_flags(0x0800_0000).spawn()?;
+        launch(&line)?;
         println!("{}", t!("service.started"));
         Ok(())
     }
@@ -175,10 +179,34 @@ mod imp {
         Ok(f.try_lock().is_err())
     }
 
-    fn spawn(harlw: &Path, args: &[String]) -> Result<()> {
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        Command::new(harlw).args(args).creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP).spawn()?;
+    /// 按命令行起一个独立的后台进程，不继承任何句柄。
+    /// 不用 `std::process::Command`：它总让子进程继承所有可继承的句柄，标准输出设成 null 也一样；
+    /// 后台进程会一直占着调用者的输出管道，`harl service restart | tail` 就永远等不到结尾
+    pub fn launch(line: &str) -> Result<()> {
+        // CreateProcessW 会改写命令行缓冲区，要可写
+        let mut wide: Vec<u16> = line.encode_utf16().chain([0]).collect();
+        let startup = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+        let mut process = PROCESS_INFORMATION::default();
+        // SAFETY: 指针都指向活到调用结束的局部变量，命令行以 0 结尾；返回的两个句柄只在这里关一次
+        unsafe {
+            let ok = CreateProcessW(
+                std::ptr::null(),
+                wide.as_mut_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                0, // bInheritHandles
+                DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
+                std::ptr::null(),
+                std::ptr::null(),
+                &startup,
+                &mut process,
+            );
+            if ok == 0 {
+                return Err(std::io::Error::last_os_error()).with_context(|| t!("service.run", cmd = line));
+            }
+            CloseHandle(process.hThread);
+            CloseHandle(process.hProcess);
+        }
         Ok(())
     }
 }
@@ -355,5 +383,30 @@ mod imp {
 
     pub fn running(_: &Path) -> Result<bool> {
         Ok(Command::new("systemctl").args(["--user", "is-active", "--quiet", "harl"]).status()?.success())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// 后台进程还活着时，调用者的输出管道也要能读到结尾
+    #[cfg(windows)]
+    #[test]
+    fn launched_process_does_not_hold_the_callers_pipe() {
+        use std::io::Read;
+        use std::os::windows::io::AsRawHandle;
+        use std::time::{Duration, Instant};
+
+        use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+
+        let (mut reader, writer) = std::io::pipe().unwrap();
+        // SAFETY: writer 还没关，句柄有效
+        let ok = unsafe { SetHandleInformation(writer.as_raw_handle(), HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
+        assert_ne!(ok, 0);
+        let started = Instant::now();
+        // 大约活 9 秒
+        super::imp::launch("ping -n 10 127.0.0.1").unwrap();
+        drop(writer);
+        reader.read_to_end(&mut Vec::new()).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
     }
 }

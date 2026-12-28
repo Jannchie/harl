@@ -50,3 +50,7 @@ zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 rust-i18n = "4.2.4"
 sys-locale = "0.3.2"
 
+
+[target.'cfg(windows)'.dependencies]
+# service 起后台进程时不继承句柄；这个版本别的依赖已经带进来了
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
