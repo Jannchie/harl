@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { fmtMonthDay, fmtShare, monthNames, tn } from '../../lib/format'
 import { modelLabel } from '../../lib/pricing'
+import { reignsOf } from '../../lib/yearReport'
 import type { YearReport } from '../../lib/yearTypes'
 
 // 模型：左边是排名，右边是一张十二行的月历，连着几个月同一个主力就并成一块，新模型写在它第一次出现的那块里
@@ -13,30 +14,15 @@ const top = computed(() => props.report.models[0])
 const single = computed(() => props.report.totals.models <= 1)
 const more = computed(() => props.report.totals.models - props.report.models.length)
 
-interface Reign {
-  model: string | null
-  months: string[]
-  from: number
-  debuts: { model: string; text: string }[]
-}
 const reigns = computed(() => {
   const names = monthNames('short')
-  const out: Reign[] = []
-  // 首尾没有数据的月份不画：年中才开始用、今年还没过完，都不该拖一截空白
-  const used = props.report.months.filter((m) => m.topModel != null).map((m) => m.month)
-  if (!used.length) return []
-  for (const m of props.report.months) {
-    if (m.month < used[0]! || m.month > used[used.length - 1]!) continue
-    const last = out[out.length - 1]
-    if (last && last.model === m.topModel) last.months.push(names[m.month - 1]!)
-    else out.push({ model: m.topModel, months: [names[m.month - 1]!], from: m.month, debuts: [] })
-  }
+  const out = reignsOf(props.report.months).map((r) => ({ ...r, months: names.slice(r.from - 1, r.to), debuts: [] as { model: string; text: string }[] }))
   // 这一年第一个活跃日就在用的，多半是去年接着用的，算不上新来
   const first = props.report.days.find((x) => x.turns > 0)?.date
   for (const x of props.report.debuts) {
     if (x.date === first) continue
     const month = Number(x.date.slice(5, 7))
-    const r = out.find((o) => month >= o.from && month < o.from + o.months.length)
+    const r = out.find((o) => month >= o.from && month <= o.to)
     r?.debuts.push({
       model: x.model,
       text: t('year.models.debut', { model: modelLabel(x.model), date: fmtMonthDay(x.date) }),

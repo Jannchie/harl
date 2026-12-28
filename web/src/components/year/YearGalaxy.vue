@@ -8,7 +8,7 @@ import { fmtBig, fmtInt, fmtMonthDay, monthNames, tn } from '../../lib/format'
 import { useElementWidth } from '../../lib/media'
 import { providerName } from '../../lib/providers'
 import { scheme } from '../../lib/scheme'
-import { CARD_COLORS } from '../../lib/yearCard'
+import { CARD_COLORS } from '../../lib/yearCardPen'
 import { clipGalaxy, galaxyAngle, galaxyRadii, paintGalaxy, paintGalaxyDay, type GalaxyPaint } from '../../lib/yearGalaxy'
 import type { YearDay, YearReport } from '../../lib/yearTypes'
 
