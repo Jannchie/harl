@@ -1,7 +1,7 @@
 // 界面语言：localStorage 里存过的优先，没有就按浏览器语言挑，都不匹配用英文。
 // 文案在 src/locales/<语言>/<命名空间>.ts；zh-CN 是 schema，其他语言用 satisfies 对齐（缺键、多键 vue-tsc 都会报）。
 // 组件里用 useI18n() 的 t，ts 模块里用这里导出的 t（读的是同一个响应式 locale，computed 里调用会跟着切换）。
-import { computed } from 'vue'
+import { customRef } from 'vue'
 import { createI18n } from 'vue-i18n'
 import en from './locales/en'
 import ja from './locales/ja'
@@ -53,10 +53,25 @@ export const i18n = createI18n<[Messages], Locale, false>({
   warnHtmlMessage: false,
 })
 
-export const t = i18n.global.t
+/** 见 inLocale */
+let scoped: Locale | null = null
+
+export const t = ((key: string, named: Record<string, unknown> = {}, plural?: number) =>
+  i18n.global.t(key, named, { ...(scoped && { locale: scoped }), ...(plural !== undefined && { plural }) })) as typeof i18n.global.t
 
 /** 当前语言，Intl.* 和 toLocaleString 用它 */
-export const locale = computed<Locale>(() => i18n.global.locale.value)
+export const locale = customRef<Locale>(() => ({ get: () => scoped ?? i18n.global.locale.value, set: setLocale }))
+
+/** 同步执行 f，其间 t 和 locale 都按 l 来，界面不受影响：分享图的语言可以和界面不同 */
+export function inLocale<T>(l: Locale, f: () => T): T {
+  const outer = scoped
+  scoped = l
+  try {
+    return f()
+  } finally {
+    scoped = outer
+  }
+}
 
 export function setLocale(l: Locale) {
   i18n.global.locale.value = l

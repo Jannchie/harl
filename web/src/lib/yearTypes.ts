@@ -2,6 +2,7 @@
 // 和分享图（lib/yearCard.ts）都只读它，不再碰 summary：两处的数字一定对得上。
 // 这里只有数据，不带界面文案。会话标题、项目名和路径一概不放进来：整份报告都可能被截图发出去。
 import type { Provider } from '../api'
+import type { Locale } from '../i18n'
 
 /** 一天：没有活动的日子也在，全是 0 */
 export interface YearDay {
@@ -154,10 +155,20 @@ export interface YearReport {
   facts: FunFact[]
 }
 
+/** 连着几个月 tokens 最多的都是同一个模型，并成一段；中间没有数据的月份 model 是 null */
+export interface Reign {
+  model: string | null
+  /** 从几月到几月（含），1–12 */
+  from: number
+  to: number
+}
+
 /** 分享图的选项 */
 export interface CardOptions {
-  /** 竖版 1080×1440 适合手机和社交平台，横版 1200×630 适合链接预览 */
-  format: 'portrait' | 'landscape'
+  /** 长图宽 1080、高度随内容，竖版 1080×1440，横版 1200×630 适合链接预览 */
+  format: 'long' | 'portrait' | 'landscape'
   scheme: 'dark' | 'light'
+  /** 图里的语言，可以和界面不同 */
+  locale: Locale
   showCost: boolean
 }

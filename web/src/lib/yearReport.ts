@@ -11,6 +11,7 @@ import type {
   FunFactId,
   Ranked,
   SessionRecord,
+  Reign,
   YearDay,
   YearMonth,
   YearReport,
@@ -314,6 +315,19 @@ function buildFacts(s: PricedSummary, activeDays: number): FunFact[] {
 }
 
 // ---- 对外 ----
+
+/** 每月的主力模型。首尾没有数据的月份不算：年中才开始用、今年还没过完，都不该拖一截空白 */
+export function reignsOf(months: readonly YearMonth[]): Reign[] {
+  const used = months.filter((m) => m.topModel != null).map((m) => m.month)
+  const out: Reign[] = []
+  for (const m of months) {
+    if (!used.length || m.month < used[0]! || m.month > used[used.length - 1]!) continue
+    const last = out[out.length - 1]
+    if (last && last.model === m.topModel) last.to = m.month
+    else out.push({ model: m.topModel, from: m.month, to: m.month })
+  }
+  return out
+}
 
 /**
  * s 是按 `from=YYYY-01-01&to=YYYY-12-31` 请求来的汇总，today 是本地日期 YYYY-MM-DD。
